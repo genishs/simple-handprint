@@ -112,6 +112,17 @@ JSON 라이브러리는 **Moshi 하나만** 쓴다. 0.2 에서 드라이브에 �
 - 장소 이름·주소는 없다. `placeId` 와 좌표뿐이다.
 - 하루를 넘기는 방문·이동이 있다(자정 걸침은 흔하다).
 
+**T2·T3 때 값 없이 다시 확인한 것** (키 이름·타입·형식 일치 여부만. 위 내용을 고치거나 보탠다):
+- 파일은 UTF-8 이고 들여쓰기 2칸으로 보기 좋게 찍혀 있다(`"키": 값`). ASCII 가 아닌 글자는 좌표의 `°`(U+00B0) 뿐이고 `\u` 이스케이프가 아니라 **글자 그대로**다. 그래서 파서는 UTF-8 로 해석하고, 바이트 위치와 글자 위치가 다르다는 점을 오류 위치 계산에서 조심한다.
+- 좌표 문자열은 모두 `"<위도>°, <경도>°"` 꼴이었다(해석 못 한 것 없음). 소수는 끝의 0 을 뗀 꼴이고 정수꼴은 없었으며 음수도 있다.
+- **`timelineMemory` 는 대부분 오프셋 필드를 갖지만 갖지 않는 것도 있다**(위 표의 「`visit`·`activity`·`timelineMemory` 에는 … 있다」는 이 뜻이다). 7절의 대체 규칙(필드가 없으면 시각 문자열의 오프셋)이 그 경우를 덮는다.
+- **한 `activity` 의 시작·끝 오프셋 필드가 서로 다른 것이 있다**(시간대를 넘는 이동). 시작·끝 현지 날짜는 각각 자기 필드로 계산한다(7절).
+- `visit` 의 시각 문자열은 모두 초 단위로 떨어져 있다(밀리초 `000`). `activity` 는 그렇지 않을 수 있고, 파서는 어느 쪽도 가정하지 않는다.
+- `timelineMemory.trip` 안의 키 순서는 `distanceFromOriginKms` 다음 `destinations` 다. 파서는 키 순서를 가정하지 않는다.
+- `rawSignals` 항목은 키 하나짜리 객체이고 세 종류다. `position { LatLng(str), accuracyMeters(int), altitudeMeters(float), source(str), timestamp(str), speedMetersPerSecond(float) }`, `activityRecord { probableActivities[{ type(str), confidence(float) }], timestamp(str) }`, `wifiScan { deliveryTime(str), devicesRecords[{ mac(**정수**), rawRssi(int) }] }`(기기 목록이 빈 것도 많다). 파서는 모두 읽지 않고 건너뛴다.
+- `userLocationProfile`: `frequentPlaces[{ placeId, placeLocation(str), label }]`, `frequentTrips[{ waypointIds[str], modeDistribution[{ mode, rate }], startTimeMinutes, endTimeMinutes, durationMinutes, confidence, commuteDirection }]`, `persona { travelModeAffinities[{ mode, affinity }] }`. 건너뛴다.
+- 열거형 값(이름만 적는다): `semanticType` 은 `HOME`·`WORK`·`INFERRED_HOME`·`INFERRED_WORK`·`SEARCHED_ADDRESS`·`UNKNOWN`, 활동 `type` 은 `WALKING`·`IN_PASSENGER_VEHICLE`·`IN_SUBWAY`·`IN_BUS`·`IN_TRAIN`·`CYCLING`·`MOTORCYCLING`·`FLYING`·`IN_FERRY`·`UNKNOWN_ACTIVITY_TYPE`. 받은 문자열 그대로 저장한다(5절 「열거값」). 모르는 값이 와도 구간을 건너뛰지 않는다.
+
 ---
 
 ## 5. 로컬 DB — Room
