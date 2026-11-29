@@ -34,9 +34,9 @@
 | applicationId | `com.sgshs.simple.handprint` **[확정]** | 같은 개발자의 다른 앱과 같은 규칙. 스토어 등록 뒤에는 바꿀 수 없다. `namespace` 도 같다. |
 | JDK | 17 | 개발 PC·시험 VM 둘 다 17 이 있다. `jvmToolchain(17)`. |
 | Gradle | 9.3.0 (wrapper) | 가장 최근에 만든 다른 앱들과 같은 버전이고, 개발 PC 에 이미 내려받아 둔 배포본이 있다. |
-| AGP | 9.0.x | 위와 같다. AGP 9 는 Kotlin 지원이 내장돼 `kotlin-android` 플러그인이 필요 없다. |
-| Kotlin | 2.2.x (Compose 컴파일러 플러그인 같은 버전) | 위와 같다. |
-| 주석 처리 | KSP (Room 용) **[착수 때 확인]** | **위험:** AGP 9 의 내장 Kotlin 과 맞는 KSP 버전이 있는지 확인하지 못했다. 1번 작업에서 빈 Room 엔터티 하나로 빌드해 본다. 안 되면 AGP 8.13 + `org.jetbrains.kotlin.android` 2.2.x + Gradle 8.14.3 구성(이미 빌드해 본 조합)으로 내린다. |
+| AGP | 9.0.x (T1 에서 9.0.1 로 확정) | 위와 같다. AGP 9 는 Kotlin 지원이 내장돼 `kotlin-android` 플러그인이 필요 없다. |
+| Kotlin | 2.2.x (T1 에서 2.2.21, Compose 컴파일러 플러그인 같은 버전) | 위와 같다. AGP 9 의 내장 Kotlin 은 2.2.10 이상을 요구한다. |
+| 주석 처리 | KSP (Room 용) **[T1 에서 확인 끝]** | AGP 9.0.1 의 내장 Kotlin + Kotlin 2.2.21 + KSP 2.3.4 + Room 2.8.4 조합이 빈 Room 엔터티로 빌드되는 것을 확인했다(`AppDatabase_Impl` 생성). 대체 구성(AGP 8.13)은 필요 없다. |
 
 ### 모듈 구성
 
@@ -382,7 +382,7 @@ Maven Central 의 13.8.0 AAR 세 가지를 열어 manifest 를 직접 봤다.
   - `dataExtractionRules` 파일(`res/xml/data_extraction_rules.xml`)에는 `<cloud-backup>` 과 `<device-transfer>` 각각에 모든 domain(`root`, `file`, `database`, `sharedpref`, `external` 과 기기 보호 저장소의 `device_root`, `device_file`, `device_database`, `device_sharedpref`)을 `exclude` 로 적는다.
 - **로그에 값을 남기지 않는다.** 좌표·장소 ID·시각을 `Log` 로 찍지 않는다. 배포 빌드는 R8 규칙으로 `Log.v/d/i` 호출을 지운다. 오류는 종류·JSON 경로·건수만 남긴다. 지도 라이브러리 로그는 9절대로 끈다.
 - **평문 통신 금지** 설정(`usesCleartextTraffic=false`). 배포 빌드의 `network_security_config` 는 시스템 인증서만 믿는다. 디버그 빌드만 `debug-overrides` 로 사용자 인증서를 믿게 해 트래픽 확인 프록시를 쓸 수 있게 한다.
-- **권한:** 병합된 manifest 의 권한은 **정확히 아래 셋**이어야 한다(`:app:checkPermissions` 의 허용 목록).
+- **권한:** 병합된 manifest 의 권한은 **아래 셋 안에 있어야 한다**(`:app:checkPermissions` 의 허용 목록). 목록 밖의 권한이 하나라도 있으면 실패한다. 셋이 모두 있는지는 이 검사가 보지 않는다. `ACCESS_NETWORK_STATE` 는 지도 라이브러리가 가져오므로 골격(T1)에는 아직 없고, 「셋이 모두 있다」는 지도를 넣는 T9 의 완료 기준에서 확인한다.
 
   | 권한 | 누가 넣나 | 성격 |
   |---|---|---|
@@ -390,7 +390,7 @@ Maven Central 의 13.8.0 AAR 세 가지를 열어 manifest 를 직접 봤다.
   | `android.permission.ACCESS_NETWORK_STATE` | MapLibre(연결 감지) | 일반 권한, 사용자 동의 없음, 데이터 접근 없음 |
   | `${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX core | 앱 내부 전용 서명 권한 |
 
-  - MapLibre 가 넣는 `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_WIFI_STATE` 는 `:app` 의 manifest 에서 `tools:node="remove"` 로 **명시해 지운다.** 지우는 줄은 MapLibre 를 넣는 T9 가 아니라 골격(T1)부터 둔다. 위치 권한이 한 번도 병합 manifest 에 들어가지 않게 하려는 것이다.
+  - MapLibre 가 넣는 `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_WIFI_STATE` 는 `:app` 의 manifest 에서 `tools:node="remove"` 로 **명시해 지운다.** 지우는 줄은 MapLibre 를 넣는 T9 가 아니라 골격(T1)부터 둔다. 위치 권한이 한 번도 병합 manifest 에 들어가지 않게 하려는 것이다. 이 줄은 지도 엔진이 바뀌어도 그대로 둔다(없는 것을 지우는 줄은 해가 없고, 빌드 때 「지울 선언이 없다」는 경고만 나온다).
 
     ```xml
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
