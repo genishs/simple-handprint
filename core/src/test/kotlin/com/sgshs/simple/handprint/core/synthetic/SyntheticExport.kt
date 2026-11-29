@@ -77,7 +77,7 @@ class SyntheticExport(private val cfg: SyntheticConfig) {
 
         j.name("semanticSegments")
         j.beginArray()
-        // 크기로 정하면 구간에 전체의 이만큼을 쓰고 나머지를 rawSignals 로 채운다(실제 파일에서도 rawSignals 가 큰 덩어리다).
+        // 크기로 정하면 구간에 전체의 이만큼을 쓰고 나머지를 rawSignals 로 채운다(설계값: rawSignals 가 큰 덩어리가 되게 한다).
         val segmentBudget = if (cfg.targetBytes > 0) (cfg.targetBytes * 0.65).toLong() else Long.MAX_VALUE
         Simulation(cfg, rnd, j, em, st).run { j.bytes >= segmentBudget }
         j.endArray()
@@ -297,7 +297,7 @@ private class Simulation(
 
     private fun emitMemory(t: Long, p: Place, episode: Int) {
         val ids = List(1 + rnd.nextInt(3)) { synthId(rnd) }
-        // 셋째마다 오프셋 필드가 없는 요약(실제 파일에도 드물게 있다)
+        // 셋째마다 오프셋 필드가 없는 요약(decisions.md 4절: 드물게 있는 구조)
         val withFields = (episode / Math.max(1, cfg.memoryEveryEpisodes)) % 3 != 0
         em.memory(
             t, t + (1 + rnd.nextInt(3)) * DAY_MS,
@@ -388,7 +388,7 @@ private class Simulation(
         }
         var latI = clampLat(Math.round(lat).toInt())
         var lngI = wrapLng(Math.round(lng))
-        // 좌표 소수 자릿수 변형(실제 파일에도 1~6자리가 섞여 있다). 작은 표본에도 1~6자리가 다 나오도록 순환한다.
+        // 좌표 소수 자릿수 변형(decisions.md 4절: 소수 1~7자리가 섞인다). 일부 점을 1~6자리로 깎아 순환시키고, 깎지 않은 점은 7자리다.
         pointCounter++
         if (pointCounter % 20L == 0L) {
             val digits = 1 + (pointCounter / 20 % 6).toInt()
