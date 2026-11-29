@@ -1,0 +1,584 @@
+{
+  "semanticSegments": [
+    {
+      "startTime": "2025-03-10T08:00:00.000+09:00",
+      "endTime": "2025-03-10T09:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHvOaJjILsI4TD16l27hLILd",
+          "semanticType": "HOME",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T08:00:00.000+09:00",
+      "endTime": "2025-03-10T09:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHvOaJjILsI4TD16l27hLILd",
+          "semanticType": "HOME",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T09:10:00.000+09:00",
+      "endTime": "2025-03-10T10:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHcemN-8iRNY5dysTssoJfC6",
+          "semanticType": "UNKNOWN",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T09:10:00.000+09:00",
+      "endTime": "2025-03-10T10:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHvc6RE3QXIcerb1BElE5hkJ",
+          "semanticType": "UNKNOWN",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T10:00:00.250+09:00",
+      "endTime": "2025-03-10T10:20:00.750+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "activity": {
+        "start": {
+          "latLng": "37.5663°, 126.9779°"
+        },
+        "end": {
+          "latLng": "37.57°, 126.99°"
+        },
+        "distanceMeters": 1500.5,
+        "topCandidate": {
+          "type": "WALKING",
+          "probability": 0.85
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T10:00:00.250+09:00",
+      "endTime": "2025-03-10T10:20:00.750+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "activity": {
+        "start": {
+          "latLng": "37.5663°, 126.9779°"
+        },
+        "end": {
+          "latLng": "37.57°, 126.99°"
+        },
+        "distanceMeters": 1500.5,
+        "topCandidate": {
+          "type": "WALKING",
+          "probability": 0.85
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T10:20:30.100+09:00",
+      "endTime": "2025-03-10T10:40:30.900+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "activity": {
+        "start": {
+          "latLng": "37.5663°, 126.9779°"
+        },
+        "end": {
+          "latLng": "37.57°, 126.99°"
+        },
+        "distanceMeters": 8000.25,
+        "topCandidate": {
+          "type": "IN_SUBWAY",
+          "probability": 0.85
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T10:20:30.100+09:00",
+      "endTime": "2025-03-10T10:40:30.900+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "activity": {
+        "start": {
+          "latLng": "37.5663°, 126.9779°"
+        },
+        "end": {
+          "latLng": "37.57°, 126.99°"
+        },
+        "distanceMeters": 8100.75,
+        "topCandidate": {
+          "type": "IN_SUBWAY",
+          "probability": 0.85
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T10:41:00.000+09:00",
+      "endTime": "2025-03-10T12:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHH--56AvIULGuFbQ1jShMVo",
+          "semanticType": "UNKNOWN",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T12:10:00.000+09:00",
+      "endTime": "2025-03-10T13:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 0,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHedann8A2aIDUuyVXbcIgBc",
+          "semanticType": "UNKNOWN",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.5663°, 126.9779°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T12:10:00.000+09:00",
+      "endTime": "2025-03-10T13:00:00.000+09:00",
+      "startTimeTimezoneUtcOffsetMinutes": 540,
+      "endTimeTimezoneUtcOffsetMinutes": 540,
+      "visit": {
+        "hierarchyLevel": 1,
+        "probability": 0.9,
+        "topCandidate": {
+          "placeId": "SYNTHbg0v24q1it5T3rWQo25FPm",
+          "semanticType": "UNKNOWN",
+          "probability": 0.8,
+          "placeLocation": {
+            "latLng": "37.56634°, 126.97794°"
+          }
+        }
+      }
+    },
+    {
+      "startTime": "2025-03-10T13:00:10.000+09:00",
+      "endTime": "2025-03-10T13:05:20.000+09:00",
+      "timelinePath": [
+        {
+          "point": "37.5663°, 126.9779°",
+          "time": "2025-03-10T13:01:00.000+09:00"
+        },
+        {
+          "point": "37.5664°, 126.978°",
+          "time": "2025-03-10T13:02:00.000+09:00"
+        },
+        {
+          "point": "37.56643°, 126.97803°",
+          "time": "2025-03-10T13:02:00.000+09:00"
+        },
+        {
+          "point": "37.5665°, 126.9781°",
+          "time": "2025-03-10T13:03:00.000+09:00"
+        },
+        {
+          "point": "37.5665°, 126.9781°",
+          "time": "2025-03-10T13:03:00.000+09:00"
+        }
+      ]
+    },
+    {
+      "startTime": "2025-03-10T13:02:58.000+09:00",
+      "endTime": "2025-03-10T13:07:10.000+09:00",
+      "timelinePath": [
+        {
+          "point": "37.5665°, 126.9781°",
+          "time": "2025-03-10T13:03:00.000+09:00"
+        },
+        {
+          "point": "37.5666°, 126.9782°",
+          "time": "2025-03-10T13:04:00.000+09:00"
+        },
+        {
+          "point": "37.5667°, 126.9783°",
+          "time": "2025-03-10T13:05:00.000+09:00"
+        }
+      ]
+    }
+  ],
+  "rawSignals": [
+    {
+      "wifiScan": {
+        "deliveryTime": "2025-03-10T00:00:58.000+09:00",
+        "devicesRecords": []
+      }
+    },
+    {
+      "activityRecord": {
+        "probableActivities": [
+          {
+            "type": "ON_FOOT",
+            "confidence": 0.1782
+          },
+          {
+            "type": "ON_FOOT",
+            "confidence": 0.8876
+          },
+          {
+            "type": "STILL",
+            "confidence": 0.8313
+          },
+          {
+            "type": "ON_BICYCLE",
+            "confidence": 0.8502
+          },
+          {
+            "type": "ON_BICYCLE",
+            "confidence": 0.1829
+          }
+        ],
+        "timestamp": "2025-03-10T00:01:47.000+09:00"
+      }
+    },
+    {
+      "position": {
+        "LatLng": "37.6136369°, 127.0181339°",
+        "accuracyMeters": 19,
+        "altitudeMeters": 21.411,
+        "source": "CELL",
+        "timestamp": "2025-03-10T00:04:21.000+09:00",
+        "speedMetersPerSecond": 6.379
+      }
+    }
+  ],
+  "userLocationProfile": {
+    "frequentPlaces": [
+      {
+        "placeId": "SYNTHvfk8I39Of0_9adjaAaLcTD",
+        "placeLocation": "37.5653733°, 126.9910959°",
+        "label": "HOME"
+      },
+      {
+        "placeId": "SYNTHqQv3ezGzBZcQUKRTDh2QXD",
+        "placeLocation": "37.5568149°, 126.9609547°",
+        "label": "WORK"
+      },
+      {
+        "placeId": "SYNTH-Utu-jjOFzHT3PIKO9X23x",
+        "placeLocation": "37.5477798°, 126.9801376°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTHIHsHddokOkK_c5uC7RziMm",
+        "placeLocation": "37.547909°, 126.9915219°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTH2XNwuh9LoJj55GA20_k8IA",
+        "placeLocation": "37.5535081°, 126.9983573°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTHkIqGx6Sn3rWQcUZdzNqI9w",
+        "placeLocation": "37.5740285°, 126.9951576°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTHLrcFBYOxoQEdnTWlOnV-kK",
+        "placeLocation": "37.5727285°, 126.9756217°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTH1kyIeSbwO5KDa8OgzWRU8_",
+        "placeLocation": "37.5491687°, 126.9513649°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTHHXVjUFBKiV6iAAZA6ZGEOv",
+        "placeLocation": "37.5776808°, 126.9540737°",
+        "label": "UNKNOWN"
+      },
+      {
+        "placeId": "SYNTH_nfVv5ZsSGgYiYl5Q3NSc8",
+        "placeLocation": "37.5841473°, 126.9797387°",
+        "label": "UNKNOWN"
+      }
+    ],
+    "frequentTrips": [
+      {
+        "waypointIds": [
+          "SYNTHvfk8I39Of0_9adjaAaLcTD",
+          "SYNTHqQv3ezGzBZcQUKRTDh2QXD"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "WALKING",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_PASSENGER_VEHICLE",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 461,
+        "endTimeMinutes": 509,
+        "durationMinutes": 77,
+        "confidence": 0.9657,
+        "commuteDirection": "HOME_TO_WORK"
+      },
+      {
+        "waypointIds": [
+          "SYNTHqQv3ezGzBZcQUKRTDh2QXD",
+          "SYNTH-Utu-jjOFzHT3PIKO9X23x"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_PASSENGER_VEHICLE",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_SUBWAY",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 516,
+        "endTimeMinutes": 488,
+        "durationMinutes": 62,
+        "confidence": 0.2881,
+        "commuteDirection": "WORK_TO_HOME"
+      },
+      {
+        "waypointIds": [
+          "SYNTH-Utu-jjOFzHT3PIKO9X23x",
+          "SYNTHIHsHddokOkK_c5uC7RziMm"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_SUBWAY",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_BUS",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 489,
+        "endTimeMinutes": 588,
+        "durationMinutes": 25,
+        "confidence": 0.722,
+        "commuteDirection": "HOME_TO_WORK"
+      },
+      {
+        "waypointIds": [
+          "SYNTHIHsHddokOkK_c5uC7RziMm",
+          "SYNTH2XNwuh9LoJj55GA20_k8IA"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_BUS",
+            "rate": 0.7
+          },
+          {
+            "mode": "CYCLING",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 425,
+        "endTimeMinutes": 551,
+        "durationMinutes": 73,
+        "confidence": 0.2849,
+        "commuteDirection": "WORK_TO_HOME"
+      },
+      {
+        "waypointIds": [
+          "SYNTH2XNwuh9LoJj55GA20_k8IA",
+          "SYNTHkIqGx6Sn3rWQcUZdzNqI9w"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "CYCLING",
+            "rate": 0.7
+          },
+          {
+            "mode": "WALKING",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 456,
+        "endTimeMinutes": 527,
+        "durationMinutes": 34,
+        "confidence": 0.1114,
+        "commuteDirection": "HOME_TO_WORK"
+      },
+      {
+        "waypointIds": [
+          "SYNTHkIqGx6Sn3rWQcUZdzNqI9w",
+          "SYNTHLrcFBYOxoQEdnTWlOnV-kK"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "WALKING",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_PASSENGER_VEHICLE",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 520,
+        "endTimeMinutes": 546,
+        "durationMinutes": 74,
+        "confidence": 0.9155,
+        "commuteDirection": "WORK_TO_HOME"
+      },
+      {
+        "waypointIds": [
+          "SYNTHLrcFBYOxoQEdnTWlOnV-kK",
+          "SYNTH1kyIeSbwO5KDa8OgzWRU8_"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_PASSENGER_VEHICLE",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_SUBWAY",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 507,
+        "endTimeMinutes": 561,
+        "durationMinutes": 30,
+        "confidence": 0.8646,
+        "commuteDirection": "HOME_TO_WORK"
+      },
+      {
+        "waypointIds": [
+          "SYNTH1kyIeSbwO5KDa8OgzWRU8_",
+          "SYNTHHXVjUFBKiV6iAAZA6ZGEOv"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_SUBWAY",
+            "rate": 0.7
+          },
+          {
+            "mode": "IN_BUS",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 524,
+        "endTimeMinutes": 545,
+        "durationMinutes": 42,
+        "confidence": 0.5831,
+        "commuteDirection": "WORK_TO_HOME"
+      },
+      {
+        "waypointIds": [
+          "SYNTHHXVjUFBKiV6iAAZA6ZGEOv",
+          "SYNTH_nfVv5ZsSGgYiYl5Q3NSc8"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "IN_BUS",
+            "rate": 0.7
+          },
+          {
+            "mode": "CYCLING",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 472,
+        "endTimeMinutes": 555,
+        "durationMinutes": 46,
+        "confidence": 0.8253,
+        "commuteDirection": "HOME_TO_WORK"
+      },
+      {
+        "waypointIds": [
+          "SYNTH_nfVv5ZsSGgYiYl5Q3NSc8",
+          "SYNTHvfk8I39Of0_9adjaAaLcTD"
+        ],
+        "modeDistribution": [
+          {
+            "mode": "CYCLING",
+            "rate": 0.7
+          },
+          {
+            "mode": "WALKING",
+            "rate": 0.3
+          }
+        ],
+        "startTimeMinutes": 523,
+        "endTimeMinutes": 550,
+        "durationMinutes": 47,
+        "confidence": 0.3072,
+        "commuteDirection": "WORK_TO_HOME"
+      }
+    ],
+    "persona": {
+      "travelModeAffinities": [
+        {
+          "mode": "WALKING",
+          "affinity": 0.5162
+        },
+        {
+          "mode": "IN_PASSENGER_VEHICLE",
+          "affinity": 0.527
+        },
+        {
+          "mode": "IN_SUBWAY",
+          "affinity": 0.1668
+        },
+        {
+          "mode": "IN_BUS",
+          "affinity": 0.6225
+        },
+        {
+          "mode": "CYCLING",
+          "affinity": 0.0335
+        }
+      ]
+    }
+  }
+}

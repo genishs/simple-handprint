@@ -3,3 +3,6 @@
 gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+
+# 고정 표본은 바이트까지 같아야 한다(생성기 출력과 대조하는 시험이 있다). 줄끝 변환을 하지 않는다.
+core/src/test/resources/fixtures/** -text
