@@ -14,17 +14,17 @@
 - 개발자는 서버를 운영하지 않는다. 사용자의 위치기록·사진·드라이브 파일을 **받을 수도, 볼 수도 없다.**
 - 드라이브 권한은 「이 앱이 만든 파일만」 접근하는 가장 좁은 범위(`drive.file`)만 쓴다.
 - 앱은 **위치 권한을 요청하지 않는다.** 사용자가 직접 내보낸 파일만 읽는다.
-- 하루 화면의 지도 배경(타일)은 무료 지도 타일 제공자([OpenFreeMap](https://openfreemap.org/), OpenStreetMap 데이터)에서 받아 온다. 이때 **지도로 본 지역(타일 번호)과 접속 IP 가 그 제공자에게 전달된다.** 좌표·장소 ID·기록 내용은 보내지 않는다. 처음 지도를 띄우기 전에 알리고, 설정에서 지도를 끄면 통신이 전혀 없다.
+- 하루 화면의 지도 배경(타일)은 무료 지도 타일 제공자([OpenFreeMap](https://openfreemap.org/), OpenStreetMap 데이터)에서 받아 온다. 이때 **지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전(User-Agent)이 그 제공자와 제공자가 쓰는 CDN(현재 Cloudflare)에 전달된다.** 좌표·장소 ID·기록 내용은 보내지 않는다. 처음 지도를 띄우기 전에 알리고, 설정에서 지도를 끄면 지도 관련 통신은 하지 않는다.
 - 이 약속을 누구나 코드로 확인할 수 있도록 전체 소스를 공개한다.
 - 사용 통계는 아직 쓰지 않는다. 추가하게 되면 좌표가 없는 익명 집계만 쓰고, 이 문서와 처리방침에 먼저 밝힌다.
 
-**English summary:** Your location history and photos stay on your phone and in your own Google Drive only. There is no server, and the developer cannot receive or see your data. The app uses only the narrowest Drive scope (`drive.file`, files created by this app), does not request the location permission, and reads only the export file you provide. The map background on the day view is loaded from a free map tile provider ([OpenFreeMap](https://openfreemap.org/), OpenStreetMap data): this reveals the map area you view (tile numbers) and your IP address to that provider, but never your coordinates, place IDs or records. You are told before the first map loads, and turning the map off in settings stops all network traffic. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
+**English summary:** Your location history and photos stay on your phone and in your own Google Drive only. There is no server, and the developer cannot receive or see your data. The app uses only the narrowest Drive scope (`drive.file`, files created by this app), does not request the location permission, and reads only the export file you provide. The map background on the day view is loaded from a free map tile provider ([OpenFreeMap](https://openfreemap.org/), OpenStreetMap data): this reveals the map area you view (tile numbers), your IP address and the app name and version (User-Agent) to that provider and the CDN it uses (currently Cloudflare), but never your coordinates, place IDs or records. You are told before the first map loads, and turning the map off in settings stops all map-related network traffic. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
 
 ## 로드맵
 
 버전은 `major.minor.빌드번호` 형식이고 0.1 에서 시작한다.
 
-- **0.1** — 앱 골격, 타임라인 파일 스트리밍 파싱, 날짜별 기록 보기
+- **0.1** — 앱 골격, 타임라인 파일 스트리밍 파싱, 날짜별 기록 보기(하루 지도 포함)
 - **0.2** — 구글 드라이브 보관과 새 폰 복원, 백업 완료 확인
 - **0.3** — 백업 알림, 경과일 표시, 「구글 타임라인에 되돌려 넣을 수 없음」 안내
 - **0.4** — 시군구 색칠 지도, 카드 이미지, 폰 안 추천 장소 이름(집·회사 표시 + 행정동 + 방문 순위)
