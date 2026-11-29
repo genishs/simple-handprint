@@ -32,6 +32,8 @@
 
 기획 문서는 [`docs/planning/`](docs/planning/README.md) 에 있다.
 
+기여 방법(브랜치·PR·커밋 관례)은 [CONTRIBUTING.md](CONTRIBUTING.md) 를 본다.
+
 ## 경고: `private-data/` 는 커밋 금지
 
 `private-data/` 는 개인 위치기록(구글 타임라인 내보내기 파일)을 두는 폴더다. **이 폴더의 내용은 절대 커밋하면 안 된다.**
