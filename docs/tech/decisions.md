@@ -1,0 +1,356 @@
+# 기술 결정 기록
+
+0.1 착수 전에 정한 기술 선택과 근거다. 구현 순서·인수 기준·시험은 [0.1-plan.md](0.1-plan.md) 에 있다.
+
+표기: **[확정]** 이 문서로 정함 / **[결정 대기]** 레포 소유자의 결정이 필요함 / **[착수 때 확인]** 구현 첫 작업에서 실측해 고침.
+
+버전 표기는 `major.minor.빌드번호` 를 쓴다. 0.1 부터 시작하고 0.5 가 스토어 등록이다.
+
+---
+
+## 1. 지켜야 할 약속 (설계 제약)
+
+기술 선택은 전부 아래 약속을 깨지 않는 쪽으로 했다. README 의 「데이터 처리 방식」과 같은 내용이다.
+
+1. 위치 권한을 쓰지 않는다. 앱이 스스로 위치를 기록하지 않는다.
+2. 서버가 없다. 통계·오류 수집 도구를 넣지 않는다.
+3. 좌표를 밖으로 보내는 호출은 없다. 예외는 지도 타일 요청 하나다(9절). 타일 요청에는 좌표·장소 ID 가 실리지 않지만, 타일 번호로 **사용자가 지도로 본 지역**이 타일 제공자에게 드러난다.
+4. 드라이브는 `drive.file`(앱이 만든 파일만) 범위만 쓴다. 이메일·프로필 범위는 요청하지 않는다. 드라이브 연동은 0.2 부터다.
+5. 저장은 평문이다(사용자가 PC 에서도 열 수 있어야 한다).
+6. 공유 기능은 없다. 다만 나중에 붙일 수 있게 데이터 구조에 자리만 둔다(5절).
+
+**0.1 의 권한은 `INTERNET` 하나다.** 하루 화면의 지도 타일을 받는 데만 쓴다(9절). 그래서 「통신은 지도 타일 요청뿐이고, 좌표·장소 ID 는 어디에도 나가지 않는다」를 인수 기준으로 두고 에뮬레이터에서 트래픽을 받아 확인한다(0.1-plan.md 인수 기준 6·6-1). 드라이브 통신은 0.2 에서 들어온다.
+
+---
+
+## 2. 언어·UI·SDK·빌드 도구
+
+| 항목 | 선택 | 근거 |
+|---|---|---|
+| 언어 | Kotlin | 안드로이드 표준. 파서·합치기를 순수 JVM 모듈로 떼어 SDK 없이 시험할 수 있다. |
+| UI | Jetpack Compose + Material 3, 단일 Activity, Navigation Compose | 같은 개발자의 다른 앱들과 같은 구성이라 빌드 설정과 경험을 그대로 쓴다. |
+| minSdk | **26** (Android 8.0) **[확정]** | `java.time` 을 바로 쓸 수 있고(시간대 처리에 필요), SAF·공유 시트가 다 된다. 다른 앱들과 같다. 26 미만 점유율은 무시할 만하다. |
+| compileSdk / targetSdk | **36** **[확정]** | 스토어 등록(0.5) 때 Play 가 요구하는 대상 API 를 맞춘다. 시험 VM 에 `platforms/android-36` 이 있고 공용 AVD 도 API 36 이다(0.1-plan.md 「시험 VM 구성」). 34 로 내리지는 않는다(0.5 에서 다시 올려야 한다). |
+| applicationId | `com.sgshs.simple.handprint` **[확정]** | 같은 개발자의 다른 앱과 같은 규칙. 스토어 등록 뒤에는 바꿀 수 없다. `namespace` 도 같다. |
+| JDK | 17 | 개발 PC·시험 VM 둘 다 17 이 있다. `jvmToolchain(17)`. |
+| Gradle | 9.3.0 (wrapper) | 가장 최근에 만든 다른 앱들과 같은 버전이고, 개발 PC 에 이미 내려받아 둔 배포본이 있다. |
+| AGP | 9.0.x | 위와 같다. AGP 9 는 Kotlin 지원이 내장돼 `kotlin-android` 플러그인이 필요 없다. |
+| Kotlin | 2.2.x (Compose 컴파일러 플러그인 같은 버전) | 위와 같다. |
+| 주석 처리 | KSP (Room 용) **[착수 때 확인]** | **위험:** AGP 9 의 내장 Kotlin 과 맞는 KSP 버전이 있는지 확인하지 못했다. 1번 작업에서 빈 Room 엔터티 하나로 빌드해 본다. 안 되면 AGP 8.13 + `org.jetbrains.kotlin.android` 2.2.x + Gradle 8.14.3 구성(이미 빌드해 본 조합)으로 내린다. |
+
+### 모듈 구성
+
+```
+:core   순수 Kotlin/JVM — 좌표·시각 해석, 스트리밍 파서, 합치기 키, UUID v7, 합성 데이터 생성기
+:app    안드로이드 — Room DB, 가져오기 파이프라인, 화면
+```
+
+`:core` 는 안드로이드 SDK 없이 빌드·시험된다. 파서와 메모리 시험을 어디서든(개발 PC 에서도) 돌릴 수 있게 하려고 나눴다. 모듈을 더 쪼개지 않는다. 0.1 규모에선 둘이면 충분하다.
+
+---
+
+## 3. JSON 스트리밍 파서
+
+### 왜 스트리밍인가
+10년 넘게 쓴 계정의 내보내기 파일은 100MB 를 넘을 수 있다. 통째로 객체 트리로 읽으면 메모리가 파일 크기의 약 5배 든다. 중급 폰의 앱당 Java 힙 한도(대개 256~512MB)를 넘거나 그 근처다. 그래서 **한 구간(segment)씩 읽고 바로 DB 에 넘기는** 스트리밍 방식만 쓴다. 메모리 사용은 파일 크기와 무관하게 한 묶음(batch) 크기로 고정된다.
+
+### 후보 비교
+
+| 후보 | 장점 | 단점 | 판정 |
+|---|---|---|---|
+| kotlinx.serialization `decodeToSequence` | 선언형, Kotlin 친화 | **최상위 배열만** 스트리밍한다. 우리 배열은 객체 안(`semanticSegments`)에 있어 그대로는 못 쓴다. 공개된 저수준 pull 리더가 없다. | 탈락 |
+| `android.util.JsonReader` | 의존성 0 | 안드로이드 전용이라 `:core` 를 JVM 에서 시험할 수 없다. | 탈락 |
+| Gson `JsonReader` | 오래 쓰인 pull 파서, 순수 Java | 키를 매번 `String` 으로 만든다. 오류 메시지를 감싸야 한다(아래). | 차선 |
+| **Moshi `JsonReader`** (okio 기반) | pull 파서. `selectName(Options)` 로 키를 문자열 생성 없이 고른다. `skipValue()` 가 빠르다. 나중에 우리 파일을 쓸 때 `JsonWriter` 도 같은 라이브러리로 된다. | okio 가 함께 들어온다(Apache-2.0, 작다). | **채택 [확정]** |
+
+JSON 라이브러리는 **Moshi 하나만** 쓴다. 0.2 에서 드라이브에 올릴 정리본·manifest 도 Moshi `JsonWriter` 로 쓴다.
+
+### 파서 규칙
+- **너그럽게 읽는다.** 모르는 키는 `skipValue()` 로 건너뛴다. 모르는 구간 종류는 세기만 하고 건너뛴다. 필수 필드가 빠진 구간 하나는 건너뛰고 센다. 파일 전체를 실패시키지 않는다.
+- **JSON 문법이 깨졌으면 전체를 실패시킨다.** 이때 DB 는 손대지 않는다(가져오기는 한 트랜잭션, 6절).
+- `rawSignals`·`userLocationProfile` 은 **읽지 않고 건너뛴다.** `rawSignals` 에는 주변 Wi-Fi 기기 식별자 같은 값이 들어 있다. 앱이 이런 값을 만지지 않게 하려고 아예 해석하지 않는다.
+- `timelineMemory`(여행 요약)는 0.1 에서 세기만 한다.
+- **오류 메시지에 값을 싣지 않는다.** 라이브러리 예외를 그대로 보여 주거나 로그에 남기지 않는다. 우리 오류 타입으로 감싸 JSON 경로(`$.semanticSegments[123].visit`)와 바이트 위치만 남긴다. 라이브러리 메시지에 문제가 된 값이 섞일 수 있어서다.
+- 진행률은 입력 스트림이 읽은 바이트 수 ÷ 파일 크기로 낸다. 크기를 모르면 진행률 대신 처리한 구간 수를 보여 준다.
+
+### 형식 판별
+첫 값과 최상위 키로 판별한다. 0.1 이 가져오는 형식은 하나다.
+
+| 형식 | 표지 | 0.1 처리 |
+|---|---|---|
+| 기기 내보내기(현행) | 최상위 객체에 `semanticSegments` | 가져옴 |
+| 옛 Takeout `Records.json` | 최상위 객체에 `locations` | 「지원 예정 형식」 안내 |
+| 옛 Takeout 월별 Semantic | 최상위 객체에 `timelineObjects` | 「지원 예정 형식」 안내 |
+| 아이폰 내보내기 | 최상위가 배열 | 「지원 예정 형식」 안내 |
+| 그 밖 | — | 「타임라인 파일이 아님」 안내 |
+
+---
+
+## 4. 확인한 파일 구조 (값 없이)
+
+실제 내보내기 파일 하나로 구조만 확인했다. 키 이름·타입·중첩만 적고 값과 건수는 적지 않는다. 오래 쓴 계정이면 구간이 수만 개, 경로 점이 수십만 개 나올 수 있다.
+
+- 최상위 키 순서: `semanticSegments` → `rawSignals` → `userLocationProfile`. 줄바꿈은 LF, BOM 없음.
+- `semanticSegments`: 구간 배열. 구간마다 `startTime`, `endTime`(문자열) 과 다음 중 하나를 갖는다.
+
+| 종류 | 구조 |
+|---|---|
+| `visit` | `hierarchyLevel`(int), `probability`(float), `topCandidate { placeId(str), semanticType(대문자 열거), probability, placeLocation { latLng(str) } }` |
+| `activity` | `start { latLng }`, `end { latLng }`, `distanceMeters`(float), `topCandidate { type(대문자 열거), probability }`, 일부만 `probability`, 드물게 `parking { location { latLng }, startTime }` |
+| `timelinePath` | 점 배열 `[{ point(str), time(str) }]`, 구간당 점 1개~백여 개. **구간 길이는 2시간 이하로 잘려 있다** |
+| `timelineMemory`(드묾) | `trip { destinations[{ identifier { placeId } }], distanceFromOriginKms }` |
+
+- `visit`·`activity`·`timelineMemory` 에는 `startTimeTimezoneUtcOffsetMinutes`·`endTimeTimezoneUtcOffsetMinutes`(int) 가 있다. **`timelinePath` 에는 없다.**
+- 시각 문자열은 모두 `yyyy-MM-ddTHH:mm:ss.SSS±hh:mm` 꼴(29자, 밀리초 3자리, 오프셋 포함)이다.
+- 🔴 **시각 문자열의 오프셋은 파일 전체에서 한 가지뿐이다**(내보낸 기기의 시간대로 보인다). 그 시점 현지 시간대는 `*TimezoneUtcOffsetMinutes` 필드에만 있다. 다른 시간대에 있던 구간에서는 둘이 다르다. → 순간(instant)은 문자열로 정확히 구하고, **「어느 날짜의 기록인가」는 오프셋 필드로 정한다**(7절).
+- 좌표는 `"<위도>°, <경도>°"` 문자열이다. 소수점 아래 자릿수가 1~7 로 들쭉날쭉하다(끝의 0 을 뺀 것으로 보인다). 키 이름은 `semanticSegments` 안에선 `latLng`·`point`, `rawSignals` 안에선 `LatLng`(대문자), `userLocationProfile` 안에선 `placeLocation` 이 객체가 아니라 문자열이다.
+- 구간은 시작 순간 순으로 정렬돼 있다(역전 0). 경로 점도 구간 안에서 정렬돼 있고 모두 구간 시간 안에 있다. 정렬은 관찰일 뿐이라 **파서는 정렬을 가정하지 않는다**(가정하는 곳은 7절의 경로 시간대 상속뿐이고, 거기도 대체값이 있다).
+- 🔴 **같은 파일 안에서 시작·끝이 똑같은 `visit` 쌍이 수백 건 나올 수 있다.** 확인한 쌍은 모두 `hierarchyLevel` 0 과 1 이었다(큰 장소 안의 작은 장소로 보인다). 대개 `placeId` 가 다르다. → 합치기 키에 `hierarchyLevel` 을 넣어야 한다(6절). 이걸 빼면 첫 가져오기에서 기록 수백 건이 조용히 사라진다.
+- 방문·이동 구간끼리 시간이 겹치는 경우가 있다(위 쌍 포함). 겹침을 오류로 보지 않는다.
+- 장소 이름·주소는 없다. `placeId` 와 좌표뿐이다.
+- 하루를 넘기는 방문·이동이 있다(자정 걸침은 흔하다).
+
+---
+
+## 5. 로컬 DB — Room
+
+### 선택
+Room(AndroidX, Apache-2.0) + KSP. SQLite 위의 표준 계층이고, 스키마 JSON 을 내보내 마이그레이션을 시험할 수 있다(`exportSchema = true`, `app/schemas/` 커밋).
+
+DB 에는 좌표가 들어간다. 그래서 **앱 데이터는 앱 전용 저장소에만 둔다**(외부 저장소에 DB 를 두지 않는다).
+
+### 좌표·시각 표현
+- 좌표는 `Int` 두 개, 도 × 10⁷(`latE7`, `lngE7`) 로 저장한다. 확인한 최대 자릿수가 7 이라 손실이 없다. `Double` 반올림 차이 때문에 같은 점이 다르게 저장되는 일을 막는다. 문자열을 직접 자릿수로 해석해 정수로 바꾼다(부동소수 경유 금지). 8자리 이상이 오면 반올림한다.
+- 순간은 UTC 밀리초(`Long`). 현지 오프셋은 분 단위 `Int`. 현지 날짜는 `yyyyMMdd` 정수로 **가져올 때 계산해 저장**한다.
+
+### 스키마 초안 (DB 버전 1)
+
+```
+meta              key TEXT PK, value TEXT
+                  — ownerId(설치 때 만든 UUID v7), dbCreatedAt 등
+
+import_record     id TEXT PK (UUID v7)
+                  startedAt, finishedAt, status(DONE/FAILED/CANCELLED)
+                  sourceName, sizeBytes, sha256, formatKind
+                  rangeStartUtcMs, rangeEndUtcMs
+                  visitsNew, visitsUpdated, visitsUnchanged
+                  activitiesNew, activitiesUpdated, activitiesUnchanged
+                  pathPointsNew, pathPointsUpdated
+                  skippedSegments, unknownKinds, memoriesSeen
+                  originalCopyName NULL
+
+place             id TEXT PK (UUID v7)
+                  googlePlaceId TEXT UNIQUE
+                  latE7, lngE7                  — 마지막으로 본 대표 좌표
+                  userLabel NULL                — 나중에 「이름 붙이기」
+                  isSensitive INTEGER 0         — 집·회사 추정 표시(0.1 은 항상 0)
+                  sigunguCode NULL, dongCode NULL, boundaryVersion NULL
+                  createdAt, updatedAt, deletedAt NULL
+
+visit             id TEXT PK (UUID v7)
+                  startUtcMs, endUtcMs, hierarchyLevel   — UNIQUE(이 셋) = 합치기 키
+                  startOffsetMin, endOffsetMin
+                  startLocalDate, endLocalDate           — INDEX
+                  placeRef → place.id, latE7, lngE7      — 이 방문 때의 좌표
+                  semanticType TEXT, probability REAL, candidateProbability REAL
+                  visibility TEXT 'private', locationPrecision TEXT 'exact'
+                  sigunguCode NULL, dongCode NULL, boundaryVersion NULL
+                  firstImportId, lastImportId
+                  createdAt, updatedAt, deletedAt NULL
+
+activity          id TEXT PK (UUID v7)
+                  startUtcMs, endUtcMs                   — UNIQUE(이 둘) = 합치기 키
+                  startOffsetMin, endOffsetMin, startLocalDate, endLocalDate — INDEX
+                  startLatE7, startLngE7, endLatE7, endLngE7
+                  distanceMeters REAL, mode TEXT, modeProbability REAL, probability REAL NULL
+                  parkingLatE7 NULL, parkingLngE7 NULL, parkingUtcMs NULL
+                  visibility TEXT 'private', locationPrecision TEXT 'exact'
+                  firstImportId, lastImportId
+                  createdAt, updatedAt, deletedAt NULL
+
+path_point        timeUtcMs INTEGER PK                   — 합치기 키
+                  latE7, lngE7, offsetMin, localDate     — INDEX(localDate)
+                  lastImportId
+```
+
+열거값(`semanticType`, `mode`)은 **받은 문자열 그대로** 저장한다. 화면 표시용 한국어 이름은 코드의 대응표에서 찾고, 표에 없는 값은 「기타」로 보인다. 구글이 값을 늘려도 데이터는 잃지 않는다.
+
+### 나중을 위한 자리 (공유 대비 필드)
+
+| 필드 | 0.1 에서 | 비고 |
+|---|---|---|
+| `id` (UUID v7) | `place`·`visit`·`activity`·`import_record` | **한 번 정하면 바뀌지 않는다.** 다시 가져와 값이 갱신돼도 id 는 그대로다(6절). 나중에 스토리가 `visitId` 로 가리키기 때문이다. |
+| `ownerId` | `meta` 에 하나 | 설치 때 만든 UUID v7. 이메일과 무관. 0.2 에서 드라이브 manifest 에 써서 새 폰에서도 같게 한다. 행마다 두지 않는다. |
+| `visibility` | `visit`·`activity`, 항상 `private` | 다른 값을 읽어도 비공개로 취급한다. |
+| `locationPrecision` | `visit`·`activity`, 항상 `exact` | 나중 값: `dong`, `sigungu`, `hidden`. |
+| blur(`sigunguCode`, `dongCode`, `boundaryVersion`) | `place`·`visit`, 0.1 은 NULL | 행정구역 경계 자료를 넣는 버전(색칠 지도)에서 **가져올 때 계산해 저장**한다. NULL 인 옛 행은 그때 한 번 채운다. |
+| `isSensitive` | `place`, 0.1 은 0 | 집·회사 추정은 나중 버전. |
+| `exifGpsStripped`, `hasOriginal`, `contentHash` | 0.1 에 테이블 없음 | 사진 기능을 넣는 버전에서 `photo` 테이블과 함께 만든다. 쓰지 않는 테이블을 미리 만들면 마이그레이션만 늘어서다. 필드 이름과 뜻은 여기서 고정한다. |
+| `schemaVersion` | Room DB 버전 = 1 | 드라이브에 올리는 파일(0.2~)에는 파일마다 정수 `schemaVersion` 을 넣는다. |
+| `createdAt`/`updatedAt`/`deletedAt` | 모든 기록 테이블 | UTC 밀리초. 삭제는 지움 표시. |
+
+### UUID v7
+안드로이드 표준 라이브러리에 v7 생성기가 없다. 의존성을 늘리지 않고 직접 만든다(약 30줄). 48비트 현재 밀리초 + 버전·변형 비트 + `SecureRandom`. 같은 밀리초 안에서는 증가하도록 카운터를 둔다. 버전·변형 비트와 정렬성을 단위 시험으로 확인한다.
+
+---
+
+## 6. 합치기(중복 제거)
+
+### 키
+| 종류 | 합치기 키 |
+|---|---|
+| visit | (`startUtcMs`, `endUtcMs`, `hierarchyLevel`) |
+| activity | (`startUtcMs`, `endUtcMs`) |
+| path point | (`timeUtcMs`) |
+| place | (`googlePlaceId`) |
+
+- 시각은 **문자열이 아니라 순간**으로 비교한다. 다른 시간대의 기기에서 내보내면 같은 순간이 다른 문자열이 되기 때문이다.
+- `placeId` 는 visit 키에 넣지 않는다. 구글이 같은 방문의 장소 추정을 바꾸면 새 값으로 바뀌어야지 두 줄이 되면 안 된다. 같은 파일 안의 같은 시각 쌍은 `hierarchyLevel` 로 갈린다(4절).
+- 경로는 구간이 아니라 **점 단위**로 합친다. 경로 구간이 2시간 단위로 잘려 있어서, 다른 내보내기에서 자르는 위치가 달라도 점은 같기 때문이다.
+
+### 규칙
+1. 키가 없으면 새로 넣는다(새 UUID v7).
+2. 키가 있으면 **새 파일 값으로 갱신하되 `id` 는 유지한다.** 값이 같으면 손대지 않고 「변화 없음」으로 센다.
+3. 새 파일에 없는 옛 기록은 **지우지 않는다.** 구글에서 자동 삭제돼도 우리 쪽엔 남는다. 이것이 제품의 핵심이다.
+4. 앱 안에서 지운 기록(`deletedAt` 있음)은 다시 가져와도 **되살리지 않는다.**
+5. 「새 파일」은 나중에 가져온 파일이다(마지막 가져오기 우선). 더 옛날 파일을 나중에 넣으면 그 값으로 되돌아갈 수 있다. 키가 정확히 같은 구간에서 값만 다를 때만 생기는 일이라 0.1 에서는 받아들이고 알려진 제약으로 둔다.
+
+### 구현
+- minSdk 26 의 SQLite 는 `INSERT … ON CONFLICT DO UPDATE` 문법을 모른다(3.24 이상 필요). 그래서 `INSERT OR IGNORE` 로 넣어 본 뒤, 무시된 행만 `UPDATE … WHERE <키> AND (<값 열> IS NOT <새 값> …)` 로 바꾼다. 영향받은 행 수로 「갱신/변화 없음」을 센다. `REPLACE` 는 쓰지 않는다. 행을 지웠다 다시 넣어 `id` 가 바뀐다.
+- **한 파일 가져오기 = 한 트랜잭션.** 중간에 실패·취소·앱 종료가 나면 통째로 되돌아간다. 반쯤 들어간 상태가 없으니 「다시 가져오기」만 하면 된다. 쓰기는 500건씩 묶어 넣는다. 커다란 트랜잭션이 문제를 일으키면(측정으로 확인), 임시 테이블에 넣고 마지막에 합치는 방식으로 바꾼다.
+
+### 알려진 제약
+구글에서 구간 경계를 손보면(예: 방문 끝 시각을 몇 분 옮기면) 키가 달라져 옛 구간과 새 구간이 둘 다 남는다. 0.1 은 정확한 키만 쓴다. 「겹치는 거의 같은 구간」 처리는 가져오기 결과에서 실제 빈도를 본 뒤 정한다.
+
+---
+
+## 7. 날짜·시간대
+
+- **순간:** 시각 문자열을 그 문자열의 오프셋으로 해석해 UTC 밀리초로 바꾼다.
+- **현지 오프셋:** 구간의 `startTimeTimezoneUtcOffsetMinutes`/`endTime…` 필드를 쓴다. 필드가 없으면 시각 문자열의 오프셋을 쓴다.
+- **경로 점의 오프셋:** `timelinePath` 에는 필드가 없다. 스트림에서 **바로 앞에 나온 오프셋 필드 있는 구간의 값**을 물려받는다(구간이 시간순일 때 맞다). 앞에 그런 구간이 없으면 점 문자열의 오프셋을 쓴다. 이렇게 해야 다른 시간대에서 찍힌 경로가 엉뚱한 날짜로 가지 않는다.
+- **현지 날짜:** 순간 + 현지 오프셋의 날짜. 시작·끝 각각 계산해 저장한다.
+- **날짜별 보기:** D 일 화면에는 `startLocalDate ≤ D ≤ endLocalDate` 인 방문·이동을 모두 보인다. 자정을 넘기는 구간은 양쪽 날에 다 나온다.
+- **표시 시각:** 그 기록의 현지 시각으로 보인다(구글 타임라인과 같다). 폰의 현재 시간대로 바꾸지 않는다. 오프셋이 폰과 다른 기록에는 `UTC+9` 처럼 작게 붙인다.
+- **해석 속도:** 오래 쓴 계정이면 시각 문자열 수십만 개를 해석한다. 29자 고정 꼴은 직접 자릿수를 읽는 빠른 경로로, 그 밖의 꼴은 `java.time.OffsetDateTime.parse` 로 처리한다. 두 경로가 같은 결과를 내는지 단위 시험으로 대조한다. 빠른 경로는 측정해서 느릴 때만 넣어도 된다.
+
+---
+
+## 8. 가져오기 경로
+
+| 경로 | 0.1 | 방식 |
+|---|---|---|
+| 앱 안에서 파일 고르기 | **넣음** | `ACTION_OPEN_DOCUMENT`(SAF). 권한 불필요. MIME 은 `application/json`·`application/octet-stream`·`text/plain` 을 함께 받는다(파일 앱마다 다르게 붙인다). |
+| 공유 시트로 받기 / 다른 앱으로 열기 | **넣음** | `ACTION_SEND`·`ACTION_VIEW` 인텐트 필터, 같은 MIME. 받은 URI 는 그 자리에서 한 번만 읽는다. |
+| 보관 폴더 자동 감지 | **0.2 이후 [확정]** | 아래 |
+
+**자동 감지를 0.2 로 미루는 이유.**
+- 감지한 뒤 할 일이 0.1 에는 없다. 자동 감지의 값어치는 「내보내기만 하면 드라이브 올리기까지 알아서 끝난다」에 있는데, 드라이브 올리기가 0.2 다. 0.1 에서는 사용자가 앱을 열어야 볼 수 있으니, 파일 고르기와 공유로 충분하다.
+- 붙는 일이 많다. 폴더 권한(`ACTION_OPEN_DOCUMENT_TREE` + 지속 권한), 주기적 확인(WorkManager), 새 파일 판정, 권한이 풀렸을 때 처리가 따라온다.
+- 전제가 아직 확인되지 않았다. 내보내기 저장 위치를 기억하는지는 실기기로 확인할 항목이다.
+- MIME 이 무엇으로 오는지도 실기기에서 확인한다. 위 세 가지에 없는 MIME 이면 필터에 더한다. `*/*` 로 받으면 모든 파일 공유 화면에 앱이 끼어들어서 기본으로는 쓰지 않는다.
+
+**한 번 읽어 세 가지를 한다.** 입력 스트림을 SHA-256 계산 → 읽은 바이트 세기 → gzip 사본 쓰기 → 파서 순으로 겹쳐 한 번만 읽는다.
+- 해시: 같은 파일을 또 넣으면 「이미 가져온 파일입니다. 다시 가져올까요?」를 묻는다. 그래도 넣으면 합치기를 그대로 탄다(건수 불변이 합치기로 보장돼야 한다. 해시로 건너뛰어 숨기지 않는다).
+- gzip 원본 사본: 앱 전용 저장소에 최근 3개까지 둔다. 파서를 고친 뒤 다시 읽거나, 0.2 에서 드라이브에 올릴 원본이 된다.
+
+**긴 작업 처리.** 0.1 의 가져오기는 화면이 떠 있는 동안 앱 범위 코루틴에서 돈다(화면 회전에도 이어진다). WorkManager·포그라운드 서비스는 쓰지 않는다. 쓰면 알림·포그라운드 서비스 권한이 따라 들어오고, 한 트랜잭션이라 중간에 끊겨도 되돌아가기만 하니 다시 하면 된다. 백그라운드 처리는 자동 올리기와 함께 0.2 에서 넣는다.
+
+---
+
+## 9. 지도
+
+**0.1 의 하루 화면에 지도를 넣는다 [확정].** 그날의 경로(경로 점을 이은 선, 경로 점이 없으면 이동 구간의 시작–끝 직선)와 방문 지점(점)을 보인다. 지도는 목록 위의 보조 영역이다. **지도가 없어도 목록만으로 하루를 볼 수 있어야 한다.**
+
+### 라이브러리: MapLibre Native Android [확정]
+- 라이선스 BSD-2-Clause. Mapbox GL Native 오픈소스판에서 갈라져 나오면서 **사용자 추적(텔레메트리)을 걷어냈다.** API 키가 없다.
+- 그래도 아래를 T9 에서 코드와 트래픽으로 확인한다.
+  - 의존성 트리에 텔레메트리·분석 모듈이 없을 것(차단 목록 검사가 `com.google.android.gms` 같은 것도 잡는다. MapLibre 가 위치 기능 때문에 Play 서비스 위치 모듈을 끌어오는 변형이면 그 변형을 쓰지 않는다).
+  - 텔레메트리 설정 API 가 있는 판이면 시작할 때 명시적으로 끈다.
+  - **기본 저작권 표시 버튼(ⓘ)과 그 대화상자는 끈다**(`attributionEnabled = false`, 로고도 끔). 원래 Mapbox 판의 이 대화상자는 「지도 개선」 링크에 현재 지도 좌표를 붙여 외부 사이트를 열었다. 대신 지도 귀퉁이에 **우리가 직접 만든 저작권 문구**를 둔다. 문구의 링크는 좌표가 없는 고정 주소(제공자·OSM 저작권 페이지)만 연다.
+  - 위치 표시 기능(LocationComponent)은 쓰지 않는다. 위치 권한이 필요하다.
+- 지도 위 선·점은 앱 안에서 GeoJSON 소스로 만들어 넘긴다. 좌표는 렌더러 안에서만 쓰이고 밖으로 나가지 않는다.
+- 한글·한자 지명 글꼴은 `localIdeographFontFamily` 로 기기 글꼴을 써서 그린다(큰 CJK 글꼴 파일을 내려받지 않는다).
+- 비용: 네이티브 라이브러리라 앱 크기가 ABI 마다 수 MB 늘어난다. 스토어는 AAB 로 ABI 별로 나눠 배포되니 받아들인다.
+- 위험: 시험 VM 에뮬레이터는 소프트웨어 GPU(`swiftshader`)라 지도가 느리거나 안 그려질 수 있다. 그때는 그리기 검증만 실기기로 하고, 트래픽 검증은 에뮬레이터로 한다.
+
+### 타일 제공자 [확정 — T9 착수 때 이용 조건 원문 재확인]
+
+| 후보 | 키 | 이용 조건 요지 | 판정 |
+|---|---|---|---|
+| **OpenFreeMap** 공용 서버 | 없음, 가입 없음, 쿠키 없음 | 지도 보기·요청 수 제한 없음, 상업 이용 가능. OSM 저작권 표시 의무(`© OpenMapTiles Data from OpenStreetMap`). 오프라인 내려받기는 한 번에 타일 3,000개·50MB 까지, 사용자 동작으로만, 앱을 알리는 User-Agent 필수. | **1순위** |
+| **VersaTiles** 공용 서버 | 없음 | 키·요금 없음, 사용자 추적 없음을 내세운다. 이용 약관 원문은 아직 읽지 못했다. OSM 데이터라 OSM 저작권 표시는 어느 쪽이든 필요하다. | 대안(1순위가 막히면 바꾼다) |
+| 국내 지역만 담은 PMTiles 를 정적 저장소에 올려 직접 제공 | 없음 | 서버 운영은 아니지만 우리가 저장소를 관리해야 한다. 「서버 없음」의 취지와 조금 어긋난다. | 나중 후보 |
+| MapTiler 등 키 필요 서비스, Google·국내 지도 SDK | 필요 | 키를 공개 레포에 둘 수 없고, SDK 의 타일 외 통신을 확인하기 어렵다. | 쓰지 않음 |
+
+- 스타일 주소는 코드 한 곳(`MapConfig`)에만 둔다. 제공자를 바꿀 때 그 한 곳만 고친다.
+- 요청에는 앱 이름과 버전만 담은 User-Agent 를 붙인다(제공자 요구). 기기 정보·식별자는 넣지 않는다.
+- 스타일·글꼴·아이콘(sprite) 파일도 같은 제공자에서 받는다. 인수 시험의 「허용된 주소」 목록에 이 셋과 타일이 들어간다.
+
+### 타일 요청이 드러내는 것
+타일 요청에는 좌표·장소 ID·기록 내용이 없다. 그러나 **타일 번호(z/x/y)가 곧 지도로 본 지역**이고, 하루 화면은 그날 다닌 곳을 보여 주므로 **사용자가 그날 있던 대략의 지역과 접속 IP 가 타일 제공자에게 간다.** 이 사실을 README 「데이터 처리 방식」과 처리방침에 적고, 앱 안에서도 알린다.
+- **처음 지도를 띄우기 전에 한 번 안내한다.** 사용자가 확인하기 전에는 타일을 하나도 요청하지 않는다.
+- 설정에 「지도 표시」 스위치를 둔다. 끄면 지도 영역 자체를 만들지 않으며, 통신이 0이 된다.
+
+### 비행기 모드·오프라인
+- 목록은 언제나 열린다(지도와 무관하게 로컬 DB 에서 읽는다).
+- 지도 영역은 타일을 못 받으면 빈 바탕 위에 선·점만 그리고 「오프라인이라 지도 배경을 받지 못했습니다」를 보인다. 오류 대화상자를 띄우지 않는다.
+
+### 오프라인 타일 캐시 [확정]
+- **MapLibre 기본 캐시(본 지역 타일을 앱 전용 저장소에 저장)만 쓴다.** 상한은 50MB 로 둔다. 한 번 본 날은 오프라인에서도 배경이 나올 수 있다.
+- **미리 내려받기(오프라인 지역 팩)는 0.1 에 넣지 않는다.** 제공자의 내려받기 한도(한 번에 3,000 타일)를 지키는 화면이 따로 필요하고, 미리 받을 지역을 고르면 그것도 제공자에게 지역을 드러낸다. 사용자 요청이 있으면 나중에 넣는다.
+- 캐시도 「본 지역」 기록이다. **「기기 안 데이터 전부 지우기」는 타일 캐시도 지운다.**
+
+---
+
+## 10. 의존성과 라이선스
+
+레포는 MIT 다. 아래는 전부 MIT 와 함께 배포할 수 있는 허용형 라이선스다. Apache-2.0 라이브러리는 배포 때 라이선스 고지가 필요하다 → 0.5(스토어 등록) 전에 「오픈소스 라이선스」 화면을 만든다. 0.1 의 정보 화면에는 이 표의 목록을 그대로 보인다.
+
+| 의존성 | 쓰임 | 라이선스 | 배포 포함 |
+|---|---|---|---|
+| Kotlin stdlib, kotlinx-coroutines | 언어·비동기 | Apache-2.0 | 예 |
+| AndroidX core, activity-compose, lifecycle, navigation-compose | 앱 골격 | Apache-2.0 | 예 |
+| Jetpack Compose (BOM), Material 3 | UI | Apache-2.0 | 예 |
+| Room (runtime, ktx, compiler via KSP) | 로컬 DB | Apache-2.0 | 예(compiler 는 빌드 전용) |
+| Moshi (core만, 리플렉션·codegen 없음), okio | JSON 스트리밍 | Apache-2.0 | 예 |
+| MapLibre Native Android | 하루 화면 지도 | BSD-2-Clause | 예 |
+| (데이터) OpenStreetMap / OpenMapTiles | 지도 타일 내용 | ODbL / CC-BY | 화면에 저작권 표시 |
+| JUnit 4 | 단위 시험 | EPL-1.0 | 아니오(시험 전용) |
+| AndroidX test (runner, ext-junit), Room testing | 계측 시험 | Apache-2.0 | 아니오(시험 전용) |
+
+**넣지 않는 것 (차단 목록).** 아래 그룹이 배포 런타임 의존성에 하나라도 끼면 빌드를 실패시키는 검사를 둔다(직접 넣지 않아도 다른 라이브러리를 따라 들어올 수 있어서다).
+- `com.google.firebase`, `com.google.android.gms`, `com.google.android.datatransport`, `com.crashlytics`, `io.sentry`, `com.bugsnag` 등 통계·오류 수집·광고
+- GPL·LGPL·AGPL 라이선스 라이브러리
+
+새 의존성을 넣을 때는 이 표에 한 줄을 더하는 것을 PR 조건으로 한다.
+
+---
+
+## 11. 백업·로그·그 밖의 안전 설정
+
+- **안드로이드 자동 백업은 끈다 [확정].** `android:allowBackup="false"`, `dataExtractionRules` 로 클라우드 백업·기기 간 이전을 모두 뺀다. 켜 두면 OS 가 앱 DB(좌표 포함)를 사용자 계정의 백업으로 올린다. 사용자 계정 안이긴 하지만 사용자가 열어 볼 수 없는 곳이라 「폰과 본인 드라이브의 보이는 폴더에만」이라는 약속과 어긋나고, 앱 데이터 백업 용량 한도(25MB)를 넘어 조용히 실패할 가능성도 크다. 우리 백업은 0.2 의 드라이브 올리기가 맡는다.
+- **로그에 값을 남기지 않는다.** 좌표·장소 ID·시각을 `Log` 로 찍지 않는다. 배포 빌드는 R8 규칙으로 `Log.v/d/i` 호출을 지운다. 오류는 종류·JSON 경로·건수만 남긴다.
+- **평문 통신 금지** 설정(`usesCleartextTraffic=false`). 배포 빌드의 `network_security_config` 는 시스템 인증서만 믿는다. 디버그 빌드만 `debug-overrides` 로 사용자 인증서를 믿게 해 트래픽 확인 프록시를 쓸 수 있게 한다.
+- **권한:** 0.1 의 병합된 manifest 에는 `INTERNET` 만 있어야 한다. 예외로 기록하는 것은 둘이다. AndroidX core 가 넣는 앱 내부 전용 서명 권한(`…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`), 그리고 MapLibre 가 넣으면 `ACCESS_NETWORK_STATE`(일반 권한, 사용자 동의 없음, 데이터 접근 없음). 그 밖의 권한, 특히 위치·사진·저장소·알림이 따라 들어오면 빌드 검사에서 실패시킨다.
+
+---
+
+## 12. 버전 규칙
+
+- `versionName = "major.minor.빌드번호"`, `versionCode = 빌드번호`.
+- **빌드번호는 앱 전체에서 하나로 계속 늘어난다.** minor 가 바뀌어도 0 으로 돌리지 않는다. 예: `0.1.1` → `0.1.2` → `0.2.3`. Play 는 versionCode 가 늘기만 하면 되고, 이름만 보고도 몇 번째 빌드인지 안다.
+- 값은 레포 루트 `version.properties`(major, minor, build) 한 곳에 둔다. `app/build.gradle.kts` 가 읽는다.
+- 빌드번호는 시험자나 스토어에 **나가는 빌드마다** 1 올린다. 같은 번호로 다른 내용을 두 번 내보내지 않는다.
+- 0.5 가 스토어 첫 등록이다.
+
+---
+
+## 결정 기록
+
+| 번호 | 항목 | 결정 |
+|---|---|---|
+| D1 | 실제 내보내기 파일로 하는 시험 위치 | 개발 PC 에서 `:core` 로만(힙 상한, 건수만 출력). 시험 VM 은 같은 크기 합성 파일. 마지막 확인은 그 파일을 만든 폰에서 앱으로 직접 가져오기. [0.1-plan.md](0.1-plan.md) 「실제 파일 시험」 |
+| D2 | `applicationId` | `com.sgshs.simple.handprint` (2절) |
+| D3 | 0.1 에 지도 | 넣는다. MapLibre + 키 없는 무료 벡터 타일(9절) |
+| D4 | 안드로이드 자동 백업 | 끈다(11절) |
