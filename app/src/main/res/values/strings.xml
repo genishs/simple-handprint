@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">simple-handprint</string>
+    <string name="home_title">simple-handprint</string>
+    <string name="home_empty">아직 가져온 기록이 없습니다.</string>
+</resources>

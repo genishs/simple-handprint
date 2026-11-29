@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 앱이 쓰려고 넣는 권한은 INTERNET 하나다(docs/tech/decisions.md 11절). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        위치·Wi-Fi 상태 권한은 쓰지 않는다. 라이브러리가 따라 넣더라도 병합 manifest 에서 지운다.
+        지금 이 권한을 넣는 의존성이 없어도 그대로 둔다(없는 것을 지우는 줄은 해가 없다).
+        어떤 라이브러리를 넣든 위치 권한이 한 번도 병합 manifest 에 들어가지 않게 하려는 안전망이다.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" tools:node="remove" />
+
+    <!-- 자동 백업·기기 간 이전 모두 끈다(D4). 위치기록이 사용자가 볼 수 없는 백업으로 올라가지 않게 한다. -->
+    <application
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SimpleHandprint"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
