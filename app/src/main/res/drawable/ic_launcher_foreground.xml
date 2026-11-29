@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 단순한 발자국 모양(타원 하나 + 점 넷). 임시 아이콘이며 0.5 에서 다듬는다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,60m-14,0a14,18 0,1 1,28 0a14,18 0,1 1,-28 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M38,40m-5,0a5,6 0,1 1,10 0a5,6 0,1 1,-10 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M49,32m-5,0a5,6 0,1 1,10 0a5,6 0,1 1,-10 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M61,32m-5,0a5,6 0,1 1,10 0a5,6 0,1 1,-10 0" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72,40m-5,0a5,6 0,1 1,10 0a5,6 0,1 1,-10 0" />
+</vector>

@@ -1,0 +1,120 @@
+import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
+
+// :app — 안드로이드 앱. AGP 9 는 Kotlin 지원이 내장돼 kotlin-android 플러그인이 필요 없다.
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+// 버전은 루트 version.properties 한 곳에서 읽는다(docs/tech/decisions.md 12절).
+val versionProps = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val verMajor = versionProps.getProperty("major").toInt()
+val verMinor = versionProps.getProperty("minor").toInt()
+val verBuild = versionProps.getProperty("build").toInt()
+
+android {
+    namespace = "com.sgshs.simple.handprint"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.sgshs.simple.handprint"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = verBuild
+        versionName = "$verMajor.$verMinor.$verBuild"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = false
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+dependencies {
+    implementation(project(":core"))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+}
+
+// ---- 약속을 지키는지 빌드가 확인하는 검사 (docs/tech/decisions.md 10·11절) ----
+
+// 의존성 차단 목록: 배포·디버그 런타임 의존성 모두 본다.
+tasks.register<CheckDependencyDenylist>("checkDependencyDenylist") {
+    group = "verification"
+    description = "통계·오류 수집·광고 그룹과 GPL 계열 라이선스 의존성이 없는지 검사한다."
+    components.set(runtimeComponentLicenses("debugRuntimeClasspath", "releaseRuntimeClasspath"))
+    deniedGroupPrefixes.set(
+        listOf(
+            "com.google.firebase",
+            "com.google.android.gms",
+            "com.google.android.datatransport",
+            "com.crashlytics",
+            "io.sentry",
+            "com.bugsnag",
+        ),
+    )
+}
+
+// 병합 manifest 검사: 변형(debug·release)마다 만들고, checkPermissions 하나로 묶는다.
+val checkPermissions = tasks.register("checkPermissions") {
+    group = "verification"
+    description = "병합된 manifest 의 권한이 허용 목록 안에 있고 required=true 인 uses-feature 가 없는지 검사한다."
+}
+
+androidComponents {
+    onVariants { variant ->
+        val capName = variant.name.replaceFirstChar { it.uppercase() }
+        val perVariant = tasks.register<CheckPermissions>("check${capName}Permissions") {
+            group = "verification"
+            variantName.set(variant.name)
+            mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            // 허용 목록: INTERNET(우리), ACCESS_NETWORK_STATE(지도 라이브러리가 가져올 예정),
+            // AndroidX 가 넣는 앱 내부 전용 서명 권한. 목록 밖의 권한이 있으면 실패한다.
+            allowedPermissions.set(
+                variant.applicationId.map { appId ->
+                    setOf(
+                        "android.permission.INTERNET",
+                        "android.permission.ACCESS_NETWORK_STATE",
+                        "$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                    )
+                },
+            )
+        }
+        checkPermissions.configure { dependsOn(perVariant) }
+    }
+}
