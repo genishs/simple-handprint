@@ -8,6 +8,8 @@ coreKtx = "1.17.0"
 lifecycle = "2.9.4"
 room = "2.8.4"
 junit = "4.13.2"
+moshi = "1.15.2"
+okio = "3.16.4"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -22,6 +24,8 @@ androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 junit = { module = "junit:junit", version.ref = "junit" }
+moshi = { module = "com.squareup.moshi:moshi", version.ref = "moshi" }
+okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

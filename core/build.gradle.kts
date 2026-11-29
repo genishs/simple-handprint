@@ -8,6 +8,8 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.moshi)
+    implementation(libs.okio)
     testImplementation(libs.junit)
 }
 
@@ -40,5 +42,47 @@ tasks.register<JavaExec>("generateSynthetic") {
             if (seed.isPresent) a += listOf("--seed", seed.get())
         }
         args = a
+    }
+}
+
+// 기본 시험에서 큰 파일 시험을 뺀다(느리다). 아래 largeFileTest 가 따로 돌린다. 0.1-plan.md 「합성 대형 파일 메모리 시험」.
+tasks.test {
+    exclude("**/LargeFileTest*")
+}
+
+// 합성 대형 파일(150MB)을 만들어 읽는 메모리 시험. 힙 상한 64MB — 통째로 읽는 방식이면 여기서 죽는다.
+//   ./gradlew :core:largeFileTest
+tasks.register<Test>("largeFileTest") {
+    group = "verification"
+    description = "150MB 합성 파일을 힙 64MB 로 스트리밍 파싱하는 메모리 시험(기본 test 에서 빠져 있다)."
+    val testSourceSet = sourceSets["test"]
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath = testSourceSet.runtimeClasspath
+    include("**/LargeFileTest*")
+    maxHeapSize = "64m"
+    // 큰 파일은 build/ 아래에 만들고 시험이 지운다. 매번 새로 돌게 한다.
+    outputs.upToDateWhen { false }
+    testLogging {
+        events("passed", "failed")
+        showStandardStreams = true
+    }
+}
+
+// 실제 내보내기 파일을 건수만 출력하며 읽어 본다(0.1-plan.md T4, 결정 D1). 값은 출력하지 않는다. 힙 상한 128MB.
+//   ./gradlew :core:inspectFile -Pfile=<경로>
+// 실제 파일은 레포 밖으로 옮기지 않는다. 경로는 절대 경로이거나 레포 루트 기준이다.
+tasks.register<JavaExec>("inspectFile") {
+    group = "verification"
+    description = "내보내기 파일을 힙 128MB 로 읽고 건수만 출력한다(-Pfile=<경로>)."
+    val testSourceSet = sourceSets["test"]
+    classpath = testSourceSet.runtimeClasspath
+    mainClass.set("com.sgshs.simple.handprint.core.tools.InspectFile")
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    maxHeapSize = "128m"
+    val file = providers.gradleProperty("file")
+    val rootDirFile = rootProject.projectDir
+    doFirst {
+        require(file.isPresent) { "-Pfile=<경로> 가 필요하다" }
+        args = listOf(rootDirFile.resolve(file.get()).path)
     }
 }
