@@ -1,6 +1,6 @@
 # simple-handprint
 
-「footprint(발자취)」를 비튼 이름이다.
+발자취(footprint)를 손으로 직접 찍는다는 뜻의 이름이다. 구글이 자동으로 남기는 기록을, 사용자가 자기 손으로 꺼내 자기 드라이브에 찍어 둔다.
 
 구글 지도 타임라인 내보내기 파일을 사용자 본인의 구글 드라이브에 백업하고, 앱 안에서 다시 보는 안드로이드 앱이다. 서버는 없다.
 
@@ -18,6 +18,19 @@
 - 사용 통계는 아직 쓰지 않는다. 추가하게 되면 좌표가 없는 익명 집계만 쓰고, 이 문서와 처리방침에 먼저 밝힌다.
 
 **English summary:** Your location history and photos stay on your phone and in your own Google Drive only. There is no server, and the developer cannot receive or see your data. The app uses only the narrowest Drive scope (`drive.file`, files created by this app), does not request the location permission, and reads only the export file you provide. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
+
+## 로드맵
+
+버전은 `major.minor.빌드번호` 형식이고 0.1 에서 시작한다.
+
+- **0.1** — 앱 골격, 타임라인 파일 스트리밍 파싱, 날짜별 기록 보기
+- **0.2** — 구글 드라이브 보관과 새 폰 복원, 백업 완료 확인
+- **0.3** — 백업 알림, 경과일 표시, 「구글 타임라인에 되돌려 넣을 수 없음」 안내
+- **0.4** — 시군구 색칠 지도, 카드 이미지, 폰 안 추천 장소 이름(집·회사 표시 + 행정동 + 방문 순위)
+- **0.5** — 처리방침, 비공개 시험, 스토어 등록
+- **그 뒤** — 공개 POI 로 근처 상호 추천, 사진·스토리
+
+기획 문서는 [`docs/planning/`](docs/planning/README.md) 에 있다.
 
 ## 경고: `private-data/` 는 커밋 금지
 
