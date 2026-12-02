@@ -1,0 +1,62 @@
+package com.sgshs.simple.handprint.importer
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
+
+/**
+ * 가져올 파일 하나. 파이프라인([ImportRunner])은 이것만 안다 — URI 인지 파일인지 모른다.
+ * [open] 은 가져오기 하나에 한 번만 부른다(공유·「다른 앱으로 열기」로 받은 URI 는 그 자리에서 한 번만 읽는다, decisions.md 8절).
+ *
+ * **이름·URI 를 로그에 찍지 않는다.** 파일 이름은 사용자 데이터다(`import_record.sourceName` 에는 들어가지만 로그에는 안 간다).
+ */
+interface ImportSource {
+    /** 사용자에게 보일 이름. 알 수 없으면 `null`. */
+    val displayName: String?
+
+    /** 바이트 크기. 모르면 `null`(진행률이 비율 대신 건수 표시로 바뀐다). */
+    val sizeBytes: Long?
+
+    fun open(): InputStream
+}
+
+/** `content://`·`file://` URI(파일 고르기·공유·다른 앱으로 열기). 이름·크기는 `OpenableColumns` 에서 읽고, 못 읽으면 `null` 이다. */
+class UriImportSource(private val resolver: ContentResolver, private val uri: Uri) : ImportSource {
+    private val meta: Pair<String?, Long?> by lazy { queryMeta() }
+
+    override val displayName: String? get() = meta.first
+    override val sizeBytes: Long? get() = meta.second
+
+    override fun open(): InputStream = resolver.openInputStream(uri) ?: throw FileNotFoundException("열 수 없는 파일")
+
+    private fun queryMeta(): Pair<String?, Long?> = try {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null to null
+            val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+            val name = if (nameIdx >= 0 && !c.isNull(nameIdx)) c.getString(nameIdx) else null
+            // 크기를 모르는 제공자는 SIZE 를 비우거나 0·-1 로 준다 → 「모름」.
+            val size = if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx).takeIf { it > 0 } else null
+            name to size
+        } ?: (null to null)
+    } catch (_: Exception) {
+        // 이름·크기는 보조 정보다. 못 읽어도 가져오기는 간다. (예외 메시지에 URI 가 섞일 수 있어 버린다)
+        null to null
+    }
+}
+
+/** 일반 파일. 시험과 성능 측정이 쓴다. [reportSize] 가 `false` 면 크기를 모르는 제공자를 흉내 낸다. */
+class FileImportSource(private val file: File, private val reportSize: Boolean = true) : ImportSource {
+    override val displayName: String get() = file.name
+    override val sizeBytes: Long? get() = if (reportSize) file.length().takeIf { it > 0 } else null
+
+    override fun open(): InputStream = try {
+        file.inputStream()
+    } catch (e: FileNotFoundException) {
+        throw IOException("열 수 없는 파일")
+    }
+}

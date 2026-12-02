@@ -32,7 +32,7 @@ object InspectFile {
                 println("segments=${s.segments} visits=${s.visits} activities=${s.activities} paths=${s.paths} memories=${s.memories}")
                 println("pathPoints=${s.pathPoints}")
                 println("spanDays=${s.spanDays ?: "none"}")
-                println("skippedSegments=${s.skippedSegments} unknownKinds=${s.unknownKinds} skippedPathPoints=${s.skippedPathPoints} unknownFields=${s.unknownFields}")
+                println("skippedSegments=${s.skippedSegments} unknownKinds=${s.unknownKinds} skippedPathPoints=${s.skippedPathPoints} unknownFields=${s.unknownFields} droppedValues=${s.droppedValues}")
                 println("visitsNoLevel=${s.visitsNoLevel}")
                 println("keyOverlap visit: same=${o.visitSame} different=${o.visitDifferent}")
                 println("keyOverlap activity: same=${o.activitySame} different=${o.activityDifferent}")

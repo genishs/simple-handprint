@@ -13,7 +13,8 @@ import org.junit.Test
 
 /**
  * 합치기 규칙 1~6(decisions.md 6절)을 메모리 표 위에서 시험한다. **CI 가 이 규칙을 직접 지킨다.**
- * 같은 시나리오의 진짜 SQLite 판은 `:app` 의 `MergeDbTest`.
+ * 진짜 SQLite 위에서는 `:app` 의 `MergeDbTest` 가 **따로 쓴** 시나리오로 같은 규칙을 시험하고, 둘이 어긋나는 틈은 난수 시나리오를 둘에 나란히 넣는
+ * `MergeDifferentialTest` 가 지킨다(이 시험은 [InMemoryDb] 를 그 기준 구현으로 쓴다).
  */
 class MergerTest {
     private val t0 = 1_741_564_800_000L // 합성 시각(2025-03-10 00:00 UTC)

@@ -7,6 +7,12 @@ kotlin {
     jvmToolchain(17)
 }
 
+// src/testShared: 합성 파일 생성기와 메모리 표(InMemoryTables)처럼 :app 의 시험도 같은 소스로 쓰는 시험 도구.
+// :app 의 test·androidTest 가 이 폴더를 소스로 더한다(app/build.gradle.kts). 복사하지 않고 한 곳에 둔다.
+sourceSets.test {
+    kotlin.srcDir("src/testShared/kotlin")
+}
+
 dependencies {
     implementation(libs.moshi)
     implementation(libs.okio)

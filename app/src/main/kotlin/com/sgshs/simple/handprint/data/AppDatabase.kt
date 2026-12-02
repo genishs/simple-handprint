@@ -51,6 +51,14 @@ abstract class AppDatabase : RoomDatabase() {
         )
 
     /**
+     * WAL 파일을 비운다(`PRAGMA wal_checkpoint(TRUNCATE)`). 한 파일 가져오기는 한 트랜잭션이라 WAL 이 그 크기만큼 자란다. 커밋된 뒤 불러 디스크를 돌려준다.
+     * 다른 연결이 읽는 중이면 다 비우지 못할 수 있다(오류가 아니다). 트랜잭션 밖의 백그라운드 스레드에서 부른다.
+     */
+    fun checkpointTruncate() {
+        openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+    }
+
+    /**
      * 「기기 안 데이터 전부 지우기」: 모든 표를 비운다. `ownerId` 도 함께 지워진다(새로 설치한 것과 같다 — 다음에 [MetaStore.ownerId] 가 새로 만든다).
      * 트랜잭션 안에서 부르지 않는다. 메인 스레드에서 부르지 않는다.
      */
