@@ -8,8 +8,12 @@ import com.sgshs.simple.handprint.core.parse.ExportSummary
 /**
  * 가져오는 중의 진행 상태. 화면(T8)이 구독한다.
  *
- * [totalBytes] 를 알면 [fraction] 이 0 에서 1 까지 줄지 않고 오른다. 모르면(`null`) [fraction] 도 `null` 이고 화면은 [segmentsRead] 로 건수를 보인다.
+ * [totalBytes] 를 알면 [fraction] 이 0 에서 1 까지 줄지 않고 오른다. 모르면(`null`) 읽는 동안 [fraction] 도 `null` 이고 화면은 [segmentsRead] 로 건수를 보인다.
  * 값(좌표·시각 등)은 없다 — 바이트와 건수뿐이다.
+ *
+ * 단계별로 [fraction] 은 이렇다: [Phase.STARTING] 은 항상 0(아직 읽기 전이고, 크기는 IO 쪽에서 알아내므로 이때 모를 수 있다) /
+ * [Phase.READING] 은 비율 또는 `null`(크기 모름) / [Phase.FINISHED] 는 항상 1 — **실패·취소로 끝나도 1 이다.** 끝났다는 뜻일 뿐 잘 끝났다는 뜻이 아니다.
+ * 화면(T8)은 잘 끝났는지를 비율이 아니라 [ImportOutcome] 의 종류로 판단한다.
  */
 data class ImportProgress(
     val phase: Phase,
@@ -19,10 +23,11 @@ data class ImportProgress(
 ) {
     enum class Phase { STARTING, READING, FINISHED }
 
-    /** 0.0~1.0. 크기를 모르면 `null`. 끝나면(FINISHED) 1.0 이다. */
+    /** 0.0~1.0. 읽는 중에 크기를 모르면 `null`. STARTING 은 0, FINISHED 는 1(실패·취소여도). 위 설명을 본다. */
     val fraction: Float?
         get() = when {
             phase == Phase.FINISHED -> 1f
+            phase == Phase.STARTING -> 0f
             totalBytes == null || totalBytes <= 0 -> null
             else -> (bytesRead.toDouble() / totalBytes).coerceIn(0.0, 1.0).toFloat()
         }

@@ -26,12 +26,39 @@
         android:theme="@style/Theme.SimpleHandprint"
         android:usesCleartextTraffic="false">
 
+        <!--
+            singleTop: 화면이 이미 떠 있을 때 공유·「다른 앱으로 열기」가 오면 onNewIntent 로 받는다(화면을 또 쌓지 않는다).
+            가져오기 입구(docs/tech/decisions.md 8절): 필터는 좁게 둔다 — MIME 을 한정하고 any 형식(*/*)은 받지 않는다.
+            필터는 안전장치가 아니다: 액티비티는 exported 라 누구든 부를 수 있으므로 코드가 다시 거른다(content:// 만, 내용 첫머리가 JSON 일 때만).
+        -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 「다른 앱으로 열기」: content:// 로 열린 파일. 파일 앱이 .json 에 붙이는 MIME 은 앱마다 달라 셋을 받는다. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!--
+                공유 시트: 파일(EXTRA_STREAM)을 공유할 때. text/plain 은 넣지 않는다 — 글 공유 전부에 우리 앱이 뜨게 된다(파일이 아닌 글이 대부분이다).
+                실기기에서 내보내기 파일이 다른 MIME 으로 오는 것이 확인되면 그때 더한다.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
     </application>

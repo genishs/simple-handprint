@@ -23,11 +23,11 @@ import java.util.concurrent.atomic.AtomicReference
  * 가져오기 진행 중인 일 하나의 손잡이. 화면(T8)은 [progress] 를 구독하고 [cancel] 로 멈추고 [outcome] 으로 결과를 받는다.
  * 일은 앱 범위 코루틴에서 돌므로 화면 회전·화면 이동에도 이어진다.
  */
-class ImportJob internal constructor(val importId: String, totalBytes: Long?) {
+class ImportJob internal constructor(val importId: String) {
     private val cancelRequested = AtomicBoolean(false)
 
-    // 처음 값부터 전체 크기를 안다 — 시작 직후 한 순간 「크기 모름」으로 보이지 않게.
-    internal val progressFlow = MutableStateFlow(ImportProgress(ImportProgress.Phase.STARTING, 0L, totalBytes, 0L))
+    // STARTING 은 크기와 무관하게 fraction 0 이다([ImportProgress.fraction]). 전체 크기는 IO 스레드가 알아내면 바로 이 값에 얹는다 — [ImportRunner.start] 는 호출 스레드에서 크기를 묻지 않는다.
+    internal val progressFlow = MutableStateFlow(ImportProgress(ImportProgress.Phase.STARTING, 0L, null, 0L))
 
     val progress: StateFlow<ImportProgress> get() = progressFlow
 
@@ -54,7 +54,10 @@ class ImportJob internal constructor(val importId: String, totalBytes: Long?) {
  *
  * 한 번에 하나만 돈다([start] 가 이미 도는 중이면 [IllegalStateException]). 어떤 경로로도 로그를 남기지 않는다(좌표·시각·장소 ID 가 새지 않게, decisions.md 11절).
  *
+ * **[start] 는 어느 스레드에서 불러도 된다(메인 포함).** 소스의 크기·이름·열기는 전부 이 일의 IO 코루틴 안에서 처음 불린다 — `ContentResolver.query` 가 메인 스레드를 막지 않는다.
+ *
  * @param scope 앱 범위 코루틴(화면보다 오래 산다). 일은 `Dispatchers.IO` 에서 돈다.
+ * @param inTransactionHook 시험용. `import_record`(DONE)를 쓴 **직후, 커밋 직전에** 같은 트랜잭션 안에서 불린다. 여기서 던지면 기록과 데이터가 함께 되돌아가야 한다.
  */
 class ImportRunner(
     private val db: AppDatabase,
@@ -63,15 +66,20 @@ class ImportRunner(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ids: UuidV7 = UuidV7.shared,
     private val batchSize: Int = ExportReader.DEFAULT_BATCH_SIZE,
+    private val inTransactionHook: () -> Unit = {},
 ) {
     private val active = AtomicReference<ImportJob?>(null)
+
+    // 앱 시작 때의 정리([recoverLeftovers])가 훑는 동안에는 가져오기가 사본 임시 파일을 만들기 시작하지 않는다.
+    // 공유로 앱이 켜지면 정리와 첫 가져오기가 거의 동시에 시작할 수 있어서, 정리가 막 시작된 가져오기의 `.part` 를 「죽어서 남은 것」으로 보고 지우는 틈을 막는다.
+    private val recoverLock = java.util.concurrent.locks.ReentrantLock()
 
     /** 지금 도는 가져오기. 없으면 `null`. */
     val activeJob: ImportJob? get() = active.get()
 
     /** 가져오기를 시작한다. 이미 하나가 돌고 있으면 [IllegalStateException]. 파일은 이 일이 끝날 때까지 한 번만 열린다. */
     fun start(source: ImportSource): ImportJob {
-        val job = ImportJob(ids.next().toString(), source.sizeBytes)
+        val job = ImportJob(ids.next().toString())
         check(active.compareAndSet(null, job)) { "이미 가져오는 중이다" }
         job.outcome = scope.async(Dispatchers.IO) {
             try {
@@ -88,8 +96,19 @@ class ImportRunner(
      * 기록 테이블은 한 트랜잭션이라 죽으면 통째로 되돌아가 있으므로 손댈 것이 없다. 가져오기가 도는 중이면 아무것도 하지 않는다.
      */
     fun recoverLeftovers() {
-        if (active.get() != null) return
-        originals.recover { db.importRecordDao().isDone(it) }
+        recoverLock.lock()
+        try {
+            if (active.get() != null) return
+            recoverLocked()
+        } finally {
+            recoverLock.unlock()
+        }
+    }
+
+    private fun recoverLocked() {
+        val dao = db.importRecordDao()
+        // 살린 사본 때문에 최근 3개 규칙이 오래된 사본을 치우면, 그 기록의 사본 이름도 비운다(커밋 때 치우는 것과 같다).
+        originals.recover(isDone = { dao.isDone(it) }, onPruned = { dao.clearOriginalCopyName(it) })
     }
 
     // ---- 본체 ----
@@ -102,11 +121,16 @@ class ImportRunner(
     private fun execute(source: ImportSource, job: ImportJob): ImportOutcome {
         val importId = job.importId
         val startedAt = clock()
-        val total = source.sizeBytes
+        var total: Long? = null
         var pending: OriginalCopies.Pending? = null
         var bytesSoFar = 0L
         var formatSeen: ExportFormat? = null
         try {
+            // 정리가 훑는 중이면 끝나길 기다린다(정리가 시작하기 전에 이 일이 먼저 active 가 됐다면 정리는 건너뛴다).
+            recoverLock.lock()
+            recoverLock.unlock()
+            // 크기는 여기서(IO) 처음 묻는다. 컨텐트 제공자에 묻는 일이라 메인 스레드에서 부르면 멎을 수 있다.
+            total = source.sizeBytes
             job.progressFlow.value = ImportProgress(ImportProgress.Phase.STARTING, 0L, total, 0L)
             val digest = MessageDigest.getInstance("SHA-256")
             val step: Step = source.open().use { input ->
@@ -156,6 +180,8 @@ class ImportRunner(
                             unknownKinds = summary.unknownKinds, memoriesSeen = summary.memories, originalCopyName = copyName,
                         ),
                     )
+                    // 기록 INSERT 는 합치기와 같은 트랜잭션 안이다 — 여기서 던지면 둘 다 되돌아간다(시험이 지킨다).
+                    inTransactionHook()
                     Step.Committed(
                         ImportResult(
                             importId = importId, summary = summary,

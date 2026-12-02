@@ -288,8 +288,8 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 
 | 경로 | 0.1 | 방식 |
 |---|---|---|
-| 앱 안에서 파일 고르기 | **넣음** | `ACTION_OPEN_DOCUMENT`(SAF). 권한 불필요. MIME 은 `application/json`·`application/octet-stream`·`text/plain` 을 함께 받는다(파일 앱마다 다르게 붙인다). |
-| 공유 시트로 받기 / 다른 앱으로 열기 | **넣음** | `ACTION_SEND`·`ACTION_VIEW` 인텐트 필터, 같은 MIME. 받은 URI 는 그 자리에서 한 번만 읽는다. |
+| 앱 안에서 파일 고르기 | **넣음** | `ACTION_OPEN_DOCUMENT`(SAF). 권한 불필요. 고르는 화면에는 **모든 파일**을 보인다(`*/*`): 사용자가 직접 여는 길이라 남의 공유 화면에 끼어들지 않고, 파일 앱마다 `.json` 에 붙이는 MIME 이 달라 좁히면 파일이 흐려져 못 고를 수 있다. 엉뚱한 파일은 아래 「첫머리 확인」이 거른다. |
+| 공유 시트로 받기 / 다른 앱으로 열기 | **넣음** | 인텐트 필터: `ACTION_VIEW`(스킴 `content`)는 `application/json`·`application/octet-stream`·`text/plain`, `ACTION_SEND` 는 `application/json`·`application/octet-stream`(`text/plain` 은 글 공유 전부에 앱이 뜨게 되므로 뺐다). 받은 URI 는 그 자리에서 한 번만 읽는다. |
 | 보관 폴더 자동 감지 | **0.2 이후 [확정]** | 아래 |
 
 **자동 감지를 0.2 로 미루는 이유.**
@@ -310,6 +310,17 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 - 사본: 임시 이름(`<가져오기id>.json.gz.part`) → 커밋 뒤에 `<가져오기id>.json.gz`. gzip 은 커밋 **전에** 끝까지 쓰고 디스크에 밀어 넣어 둔다. 커밋 직후 이름을 바꾸기 전에 죽으면, 다음 실행 때 `recoverLeftovers` 가 그 가져오기의 DONE 기록을 보고 살리고, DONE 이 아니면 지운다. 오래된 사본을 치우면 그 기록의 `originalCopyName` 을 비운다. gzip 은 수준 1(속도 우선)이다.
 - **「이 기간이 직전보다 줄었다」는 파이프라인이 판정하지 않는다.** 결과에 이번 기간과 직전 DONE 가져오기의 기간을 함께 실어 두고, 문구는 T8 화면이 정한다.
 - **로그를 남기지 않는다.** 배포 소스에 `Log`·`println` 같은 호출이 없다(`ImportLogTest` 가 소스를 훑어 막는다). 오류 결과에는 종류와 값 없는 경로·바이트 위치뿐이다.
+
+**구현(T7, `:app` 의 `importer` 패키지와 `MainActivity`).** 파일이 들어오는 세 길(앱 안 고르기·공유·「다른 앱으로 열기」)이 모두 `ImportEntry.submit(ImportSource)` 하나로 모인다.
+- **들어오는 인텐트를 믿지 않는다**(`IncomingIntent`). 액티비티는 `exported` 라 누구든 부를 수 있고 필터는 안전장치가 아니다. 그래서 코드가 다시 거른다: **`content://`(권한 있는 authority)만** 받는다 — `file://`(앱이 읽을 수 있는 다른 파일을 가리키게 사칭 가능)·`http(s)`·그 밖의 스킴은 버린다. `ACTION_SEND`·`ACTION_VIEW` 만 받고, 여러 개 공유와 글 공유는 받지 않는다. 잘못된 종류의 extra·깨진 Parcelable 은 예외를 삼키고 「없음」으로 본다. 제공자가 주는 이름은 제어 문자를 빼고 200자로 자르며, 크기는 진행률 표시에만 쓴다(거짓이어도 해가 없다). URI·이름·extra 는 로그에 남기지 않는다.
+- **인텐트는 한 번만 처리한다**: `MainActivity` 가 처음 만들어질 때(`savedInstanceState == null`)와 `onNewIntent` 에서만 받는다. 화면 회전·프로세스 복원·「최근 앱」에서 되살릴 때 같은 인텐트로 같은 파일을 또 가져오지 않는다. `launchMode="singleTop"` 이라 화면이 떠 있으면 새 화면을 쌓지 않는다.
+- **첫머리 확인**(`JsonSniffer`): 열어서 앞쪽(UTF-8 BOM·공백 건너뛰고 첫 글자가 `{` 또는 `[`)만 본다. 아니면 **가져오기를 시작하지 않는다** — `import_record` 도 남지 않아 DB 변화 0 이다(비어 있음·JSON 아님·열 수 없음 세 가지가 안내로 나온다). 스트림은 **한 번만 연다**: 살펴본 앞부분을 되돌려 놓은 같은 스트림을 파이프라인이 이어서 읽는다. JSON 이지만 우리 형식이 아닌 것(옛 Takeout 등)과 읽다 깨진 것은 파서가 가려 `UnsupportedFormat`·`Failed` 로 안내하고 FAILED 기록이 남는다(T6).
+- **한 번에 하나만**: 하나가 도는 중에 또 받으면 거부하고(받은 파일은 열지도 않는다) 「이미 가져오는 중」을 알린다.
+- **메인 스레드에서 디스크·IPC 를 하지 않는다.** `ImportRunner.start` 는 소스의 크기·이름·열기를 IO 코루틴 안에서 처음 묻는다(T6 검증 nit 1 — `ContentResolver.query` 가 메인을 막지 않는다). 디버그 빌드는 StrictMode(`penaltyLog`)를 켠다(`HandprintApp`). 시험이 「호출 스레드에서 아무것도 안 묻는다」를 지킨다.
+- 상태 흐름(`ImportUiState`): `Idle` → `Opening`(열어 첫머리 확인) → `Running(진행률)` → `Ended(끝 종류)`. 화면(T8 에서 본격으로)은 `HandprintApp.importEntry.state` 를 구독하고 앱 범위에서 돌므로 회전에도 이어진다. 끝 종류에는 값이 없다(건수와 종류뿐).
+- 화면(T7)은 홈의 「파일 고르기」와 「가져오는 중 / 끝남 / 실패」 한 줄·취소뿐이다. 진행 문구는 TalkBack 이 읽을 라벨을 가진다. 결과·이력 화면은 T8.
+
+**가져오기 진행률의 약속(T6 검증 nit 6).** `ImportProgress.fraction`: `STARTING` 은 항상 0(크기는 IO 쪽에서 알아내므로 이때 모를 수 있다), `READING` 은 비율 또는 `null`(크기 모름), `FINISHED` 는 항상 1 — **실패·취소로 끝나도 1 이다.** 화면은 잘 끝났는지를 비율이 아니라 `ImportOutcome` 의 종류로 판단한다. 또 `import_record`(DONE)가 합치기와 같은 트랜잭션 안에서 쓰이는 것은 시험용 훅(`ImportRunner` 의 `inTransactionHook`: 기록을 쓴 직후·커밋 직전에 불린다)으로 지킨다 — 거기서 던지면 기록과 데이터가 함께 되돌아간다.
 
 **긴 작업 처리.** 0.1 의 가져오기는 화면이 떠 있는 동안 앱 범위 코루틴에서 돈다(화면 회전에도 이어진다). WorkManager·포그라운드 서비스는 쓰지 않는다. 쓰면 알림·포그라운드 서비스 권한이 따라 들어오고, 한 트랜잭션이라 중간에 끊겨도 되돌아가기만 하니 다시 하면 된다. 백그라운드 처리는 자동 올리기와 함께 0.2 에서 넣는다.
 

@@ -78,13 +78,13 @@ internal class TableSnapshot(
 internal fun AppDatabase.snapshot() = TableSnapshot(placeDao().all(), visitDao().all(), activityDao().all(), pathPointDao().all())
 
 /** 메모리 DB 와 임시 폴더, 앱 범위 대신 쓰는 코루틴 범위를 묶은 시험 환경. */
-internal class ImportEnv(context: Context, keep: Int = OriginalCopies.DEFAULT_KEEP, batchSize: Int = 500) {
+internal class ImportEnv(context: Context, keep: Int = OriginalCopies.DEFAULT_KEEP, batchSize: Int = 500, inTransactionHook: () -> Unit = {}) {
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     val dir = File(context.cacheDir, "import-test-" + UUID.randomUUID()).also { it.mkdirs() }
     val copies = OriginalCopies(File(dir, "originals"), keep)
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private var clockMs = 1_000_000L
-    val runner = ImportRunner(db, copies, scope, clock = { clockMs++ }, batchSize = batchSize)
+    val runner = ImportRunner(db, copies, scope, clock = { clockMs++ }, batchSize = batchSize, inTransactionHook = inTransactionHook)
 
     /** 가져오기 하나를 시작해 끝날 때까지 기다린다. */
     fun importAndWait(source: ImportSource): ImportOutcome = kotlinx.coroutines.runBlocking { runner.start(source).await() }
