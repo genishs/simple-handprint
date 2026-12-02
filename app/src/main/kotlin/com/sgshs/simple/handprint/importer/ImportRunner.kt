@@ -23,9 +23,11 @@ import java.util.concurrent.atomic.AtomicReference
  * 가져오기 진행 중인 일 하나의 손잡이. 화면(T8)은 [progress] 를 구독하고 [cancel] 로 멈추고 [outcome] 으로 결과를 받는다.
  * 일은 앱 범위 코루틴에서 돌므로 화면 회전·화면 이동에도 이어진다.
  */
-class ImportJob internal constructor(val importId: String) {
+class ImportJob internal constructor(val importId: String, totalBytes: Long?) {
     private val cancelRequested = AtomicBoolean(false)
-    internal val progressFlow = MutableStateFlow(ImportProgress(ImportProgress.Phase.STARTING, 0L, null, 0L))
+
+    // 처음 값부터 전체 크기를 안다 — 시작 직후 한 순간 「크기 모름」으로 보이지 않게.
+    internal val progressFlow = MutableStateFlow(ImportProgress(ImportProgress.Phase.STARTING, 0L, totalBytes, 0L))
 
     val progress: StateFlow<ImportProgress> get() = progressFlow
 
@@ -69,7 +71,7 @@ class ImportRunner(
 
     /** 가져오기를 시작한다. 이미 하나가 돌고 있으면 [IllegalStateException]. 파일은 이 일이 끝날 때까지 한 번만 열린다. */
     fun start(source: ImportSource): ImportJob {
-        val job = ImportJob(ids.next().toString())
+        val job = ImportJob(ids.next().toString(), source.sizeBytes)
         check(active.compareAndSet(null, job)) { "이미 가져오는 중이다" }
         job.outcome = scope.async(Dispatchers.IO) {
             try {
