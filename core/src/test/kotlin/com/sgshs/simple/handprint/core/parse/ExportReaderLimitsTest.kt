@@ -275,4 +275,22 @@ class ExportReaderLimitsTest {
         read(doc(visit(level = "1")), other)
         assertFalse(a.visits == other.visits)
     }
+
+    // ---- #8-6: 요약의 toString 은 건수만 싣고 기간을 싣지 않는다(T6 에서 요약을 로그에 찍을 때 새지 않게) ----
+
+    @Test
+    fun theSummaryStringFormCarriesCountsButNeverThePeriod() {
+        val s = read(doc(visit(), activity(), path(2)))
+        assertTrue(s.rangeStartUtcMs != null && s.firstLocalDate != null) // 기간은 값으로는 있다
+        val shown = s.toString()
+        assertTrue(shown, shown.contains("visits=1") && shown.contains("activities=1") && shown.contains("pathPoints=2") && shown.contains("spanDays=1"))
+        // 첫·끝 순간(UTC ms), 현지 날짜(yyyyMMdd), 그 연도 어느 것도 문자열에 없다.
+        val leaks = listOf(s.rangeStartUtcMs, s.rangeEndUtcMs, s.firstLocalDate, s.lastLocalDate).map { it.toString() } + listOf("2025", "202503")
+        for (leak in leaks) assertFalse("$leak in $shown", shown.contains(leak))
+        for (name in listOf("rangeStart", "rangeEnd", "firstLocalDate", "lastLocalDate")) assertFalse(name, shown.contains(name))
+        // 목록·맵 안에 들어가도 같다
+        assertFalse(listOf(s).toString().contains(s.rangeStartUtcMs.toString()))
+        // 기간이 없는 요약
+        assertTrue(read("""{"semanticSegments":[]}""").toString().contains("spanDays=none"))
+    }
 }

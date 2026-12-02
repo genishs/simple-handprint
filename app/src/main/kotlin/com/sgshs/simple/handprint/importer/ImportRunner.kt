@@ -1,0 +1,260 @@
+package com.sgshs.simple.handprint.importer
+
+import com.sgshs.simple.handprint.core.id.UuidV7
+import com.sgshs.simple.handprint.core.parse.ExportCancelledException
+import com.sgshs.simple.handprint.core.parse.ExportFormat
+import com.sgshs.simple.handprint.core.parse.ExportParseException
+import com.sgshs.simple.handprint.core.parse.ExportReader
+import com.sgshs.simple.handprint.data.AppDatabase
+import com.sgshs.simple.handprint.data.ImportRecordEntity
+import com.sgshs.simple.handprint.data.ImportStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 가져오기 진행 중인 일 하나의 손잡이. 화면(T8)은 [progress] 를 구독하고 [cancel] 로 멈추고 [outcome] 으로 결과를 받는다.
+ * 일은 앱 범위 코루틴에서 돌므로 화면 회전·화면 이동에도 이어진다.
+ */
+class ImportJob internal constructor(val importId: String, totalBytes: Long?) {
+    private val cancelRequested = AtomicBoolean(false)
+
+    // 처음 값부터 전체 크기를 안다 — 시작 직후 한 순간 「크기 모름」으로 보이지 않게.
+    internal val progressFlow = MutableStateFlow(ImportProgress(ImportProgress.Phase.STARTING, 0L, totalBytes, 0L))
+
+    val progress: StateFlow<ImportProgress> get() = progressFlow
+
+    /** 끝나면 [ImportOutcome] 하나로 완료된다(예외로 끝나지 않는다 — 실패·취소도 결과 값이다). */
+    lateinit var outcome: Deferred<ImportOutcome>
+        internal set
+
+    /** 취소를 요청한다. 파서가 구간마다·256KB 마다 확인하므로 곧 멈추고, 한 트랜잭션이 통째로 되돌아간다. */
+    fun cancel() = cancelRequested.set(true)
+
+    internal val isCancelRequested: Boolean get() = cancelRequested.get()
+
+    suspend fun await(): ImportOutcome = outcome.await()
+}
+
+/**
+ * 파일 하나를 가져오는 파이프라인(0.1-plan.md T6, decisions.md 6·8절).
+ *
+ * 한 번 읽으며 SHA-256·바이트 세기·gzip 사본·파싱을 겹쳐 하고([TeeInputStream]), **한 파일 = 한 트랜잭션**으로 합친다([AppDatabase.mergeImport], 묶음 500건).
+ * - 잘 끝남: 같은 트랜잭션 안에서 `import_record`(DONE)를 쓰고 커밋 → 그 뒤에야 사본 이름을 확정한다([OriginalCopies.commit]).
+ *   같은 해시의 DONE 기록이 이미 있으면 결과에 [ImportResult.alreadyImported] 를 싣되 합치기는 그대로 탄다.
+ * - 실패·취소: 트랜잭션이 통째로 되돌아가고(기록 테이블 변화 0), 사본 임시 파일을 지우고, `import_record`(FAILED/CANCELLED)를 **따로** 쓴다.
+ * - 지원하지 않는 형식: 파서가 알아본 즉시 멈추고 아무것도 합치지 않는다. FAILED 로 기록하되 [ImportOutcome.UnsupportedFormat] 으로 알린다.
+ *
+ * 한 번에 하나만 돈다([start] 가 이미 도는 중이면 [IllegalStateException]). 어떤 경로로도 로그를 남기지 않는다(좌표·시각·장소 ID 가 새지 않게, decisions.md 11절).
+ *
+ * @param scope 앱 범위 코루틴(화면보다 오래 산다). 일은 `Dispatchers.IO` 에서 돈다.
+ */
+class ImportRunner(
+    private val db: AppDatabase,
+    private val originals: OriginalCopies,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val ids: UuidV7 = UuidV7.shared,
+    private val batchSize: Int = ExportReader.DEFAULT_BATCH_SIZE,
+) {
+    private val active = AtomicReference<ImportJob?>(null)
+
+    /** 지금 도는 가져오기. 없으면 `null`. */
+    val activeJob: ImportJob? get() = active.get()
+
+    /** 가져오기를 시작한다. 이미 하나가 돌고 있으면 [IllegalStateException]. 파일은 이 일이 끝날 때까지 한 번만 열린다. */
+    fun start(source: ImportSource): ImportJob {
+        val job = ImportJob(ids.next().toString(), source.sizeBytes)
+        check(active.compareAndSet(null, job)) { "이미 가져오는 중이다" }
+        job.outcome = scope.async(Dispatchers.IO) {
+            try {
+                execute(source, job)
+            } finally {
+                active.set(null)
+            }
+        }
+        return job
+    }
+
+    /**
+     * 앱이 시작될 때 부른다(백그라운드 스레드). 가져오는 중 앱 프로세스가 죽어 남은 사본 임시 파일을 정리한다 — 커밋된 가져오기의 것이면 살리고, 아니면 지운다.
+     * 기록 테이블은 한 트랜잭션이라 죽으면 통째로 되돌아가 있으므로 손댈 것이 없다. 가져오기가 도는 중이면 아무것도 하지 않는다.
+     */
+    fun recoverLeftovers() {
+        if (active.get() != null) return
+        originals.recover { db.importRecordDao().isDone(it) }
+    }
+
+    // ---- 본체 ----
+
+    private sealed interface Step {
+        class Committed(val result: ImportResult) : Step
+        class Unsupported(val format: ExportFormat) : Step
+    }
+
+    private fun execute(source: ImportSource, job: ImportJob): ImportOutcome {
+        val importId = job.importId
+        val startedAt = clock()
+        val total = source.sizeBytes
+        var pending: OriginalCopies.Pending? = null
+        var bytesSoFar = 0L
+        var formatSeen: ExportFormat? = null
+        try {
+            job.progressFlow.value = ImportProgress(ImportProgress.Phase.STARTING, 0L, total, 0L)
+            val digest = MessageDigest.getInstance("SHA-256")
+            val step: Step = source.open().use { input ->
+                val p = originals.begin(importId).also { pending = it }
+                val tee = TeeInputStream(input, digest, p.out)
+                db.mergeImport(importId, clock, ids) { merger ->
+                    val summary = try {
+                        ExportReader(batchSize).read(
+                            tee,
+                            merger.asSink(),
+                            progress = { bytes, segments ->
+                                job.progressFlow.value = ImportProgress(ImportProgress.Phase.READING, bytes, total, segments)
+                            },
+                            isCancelled = { job.isCancelRequested },
+                        )
+                    } finally {
+                        bytesSoFar = tee.bytes
+                    }
+                    formatSeen = summary.format
+                    if (!summary.format.isSupported) return@mergeImport Step.Unsupported(summary.format)
+
+                    // 파서가 문서 끝에서 멈추고 남긴 뒷부분(공백 등)도 해시·사본에 넣는다.
+                    if (!tee.drain { job.isCancelRequested }) throw ExportCancelledException()
+                    originals.seal(p)
+                    val sha256 = hex(digest.digest())
+
+                    val dao = db.importRecordDao()
+                    val alreadyImported = dao.hasDoneWithHash(sha256)
+                    val previous = dao.lastDone()
+                    val previousRange = rangeOf(previous?.rangeStartUtcMs, previous?.rangeEndUtcMs)
+                    val range = rangeOf(summary.rangeStartUtcMs, summary.rangeEndUtcMs)
+                    val finishedAt = clock()
+                    val copyName = originals.finalName(importId)
+                    dao.insert(
+                        ImportRecordEntity(
+                            id = importId, startedAt = startedAt, finishedAt = finishedAt, status = ImportStatus.DONE.name,
+                            sourceName = source.displayName, sizeBytes = tee.bytes, sha256 = sha256, formatKind = summary.format.name,
+                            rangeStartUtcMs = summary.rangeStartUtcMs, rangeEndUtcMs = summary.rangeEndUtcMs,
+                            visitsNew = merger.visits.new, visitsUpdated = merger.visits.updated, visitsUnchanged = merger.visits.unchanged,
+                            visitsInFileDup = merger.visits.inFileDup, visitsKeyConflict = merger.visits.keyConflict,
+                            activitiesNew = merger.activities.new, activitiesUpdated = merger.activities.updated,
+                            activitiesUnchanged = merger.activities.unchanged, activitiesInFileDup = merger.activities.inFileDup,
+                            activitiesKeyConflict = merger.activities.keyConflict,
+                            pathPointsNew = merger.pathPoints.new, pathPointsUpdated = merger.pathPoints.updated,
+                            pathPointsUnchanged = merger.pathPoints.unchanged, pathPointsInFileDup = merger.pathPoints.inFileDup,
+                            visitsNoLevel = summary.visitsNoLevel, skippedSegments = summary.skippedSegments,
+                            unknownKinds = summary.unknownKinds, memoriesSeen = summary.memories, originalCopyName = copyName,
+                        ),
+                    )
+                    Step.Committed(
+                        ImportResult(
+                            importId = importId, summary = summary,
+                            visits = MergeCounts.of(merger.visits), activities = MergeCounts.of(merger.activities),
+                            pathPoints = MergeCounts.of(merger.pathPoints),
+                            sha256 = sha256, sizeBytes = tee.bytes, alreadyImported = alreadyImported,
+                            previousRange = previousRange, range = range, originalCopyName = copyName,
+                            elapsedMs = finishedAt - startedAt,
+                        ),
+                    )
+                }
+            }
+            return when (step) {
+                is Step.Unsupported -> {
+                    pending?.discard()
+                    writeRecord(importId, ImportStatus.FAILED, startedAt, source, step.format, bytesSoFar)
+                    job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytesSoFar, total, 0L)
+                    ImportOutcome.UnsupportedFormat(importId, step.format)
+                }
+
+                is Step.Committed -> {
+                    afterCommit(pending!!)
+                    job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, step.result.sizeBytes, total, step.result.summary.segments)
+                    ImportOutcome.Done(step.result)
+                }
+            }
+        } catch (t: Throwable) {
+            pending?.discard()
+            val cause = unwrap(t)
+            val bytes = bytesSoFar
+            val outcome: ImportOutcome = when (cause) {
+                is ExportCancelledException -> {
+                    writeRecord(importId, ImportStatus.CANCELLED, startedAt, source, formatSeen, bytes)
+                    ImportOutcome.Cancelled(importId)
+                }
+
+                is ExportParseException -> {
+                    writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
+                    ImportOutcome.Failed(importId, FailureKind.of(cause.kind), cause.jsonPath, cause.bytePosition)
+                }
+
+                // 예외 메시지·원인은 담지 않는다(값이 섞일 수 있다). 종류만 남긴다.
+                else -> {
+                    writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
+                    ImportOutcome.Failed(importId, if (cause is IOException) FailureKind.IO else FailureKind.OTHER, null, null)
+                }
+            }
+            job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytes, total, job.progressFlow.value.segmentsRead)
+            return outcome
+        }
+    }
+
+    /** 커밋 뒤: 사본 이름을 확정하고(오래된 사본 지움) WAL 을 비운다. 둘 다 최선을 다할 뿐 — 데이터는 이미 안전하다. */
+    private fun afterCommit(p: OriginalCopies.Pending) {
+        try {
+            for (removed in originals.commit(p)) db.importRecordDao().clearOriginalCopyName(removed)
+        } catch (_: Exception) {
+            // 이름을 못 바꿨으면 .part 가 남는다 → 다음 실행 때 recoverLeftovers 가 DONE 기록을 보고 살린다.
+        }
+        try {
+            db.checkpointTruncate()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 실패·취소·미지원의 `import_record` 한 줄. 본 트랜잭션이 되돌아간 **뒤에 따로** 쓴다(decisions.md 6절). 쓰기에 실패해도 결과는 그대로 돌려준다. */
+    private fun writeRecord(importId: String, status: ImportStatus, startedAt: Long, source: ImportSource, format: ExportFormat?, bytes: Long) {
+        try {
+            db.importRecordDao().insert(
+                ImportRecordEntity(
+                    id = importId, startedAt = startedAt, finishedAt = clock(), status = status.name,
+                    sourceName = source.displayName, sizeBytes = source.sizeBytes ?: bytes.takeIf { it > 0 },
+                    sha256 = null, formatKind = format?.name, rangeStartUtcMs = null, rangeEndUtcMs = null,
+                ),
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun rangeOf(start: Long?, end: Long?): UtcRange? = if (start != null && end != null) UtcRange(start, end) else null
+
+    /** Room 의 `runInTransaction` 은 검사 예외를 `RuntimeException("Exception in transaction", e)` 로 감싼다 → 원인을 벗긴다. */
+    private fun unwrap(t: Throwable): Throwable {
+        var c: Throwable = t
+        var depth = 0
+        while (depth++ < 8) {
+            if (c is ExportCancelledException || c is ExportParseException) return c
+            c = c.cause ?: break
+        }
+        return t
+    }
+
+    private fun hex(bytes: ByteArray): String {
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) sb.append(HEX[(b.toInt() shr 4) and 0xf]).append(HEX[b.toInt() and 0xf])
+        return sb.toString()
+    }
+
+    private companion object {
+        val HEX = "0123456789abcdef".toCharArray()
+    }
+}

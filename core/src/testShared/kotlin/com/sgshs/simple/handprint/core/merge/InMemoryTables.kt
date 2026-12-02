@@ -7,7 +7,8 @@ import com.sgshs.simple.handprint.core.parse.Visit
 
 /**
  * [MergeTable] 의 메모리 구현. DB 대신 키 → 행 맵(삽입 순서 = rowid 순서)으로 합치기 규칙만 시험한다.
- * 진짜 SQLite 위의 같은 시나리오는 `:app` 의 시험(`MergeDbTest`)이 본다.
+ * 진짜 SQLite 위에서는 `:app` 의 `MergeDbTest`(따로 쓴 시나리오)와 `MergeDifferentialTest`(이 메모리 표를 기준 구현으로 두고 난수 시나리오를 나란히 넣는다)가 본다.
+ * `:app` 의 시험도 이 파일을 소스로 쓴다(`core/build.gradle.kts` 의 `src/testShared`).
  */
 class InMemoryTable<K : Any, T : Any>(private val keyOf: (T) -> K) : MergeTable<T> {
     class Row<T>(

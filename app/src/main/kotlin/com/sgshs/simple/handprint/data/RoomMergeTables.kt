@@ -20,7 +20,9 @@ class VisitMergeTable(
     private val ids: UuidV7,
 ) : MergeTable<Visit> {
     override fun insertIfAbsent(item: Visit, importId: String, nowMs: Long): Boolean {
-        // 키가 이미 있으면 장소도 만들지 않는다(겹친 기록이 쓸모없는 place 행을 남기지 않게).
+        // 키가 이미 있으면 장소도 만들지 않는다(겹친 기록이 쓸모없는 place 행을 남기지 않게 — orphan place 방지).
+        // 아래 insertIgnore 의 IGNORE 는 이 선검사를 빠져나온 경우를 위한 안전망일 뿐이다: 선검사가 있어서 IGNORE 를 REPLACE 로 바꿔도
+        // 시험이 통과한다. 그래도 REPLACE 는 쓰지 않는다(안전망이 뚫리는 날 행이 지워졌다 다시 들어가 id 가 바뀐다, decisions.md 6절).
         if (visits.exists(item.startUtcMs, item.endUtcMs, item.hierarchyLevel)) return false
         val placeRef = placeRefFor(item, nowMs)
         val row = VisitEntity(

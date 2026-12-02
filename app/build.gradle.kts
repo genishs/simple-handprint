@@ -31,9 +31,24 @@ android {
 
     // Room 스키마 JSON 은 app/schemas/ 에 내보내 커밋한다(아래 ksp 인자). 마이그레이션 시험이 이것을 쓴다.
     // 합치기 DB 시험(src/sharedTest)은 같은 소스를 두 곳에서 돌린다: JVM(Robolectric, CI 가 돌림)과 에뮬레이터(계측).
+    //
+    // 시험 도구(합성 파일 생성기·메모리 표)와 합성 고정 표본은 :core 의 것을 복사하지 않고 그대로 소스로 더한다.
+    //  - ../core/src/testShared/kotlin : SyntheticExport(합성 내보내기 생성기), InMemoryTables(합치기 규칙의 메모리 표)
+    //  - ../core/src/test/resources    : 고정 표본(fixtures/*.fixture.json)과 사이드카
+    // Room 스키마 JSON(app/schemas)은 두 시험의 assets 로도 연결한다: 마이그레이션 시험(MigrationTestHelper)이 읽는다(decisions.md 5절 「마이그레이션 방침」).
     sourceSets {
-        getByName("test").kotlin.directories.add("src/sharedTest/kotlin")
-        getByName("androidTest").kotlin.directories.add("src/sharedTest/kotlin")
+        getByName("test") {
+            kotlin.directories.add("src/sharedTest/kotlin")
+            kotlin.directories.add("../core/src/testShared/kotlin")
+            resources.directories.add("../core/src/test/resources")
+            assets.directories.add("$projectDir/schemas")
+        }
+        getByName("androidTest") {
+            kotlin.directories.add("src/sharedTest/kotlin")
+            kotlin.directories.add("../core/src/testShared/kotlin")
+            resources.directories.add("../core/src/test/resources")
+            assets.directories.add("$projectDir/schemas")
+        }
     }
 
     testOptions {

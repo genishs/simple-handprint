@@ -35,6 +35,7 @@ enum class ExportFormat {
  * - [droppedValues]: 「없음」으로 본 값의 수 — 너무 길어 담지 않고 흘려보낸 문자열, 무한대가 되는 숫자(`1e999`). 그 값이 속한 구간은 다른 필드가 멀쩡하면 그대로 내보낸다.
  * - [visitsNoLevel]: `hierarchyLevel` 이 없는 방문(내보낸 것 중).
  * - 기간: 내보낸 방문·이동·경로 구간의 시작·끝 순간(UTC 밀리초)과 현지 날짜(`yyyyMMdd`)의 최솟값·최댓값. 내보낸 구간이 없으면 `null`.
+ *   **기간은 `toString` 에 나오지 않는다**(로그로 새지 않게).
  */
 data class ExportSummary(
     val format: ExportFormat,
@@ -66,4 +67,14 @@ data class ExportSummary(
 
     private fun dayNumber(yyyymmdd: Int): Long =
         LocalDates.daysFromCivil(yyyymmdd / 10_000, yyyymmdd / 100 % 100, yyyymmdd % 100)
+
+    /**
+     * 로그·예외 메시지에 찍혀도 되는 모양: **건수만** 싣는다. 기간(첫·끝 순간, 현지 날짜)은 사용자가 언제 어디 있었는지를 드러내므로 싣지 않고,
+     * 있는지 없는지와 일수([spanDays])만 싣는다(decisions.md 11절). data class 가 만드는 기본 `toString` 은 모든 필드를 그대로 찍는다.
+     */
+    override fun toString(): String =
+        "ExportSummary(format=$format, segments=$segments, visits=$visits, activities=$activities, paths=$paths, pathPoints=$pathPoints, " +
+            "memories=$memories, visitsNoLevel=$visitsNoLevel, skippedSegments=$skippedSegments, unknownKinds=$unknownKinds, " +
+            "skippedPathPoints=$skippedPathPoints, unknownFields=$unknownFields, droppedValues=$droppedValues, " +
+            "spanDays=${spanDays ?: "none"}, bytesRead=$bytesRead)"
 }

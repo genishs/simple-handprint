@@ -36,6 +36,24 @@ interface ImportRecordDao {
 
     @Query("SELECT * FROM import_record ORDER BY startedAt, rowid")
     fun all(): List<ImportRecordEntity>
+
+    /** 같은 내용의 파일을 이미 가져온 적이 있는가(DONE 만). 결과 화면의 「이미 가져온 적 있는 파일」(decisions.md 8절). */
+    @Query("SELECT EXISTS(SELECT 1 FROM import_record WHERE sha256 = :sha256 AND status = 'DONE')")
+    fun hasDoneWithHash(sha256: String): Boolean
+
+    /** 가장 최근에 끝난(DONE) 가져오기. 「지난번보다 기간이 줄었다」 비교용. */
+    @Query("SELECT * FROM import_record WHERE status = 'DONE' ORDER BY finishedAt DESC, rowid DESC LIMIT 1")
+    fun lastDone(): ImportRecordEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM import_record WHERE id = :id AND status = 'DONE')")
+    fun isDone(id: String): Boolean
+
+    /** 지워진 사본 이름을 기록에서 비운다. */
+    @Query("UPDATE import_record SET originalCopyName = NULL WHERE originalCopyName = :name")
+    fun clearOriginalCopyName(name: String)
+
+    @Query("SELECT COUNT(*) FROM import_record")
+    fun count(): Long
 }
 
 @Dao
@@ -82,6 +100,7 @@ class VisitFound(
 
 @Dao
 interface VisitDao {
+    /** 방문 삽입 전 선검사: 키가 이미 있으면 `place` 행을 만들지 않고 돌아간다(orphan place 방지). [insertIgnore] 의 IGNORE 는 이것을 빠져나온 경우를 위한 안전망이다. */
     @Query("SELECT EXISTS(SELECT 1 FROM visit WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level)")
     fun exists(s: Long, e: Long, level: Int): Boolean
 

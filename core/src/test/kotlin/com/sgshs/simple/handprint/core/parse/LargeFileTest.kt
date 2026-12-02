@@ -17,7 +17,7 @@ import java.io.File
  * 통째로 읽는 방식이면 여기서 죽는다 — 스트리밍인지 가르는 시험이다. 기본 `test` 에서는 빠지고 `:core:largeFileTest` 가 돌린다.
  *
  * 판정: 끝까지 돈다 / 종류별 건수가 생성기의 기대와 같다 / 파일 내 키 겹침 수도 같다(작은 구조로 모아도 64MB 안) /
- * **쓰레기 수집을 강제한 뒤**의 사용 힙(`totalMemory - freeMemory`) 최고치가 48MB 아래 / 묶음 크기 1·500·5000 에서 같은 결과.
+ * **쓰레기 수집을 강제한 뒤**의 사용 힙(`totalMemory - freeMemory`) 최고치가 [LIVE_HEAP_LIMIT_MB]MB 아래 / 묶음 크기 1·500·5000 에서 같은 결과.
  *
  * 사용 힙을 「마지막 수집 뒤 사용량」(`collectionUsage`)으로 재면 수집이 언제 일어났느냐에 따라 새는 메모리를 놓친다(누수 30MB 급이 통과했다).
  * 그래서 표본을 뜨기 직전에 `System.gc()` 를 부른다. 읽는 동안 [SAMPLE_EVERY_PROGRESS] 번에 한 번(약 4MB 읽을 때마다)과 끝에서 뜬다.
@@ -26,6 +26,12 @@ class LargeFileTest {
     companion object {
         /** 진행률 알림(256KB 마다) 몇 번에 한 번 힙을 잴지. 16 이면 약 4MB 마다 — 강제 수집이라 너무 자주 재면 느리다. */
         private const val SAMPLE_EVERY_PROGRESS = 16
+
+        /**
+         * 살아 있는 힙 한도. 기준선(합성 150MB, 묶음 1·500·5000)은 약 10MB 다. 한도 48MB 는 기준선에 비해 여유가 커서 30MB 급 누수가 통과했다(T4 검증 nit).
+         * 24MB 면 기준선의 두 배 반이라 흔들리지 않고, 20MB 넘게 새는 것은 잡는다.
+         */
+        private const val LIVE_HEAP_LIMIT_MB = 24L
 
         private lateinit var file: File
         private lateinit var expected: Map<String, Any?>
@@ -97,6 +103,55 @@ class LargeFileTest {
             assertEquals(0L, s.skippedSegments + s.unknownKinds + s.skippedPathPoints + s.unknownFields)
             println("batch=$batch liveHeapPeakMB=${peak shr 20} segments=${s.segments} pathPoints=${s.pathPoints}")
         }
-        for (p in peaks) assertTrue("살아 있는 힙 최고치 ${p shr 20}MB 는 48MB 아래여야 한다", p < 48L shl 20)
+        for (p in peaks) assertTrue("살아 있는 힙 최고치 ${p shr 20}MB 는 ${LIVE_HEAP_LIMIT_MB}MB 아래여야 한다", p < LIVE_HEAP_LIMIT_MB shl 20)
+    }
+
+    /** 입력을 미리 만들어 두지 않고 읽는 만큼 `"x"` 를 찍어 내는 스트림. 힙 64MB 안에서 200MB 짜리를 흉내 낸다. */
+    private class HugeStringInput(private val prefix: ByteArray, private val fill: Long, private val suffix: ByteArray) : java.io.InputStream() {
+        private var pos = 0L
+        private val total = prefix.size + fill + suffix.size
+
+        override fun read(): Int {
+            if (pos >= total) return -1
+            val i = pos++
+            return when {
+                i < prefix.size -> prefix[i.toInt()].toInt() and 0xff
+                i < prefix.size + fill -> 'x'.code
+                else -> suffix[(i - prefix.size - fill).toInt()].toInt() and 0xff
+            }
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (pos >= total) return -1
+            val n = minOf(len.toLong(), total - pos).toInt()
+            for (k in 0 until n) b[off + k] = read().toByte()
+            return n
+        }
+    }
+
+    /**
+     * T4 검증 후속 #8-1: 문자열 상한([ExportReader.MAX_STRING_RAW_BYTES])의 **메모리 효과**를 가린다. 아는 필드(`placeId`)에 200MB 문자열 하나를 넣고
+     * 힙 64MB 로 읽는다. 상한이 없거나 `raw` 한도만 키우면(예: 256MB) 이 시험이 OutOfMemoryError 로 죽는다. 구간은 살고 그 값만 「없음」이다.
+     */
+    @Test
+    fun aTwoHundredMegabyteStringInAKnownFieldIsStreamedThroughASmallHeap() {
+        assertTrue("힙 상한이 64MB 다", Runtime.getRuntime().maxMemory() <= 80L shl 20)
+        val head = """{"semanticSegments":[{"startTime":"2025-03-10T08:00:00.000+09:00","endTime":"2025-03-10T09:00:00.000+09:00",""" +
+            """"visit":{"hierarchyLevel":0,"topCandidate":{"placeId":""""
+        val tail = """","placeLocation":{"latLng":"37.5°, 127.0°"}}}}]}"""
+        val fill = 200L shl 20
+        val input = HugeStringInput(head.toByteArray(Charsets.UTF_8), fill, tail.toByteArray(Charsets.UTF_8))
+        var visits = 0
+        var placeIdSeen: String? = "unset"
+        val s = ExportReader().read(input, object : ExportSink {
+            override fun onVisits(batch: List<Visit>) {
+                visits += batch.size
+                placeIdSeen = batch.single().placeId
+            }
+        })
+        assertEquals("구간은 산다", 1, visits)
+        assertEquals("긴 값만 「없음」", null, placeIdSeen)
+        assertEquals(1L, s.droppedValues)
+        assertEquals(0L, s.skippedSegments)
     }
 }
