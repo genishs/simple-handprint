@@ -1,0 +1,738 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "51d54dc37a56ce9f5f0ac36ccb303f48",
+    "entities": [
+      {
+        "tableName": "meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))",
+        "fields": [
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "key"
+          ]
+        }
+      },
+      {
+        "tableName": "import_record",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `finishedAt` INTEGER, `status` TEXT NOT NULL, `sourceName` TEXT, `sizeBytes` INTEGER, `sha256` TEXT, `formatKind` TEXT, `rangeStartUtcMs` INTEGER, `rangeEndUtcMs` INTEGER, `visitsNew` INTEGER NOT NULL, `visitsUpdated` INTEGER NOT NULL, `visitsUnchanged` INTEGER NOT NULL, `visitsInFileDup` INTEGER NOT NULL, `visitsKeyConflict` INTEGER NOT NULL, `activitiesNew` INTEGER NOT NULL, `activitiesUpdated` INTEGER NOT NULL, `activitiesUnchanged` INTEGER NOT NULL, `activitiesInFileDup` INTEGER NOT NULL, `activitiesKeyConflict` INTEGER NOT NULL, `pathPointsNew` INTEGER NOT NULL, `pathPointsUpdated` INTEGER NOT NULL, `pathPointsUnchanged` INTEGER NOT NULL, `pathPointsInFileDup` INTEGER NOT NULL, `visitsNoLevel` INTEGER NOT NULL, `skippedSegments` INTEGER NOT NULL, `unknownKinds` INTEGER NOT NULL, `memoriesSeen` INTEGER NOT NULL, `originalCopyName` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finishedAt",
+            "columnName": "finishedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceName",
+            "columnName": "sourceName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "formatKind",
+            "columnName": "formatKind",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rangeStartUtcMs",
+            "columnName": "rangeStartUtcMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rangeEndUtcMs",
+            "columnName": "rangeEndUtcMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "visitsNew",
+            "columnName": "visitsNew",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitsUpdated",
+            "columnName": "visitsUpdated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitsUnchanged",
+            "columnName": "visitsUnchanged",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitsInFileDup",
+            "columnName": "visitsInFileDup",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitsKeyConflict",
+            "columnName": "visitsKeyConflict",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activitiesNew",
+            "columnName": "activitiesNew",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activitiesUpdated",
+            "columnName": "activitiesUpdated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activitiesUnchanged",
+            "columnName": "activitiesUnchanged",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activitiesInFileDup",
+            "columnName": "activitiesInFileDup",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "activitiesKeyConflict",
+            "columnName": "activitiesKeyConflict",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pathPointsNew",
+            "columnName": "pathPointsNew",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pathPointsUpdated",
+            "columnName": "pathPointsUpdated",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pathPointsUnchanged",
+            "columnName": "pathPointsUnchanged",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pathPointsInFileDup",
+            "columnName": "pathPointsInFileDup",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitsNoLevel",
+            "columnName": "visitsNoLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "skippedSegments",
+            "columnName": "skippedSegments",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unknownKinds",
+            "columnName": "unknownKinds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "memoriesSeen",
+            "columnName": "memoriesSeen",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalCopyName",
+            "columnName": "originalCopyName",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "place",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `googlePlaceId` TEXT NOT NULL, `latE7` INTEGER NOT NULL, `lngE7` INTEGER NOT NULL, `userLabel` TEXT, `isSensitive` INTEGER NOT NULL, `sigunguCode` TEXT, `dongCode` TEXT, `boundaryVersion` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "googlePlaceId",
+            "columnName": "googlePlaceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latE7",
+            "columnName": "latE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lngE7",
+            "columnName": "lngE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userLabel",
+            "columnName": "userLabel",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isSensitive",
+            "columnName": "isSensitive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sigunguCode",
+            "columnName": "sigunguCode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dongCode",
+            "columnName": "dongCode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "boundaryVersion",
+            "columnName": "boundaryVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deletedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_place_googlePlaceId",
+            "unique": true,
+            "columnNames": [
+              "googlePlaceId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_place_googlePlaceId` ON `${TABLE_NAME}` (`googlePlaceId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "visit",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startUtcMs` INTEGER NOT NULL, `endUtcMs` INTEGER NOT NULL, `hierarchyLevel` INTEGER NOT NULL, `startOffsetMin` INTEGER NOT NULL, `endOffsetMin` INTEGER NOT NULL, `startLocalDate` INTEGER NOT NULL, `endLocalDate` INTEGER NOT NULL, `placeRef` TEXT, `latE7` INTEGER NOT NULL, `lngE7` INTEGER NOT NULL, `semanticType` TEXT, `probability` REAL, `candidateProbability` REAL, `visibility` TEXT NOT NULL, `locationPrecision` TEXT NOT NULL, `sigunguCode` TEXT, `dongCode` TEXT, `boundaryVersion` TEXT, `firstImportId` TEXT NOT NULL, `lastImportId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startUtcMs",
+            "columnName": "startUtcMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endUtcMs",
+            "columnName": "endUtcMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hierarchyLevel",
+            "columnName": "hierarchyLevel",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startOffsetMin",
+            "columnName": "startOffsetMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endOffsetMin",
+            "columnName": "endOffsetMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startLocalDate",
+            "columnName": "startLocalDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endLocalDate",
+            "columnName": "endLocalDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placeRef",
+            "columnName": "placeRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "latE7",
+            "columnName": "latE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lngE7",
+            "columnName": "lngE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "semanticType",
+            "columnName": "semanticType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "probability",
+            "columnName": "probability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "candidateProbability",
+            "columnName": "candidateProbability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "visibility",
+            "columnName": "visibility",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "locationPrecision",
+            "columnName": "locationPrecision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sigunguCode",
+            "columnName": "sigunguCode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dongCode",
+            "columnName": "dongCode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "boundaryVersion",
+            "columnName": "boundaryVersion",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "firstImportId",
+            "columnName": "firstImportId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastImportId",
+            "columnName": "lastImportId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deletedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_visit_startUtcMs_endUtcMs_hierarchyLevel",
+            "unique": true,
+            "columnNames": [
+              "startUtcMs",
+              "endUtcMs",
+              "hierarchyLevel"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_visit_startUtcMs_endUtcMs_hierarchyLevel` ON `${TABLE_NAME}` (`startUtcMs`, `endUtcMs`, `hierarchyLevel`)"
+          },
+          {
+            "name": "index_visit_startLocalDate",
+            "unique": false,
+            "columnNames": [
+              "startLocalDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_startLocalDate` ON `${TABLE_NAME}` (`startLocalDate`)"
+          },
+          {
+            "name": "index_visit_endLocalDate",
+            "unique": false,
+            "columnNames": [
+              "endLocalDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_endLocalDate` ON `${TABLE_NAME}` (`endLocalDate`)"
+          },
+          {
+            "name": "index_visit_placeRef",
+            "unique": false,
+            "columnNames": [
+              "placeRef"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_placeRef` ON `${TABLE_NAME}` (`placeRef`)"
+          }
+        ]
+      },
+      {
+        "tableName": "activity",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startUtcMs` INTEGER NOT NULL, `endUtcMs` INTEGER NOT NULL, `startOffsetMin` INTEGER NOT NULL, `endOffsetMin` INTEGER NOT NULL, `startLocalDate` INTEGER NOT NULL, `endLocalDate` INTEGER NOT NULL, `startLatE7` INTEGER NOT NULL, `startLngE7` INTEGER NOT NULL, `endLatE7` INTEGER NOT NULL, `endLngE7` INTEGER NOT NULL, `distanceMeters` REAL, `mode` TEXT, `modeProbability` REAL, `probability` REAL, `parkingLatE7` INTEGER, `parkingLngE7` INTEGER, `parkingUtcMs` INTEGER, `visibility` TEXT NOT NULL, `locationPrecision` TEXT NOT NULL, `firstImportId` TEXT NOT NULL, `lastImportId` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startUtcMs",
+            "columnName": "startUtcMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endUtcMs",
+            "columnName": "endUtcMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startOffsetMin",
+            "columnName": "startOffsetMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endOffsetMin",
+            "columnName": "endOffsetMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startLocalDate",
+            "columnName": "startLocalDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endLocalDate",
+            "columnName": "endLocalDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startLatE7",
+            "columnName": "startLatE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startLngE7",
+            "columnName": "startLngE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endLatE7",
+            "columnName": "endLatE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endLngE7",
+            "columnName": "endLngE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceMeters",
+            "columnName": "distanceMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "modeProbability",
+            "columnName": "modeProbability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "probability",
+            "columnName": "probability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "parkingLatE7",
+            "columnName": "parkingLatE7",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "parkingLngE7",
+            "columnName": "parkingLngE7",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "parkingUtcMs",
+            "columnName": "parkingUtcMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "visibility",
+            "columnName": "visibility",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "locationPrecision",
+            "columnName": "locationPrecision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstImportId",
+            "columnName": "firstImportId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastImportId",
+            "columnName": "lastImportId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deletedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_activity_startUtcMs_endUtcMs",
+            "unique": true,
+            "columnNames": [
+              "startUtcMs",
+              "endUtcMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_activity_startUtcMs_endUtcMs` ON `${TABLE_NAME}` (`startUtcMs`, `endUtcMs`)"
+          },
+          {
+            "name": "index_activity_startLocalDate",
+            "unique": false,
+            "columnNames": [
+              "startLocalDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_startLocalDate` ON `${TABLE_NAME}` (`startLocalDate`)"
+          },
+          {
+            "name": "index_activity_endLocalDate",
+            "unique": false,
+            "columnNames": [
+              "endLocalDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_activity_endLocalDate` ON `${TABLE_NAME}` (`endLocalDate`)"
+          }
+        ]
+      },
+      {
+        "tableName": "path_point",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`timeUtcMs` INTEGER NOT NULL, `latE7` INTEGER NOT NULL, `lngE7` INTEGER NOT NULL, `offsetMin` INTEGER NOT NULL, `localDate` INTEGER NOT NULL, `lastImportId` TEXT NOT NULL, PRIMARY KEY(`timeUtcMs`, `latE7`, `lngE7`))",
+        "fields": [
+          {
+            "fieldPath": "timeUtcMs",
+            "columnName": "timeUtcMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latE7",
+            "columnName": "latE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lngE7",
+            "columnName": "lngE7",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offsetMin",
+            "columnName": "offsetMin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localDate",
+            "columnName": "localDate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastImportId",
+            "columnName": "lastImportId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "timeUtcMs",
+            "latE7",
+            "lngE7"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_path_point_localDate",
+            "unique": false,
+            "columnNames": [
+              "localDate"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_path_point_localDate` ON `${TABLE_NAME}` (`localDate`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '51d54dc37a56ce9f5f0ac36ccb303f48')"
+    ]
+  }
+}

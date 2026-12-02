@@ -26,6 +26,20 @@ android {
         targetSdk = 36
         versionCode = verBuild
         versionName = "$verMajor.$verMinor.$verBuild"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // Room 스키마 JSON 은 app/schemas/ 에 내보내 커밋한다(아래 ksp 인자). 마이그레이션 시험이 이것을 쓴다.
+    // 합치기 DB 시험(src/sharedTest)은 같은 소스를 두 곳에서 돌린다: JVM(Robolectric, CI 가 돌림)과 에뮬레이터(계측).
+    sourceSets {
+        getByName("test").kotlin.directories.add("src/sharedTest/kotlin")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/kotlin")
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
     }
 
     buildTypes {
@@ -54,6 +68,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core"))
 
@@ -69,6 +87,16 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // 시험 전용(배포에 들어가지 않는다). decisions.md 10절 표.
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
 // ---- 약속을 지키는지 빌드가 확인하는 검사 (docs/tech/decisions.md 10·11절) ----

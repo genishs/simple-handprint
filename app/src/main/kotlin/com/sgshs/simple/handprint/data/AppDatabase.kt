@@ -1,18 +1,64 @@
 package com.sgshs.simple.handprint.data
 
+import android.content.Context
 import androidx.room.Database
-import androidx.room.Entity
-import androidx.room.PrimaryKey
+import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.sgshs.simple.handprint.core.id.UuidV7
+import com.sgshs.simple.handprint.core.merge.Merger
+import java.util.concurrent.Callable
 
 /**
- * 골격 확인용 자리표시 엔터티. KSP 가 Room 코드를 만드는지 보려고 둔다.
- * T5 에서 decisions.md 5절의 실제 스키마(DB 버전 1, 스키마 내보내기)로 바꾼다.
+ * 로컬 DB(decisions.md 5절). 앱 전용 저장소(`databases/`)에만 둔다 — 외부 저장소에 두지 않는다.
+ * 스키마는 `app/schemas/` 에 내보내 커밋한다(마이그레이션 시험용).
  */
-@Entity(tableName = "placeholder")
-data class PlaceholderEntity(
-    @PrimaryKey val id: Long,
+@Database(
+    entities = [
+        MetaEntity::class,
+        ImportRecordEntity::class,
+        PlaceEntity::class,
+        VisitEntity::class,
+        ActivityEntity::class,
+        PathPointEntity::class,
+    ],
+    version = 1,
+    exportSchema = true,
 )
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun metaDao(): MetaDao
+    abstract fun importRecordDao(): ImportRecordDao
+    abstract fun placeDao(): PlaceDao
+    abstract fun visitDao(): VisitDao
+    abstract fun activityDao(): ActivityDao
+    abstract fun pathPointDao(): PathPointDao
 
-@Database(entities = [PlaceholderEntity::class], version = 1, exportSchema = false)
-abstract class AppDatabase : RoomDatabase()
+    /**
+     * 한 파일 가져오기 = **한 트랜잭션**. [block] 안에서 [Merger] 로 합치고, 예외·취소로 빠져나가면 통째로 되돌아간다(반쯤 들어간 상태가 없다).
+     * 백그라운드 스레드에서 부른다. [importId] 는 이 가져오기의 `import_record.id` 다.
+     */
+    fun <R> mergeImport(importId: String, clock: () -> Long = System::currentTimeMillis, ids: UuidV7 = UuidV7.shared, block: (Merger) -> R): R =
+        runInTransaction(
+            Callable {
+                val merger = Merger(
+                    importId,
+                    VisitMergeTable(visitDao(), placeDao(), ids),
+                    ActivityMergeTable(activityDao(), ids),
+                    PathPointMergeTable(pathPointDao()),
+                    clock,
+                )
+                block(merger)
+            },
+        )
+
+    /**
+     * 「기기 안 데이터 전부 지우기」: 모든 표를 비운다. `ownerId` 도 함께 지워진다(새로 설치한 것과 같다 — 다음에 [MetaStore.ownerId] 가 새로 만든다).
+     * 트랜잭션 안에서 부르지 않는다. 메인 스레드에서 부르지 않는다.
+     */
+    fun wipeAllData() = clearAllTables()
+
+    companion object {
+        const val FILE_NAME = "handprint.db"
+
+        fun create(context: Context): AppDatabase = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, FILE_NAME).build()
+    }
+}
