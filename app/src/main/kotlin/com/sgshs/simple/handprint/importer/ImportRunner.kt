@@ -57,6 +57,8 @@ class ImportJob internal constructor(val importId: String) {
  * **[start] 는 어느 스레드에서 불러도 된다(메인 포함).** 소스의 크기·이름·열기는 전부 이 일의 IO 코루틴 안에서 처음 불린다 — `ContentResolver.query` 가 메인 스레드를 막지 않는다.
  *
  * @param scope 앱 범위 코루틴(화면보다 오래 산다). 일은 `Dispatchers.IO` 에서 돈다.
+ * @param maxBytes 한 파일에서 읽을 수 있는 바이트 상한([ImportLimits.MAX_BYTES]). 넘으면 [FailureKind.TOO_LARGE] 로 끝나고 아무것도 합치지 않는다.
+ * @param recoverHook 시험용. [recoverLeftovers] 가 잠금을 쥐고 정리를 시작할 때 불린다(가져오기가 이 동안 기다리는지 시험한다).
  * @param inTransactionHook 시험용. `import_record`(DONE)를 쓴 **직후, 커밋 직전에** 같은 트랜잭션 안에서 불린다. 여기서 던지면 기록과 데이터가 함께 되돌아가야 한다.
  */
 class ImportRunner(
@@ -67,6 +69,8 @@ class ImportRunner(
     private val ids: UuidV7 = UuidV7.shared,
     private val batchSize: Int = ExportReader.DEFAULT_BATCH_SIZE,
     private val inTransactionHook: () -> Unit = {},
+    private val maxBytes: Long = ImportLimits.MAX_BYTES,
+    private val recoverHook: () -> Unit = {},
 ) {
     private val active = AtomicReference<ImportJob?>(null)
 
@@ -86,23 +90,43 @@ class ImportRunner(
                 execute(source, job)
             } finally {
                 active.set(null)
+                // 이 가져오기 때문에 미룬 정리가 있으면 이어서 한다(다른 가져오기가 이미 시작됐으면 그 끝이 이어받는다).
+                recoverLock.lock()
+                try {
+                    runRecoverIfIdleLocked()
+                } finally {
+                    recoverLock.unlock()
+                }
             }
         }
         return job
     }
 
+    // 정리를 부탁받았는데 가져오기가 도는 중이라 미룬 경우(T7 검증 nit 5). 가져오기가 끝나는 때 이어서 한다. [recoverLock] 으로만 읽고 쓴다.
+    private var recoverRequested = false
+
     /**
      * 앱이 시작될 때 부른다(백그라운드 스레드). 가져오는 중 앱 프로세스가 죽어 남은 사본 임시 파일을 정리한다 — 커밋된 가져오기의 것이면 살리고, 아니면 지운다.
-     * 기록 테이블은 한 트랜잭션이라 죽으면 통째로 되돌아가 있으므로 손댈 것이 없다. 가져오기가 도는 중이면 아무것도 하지 않는다.
+     * 기록 테이블은 한 트랜잭션이라 죽으면 통째로 되돌아가 있으므로 손댈 것이 없다.
+     * **가져오기가 도는 중이면 건너뛰지 않고 미룬다**: 도는 가져오기의 `.part` 를 「죽어서 남은 것」으로 오인하면 안 되므로 지금은 못 하지만, 그 가져오기가 끝나면 이어서 한다
+     * (그렇지 않으면 이전 비정상 종료의 임시 파일이 다음 실행까지 남는다).
      */
     fun recoverLeftovers() {
         recoverLock.lock()
         try {
-            if (active.get() != null) return
-            recoverLocked()
+            recoverRequested = true
+            runRecoverIfIdleLocked()
         } finally {
             recoverLock.unlock()
         }
+    }
+
+    /** [recoverLock] 을 쥔 채 부른다. 부탁이 있고 도는 가져오기가 없을 때만 정리한다. 도는 가져오기가 있으면 그 가져오기의 끝이 이어받는다. */
+    private fun runRecoverIfIdleLocked() {
+        if (!recoverRequested || active.get() != null) return
+        recoverRequested = false
+        recoverHook()
+        recoverLocked()
     }
 
     private fun recoverLocked() {
@@ -125,6 +149,7 @@ class ImportRunner(
         var pending: OriginalCopies.Pending? = null
         var bytesSoFar = 0L
         var formatSeen: ExportFormat? = null
+        var teeRef: TeeInputStream? = null
         try {
             // 정리가 훑는 중이면 끝나길 기다린다(정리가 시작하기 전에 이 일이 먼저 active 가 됐다면 정리는 건너뛴다).
             recoverLock.lock()
@@ -135,7 +160,7 @@ class ImportRunner(
             val digest = MessageDigest.getInstance("SHA-256")
             val step: Step = source.open().use { input ->
                 val p = originals.begin(importId).also { pending = it }
-                val tee = TeeInputStream(input, digest, p.out)
+                val tee = TeeInputStream(input, digest, p.out, maxBytes).also { teeRef = it }
                 db.mergeImport(importId, clock, ids) { merger ->
                     val summary = try {
                         ExportReader(batchSize).read(
@@ -212,6 +237,12 @@ class ImportRunner(
             pending?.discard()
             val cause = unwrap(t)
             val bytes = bytesSoFar
+            // 읽은 바이트가 상한을 넘겨 멈췄다. 파서는 이것을 입출력 오류(또는 잘림)로 볼 수 있어, 스트림이 남긴 표시로 가른다.
+            if (teeRef?.exceeded == true) {
+                writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
+                job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytes, total, job.progressFlow.value.segmentsRead)
+                return ImportOutcome.Failed(importId, FailureKind.TOO_LARGE, null, null)
+            }
             val outcome: ImportOutcome = when (cause) {
                 is ExportCancelledException -> {
                     writeRecord(importId, ImportStatus.CANCELLED, startedAt, source, formatSeen, bytes)

@@ -56,11 +56,32 @@ class UriImportSource(private val resolver: ContentResolver, private val uri: Ur
     }
 }
 
-/** 제공자가 준 파일 이름을 안전하게 다듬는다: 제어 문자를 빼고 [MAX_NAME_CHARS] 자로 자른다. 비면 `null`. */
+/**
+ * 제공자가 준 파일 이름을 안전하게 다듬는다(화면에 보이고 `import_record` 에 들어간다).
+ * - 제어 문자(줄바꿈 포함)와 줄·문단 구분자(U+2028·2029)를 뺀다.
+ * - **방향 제어 문자**(U+202A~202E, U+2066~2069, U+200E·200F, U+061C)를 뺀다: 보이는 글자 순서를 뒤집어 `report.json` 이 `nosj.troper` 처럼 거꾸로·다른 확장자처럼 보이게 속이는 데 쓰인다(T7 검증 nit 4).
+ * - [MAX_NAME_CHARS] **글자(코드 포인트)** 로 자른다. UTF-16 단위로 자르면 서로게이트 쌍(이모지 등)의 한가운데를 잘라 깨진 글자가 남는다.
+ * 비면 `null`.
+ */
 internal fun sanitizeDisplayName(raw: String?): String? {
     if (raw == null) return null
-    val cleaned = raw.filter { !it.isISOControl() }.take(MAX_NAME_CHARS).trim()
-    return cleaned.ifEmpty { null }
+    val sb = StringBuilder()
+    var kept = 0
+    var i = 0
+    while (i < raw.length && kept < MAX_NAME_CHARS) {
+        val cp = raw.codePointAt(i)
+        i += Character.charCount(cp)
+        if (Character.isISOControl(cp) || cp in BIDI_AND_SEPARATORS) continue
+        sb.appendCodePoint(cp)
+        kept++
+    }
+    return sb.toString().trim().ifEmpty { null }
+}
+
+private val BIDI_AND_SEPARATORS: Set<Int> = buildSet {
+    addAll(0x202A..0x202E)
+    addAll(0x2066..0x2069)
+    addAll(listOf(0x200E, 0x200F, 0x061C, 0x2028, 0x2029))
 }
 
 internal const val MAX_NAME_CHARS = 200

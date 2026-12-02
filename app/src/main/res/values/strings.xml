@@ -8,7 +8,7 @@
     <string name="import_intro">구글 타임라인에서 내보낸 파일(JSON)을 이 폰으로 가져옵니다.</string>
     <string name="import_pick_file">파일 고르기</string>
     <string name="import_pick_file_desc">타임라인 내보내기 파일을 골라 가져오기</string>
-    <string name="import_busy">이미 가져오는 중입니다. 끝난 뒤에 다시 시도하세요.</string>
+    <string name="import_busy">지금 다른 작업 중입니다. 끝난 뒤에 다시 시도하세요.</string>
     <string name="import_opening">파일을 확인하는 중…</string>
     <string name="import_running">가져오는 중…</string>
     <string name="import_running_percent">가져오는 중 %1$d%%</string>
@@ -26,4 +26,153 @@
     <string name="import_not_json">JSON 파일이 아닙니다. 타임라인 내보내기 파일(JSON)을 골라 주세요. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_empty_file">비어 있는 파일입니다. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_cannot_open">파일을 열 수 없습니다. 다시 골라 주세요. 아무것도 바뀌지 않았습니다.</string>
+
+    <!-- 공통(T8) -->
+    <string name="back">뒤로</string>
+    <string name="back_desc">이전 화면으로 돌아가기</string>
+    <string name="loading">불러오는 중…</string>
+    <string name="load_failed">불러오지 못했습니다.</string>
+
+    <string name="date_ymd">%1$d년 %2$d월 %3$d일</string>
+    <string name="date_ymd_time">%1$d년 %2$d월 %3$d일 %4$s</string>
+
+    <!-- 홈(T8) -->
+    <string name="home_summary_title">가진 기록</string>
+    <string name="home_period">기간: %1$s ~ %2$s</string>
+    <string name="home_counts">방문 %1$s건 · 이동 %2$s건 · 경로 점 %3$s개</string>
+    <string name="home_last_import">마지막 가져오기: %1$s · 새로 %2$s건, 바뀐 것 %3$s건</string>
+    <string name="home_open_calendar">날짜별로 보기</string>
+    <string name="home_open_history">가져오기 기록</string>
+    <string name="home_open_about">정보</string>
+
+    <!-- 외부 앱이 보낸 파일 확인(T8) -->
+    <string name="confirm_title">이 파일을 가져올까요?</string>
+    <string name="confirm_from_other_app">다른 앱이 이 파일을 보냈습니다. 직접 고른 파일이 아니라서 가져오기 전에 한 번 확인합니다. 원하지 않으면 취소하세요.</string>
+    <string name="confirm_name">파일 이름: %1$s</string>
+    <string name="confirm_name_unknown">파일 이름을 알 수 없습니다</string>
+    <string name="confirm_size">크기: %1$s</string>
+    <string name="confirm_size_unknown">크기를 알 수 없습니다</string>
+    <string name="confirm_go">가져오기</string>
+    <string name="confirm_go_desc">이 파일을 가져오기</string>
+    <string name="confirm_cancel">취소</string>
+    <string name="confirm_cancel_desc">이 파일을 가져오지 않고 닫기</string>
+    <string name="import_too_large">이 파일은 너무 큽니다(2GB 를 넘음). 타임라인 내보내기 파일이 아닐 수 있어 가져오지 않습니다. 아무것도 바뀌지 않았습니다.</string>
+    <string name="import_close">닫기</string>
+
+    <!-- 가져오기 결과(T8) -->
+    <string name="result_title_done">가져오기를 마쳤습니다</string>
+    <string name="result_title_problem">가져오지 못했습니다</string>
+    <string name="result_period">이번 파일의 기간: %1$s ~ %2$s</string>
+    <string name="result_no_period">이 파일에는 가져올 기록이 없었습니다.</string>
+    <string name="result_row_new">새로 추가: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
+    <string name="result_row_updated">내용이 바뀐 것: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
+    <string name="result_row_unchanged">변화 없음(이미 있던 것): 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
+    <string name="result_in_file_dup">파일 안에서 같은 기록이 겹쳐 한 번만 넣은 것: %1$s건</string>
+    <string name="result_key_conflict">파일 안에서 시각이 같고 내용이 달라, 먼저 나온 것만 넣은 것: %1$s건</string>
+    <string name="result_no_level">계층 정보가 없어 「모름」으로 넣은 방문: %1$s건</string>
+    <string name="result_skipped">필수 값이 빠져 건너뛴 항목: %1$s건</string>
+    <string name="result_unknown_kinds">알 수 없는 종류라 건너뛴 항목: %1$s건</string>
+    <string name="result_shrunk_title">지난번보다 기간이 줄었습니다</string>
+    <string name="result_shrunk_body">이번 파일은 지난번에 가져온 파일보다 기간이 짧습니다. 구글이 오래된 기록을 지운 뒤에 내보낸 파일일 수 있습니다. 이 앱은 이미 가져온 기록을 지우지 않으니, 기존 기록은 그대로 남아 있습니다.</string>
+    <string name="result_shrunk_previous">지난번 파일의 기간: %1$s ~ %2$s</string>
+    <string name="result_open_calendar">달력에서 보기</string>
+
+    <!-- 지우는 중·지운 뒤(T8) -->
+    <string name="wipe_running">기기 안 데이터를 지우는 중…</string>
+    <string name="wipe_done_title">모두 지웠습니다</string>
+    <string name="wipe_done_clean">기기 안에 남은 기록은 0건, 원본 사본은 0개입니다.</string>
+    <string name="wipe_left_title">다 지우지 못했습니다</string>
+    <string name="wipe_left_body">남은 것: 기록 %1$s건, 원본 사본 %2$s개, 기타 파일 %3$s개. 앱을 완전히 닫았다가 다시 열어 한 번 더 지워 보세요.</string>
+
+    <!-- 달력(T8) -->
+    <string name="calendar_title">날짜별 보기</string>
+    <string name="calendar_month">%1$d년 %2$d월</string>
+    <string name="calendar_prev">이전 달</string>
+    <string name="calendar_next">다음 달</string>
+    <string name="calendar_first">첫 기록 달</string>
+    <string name="calendar_last">마지막 기록 달</string>
+    <string name="calendar_hint">점이 있는 날은 기록이 있습니다. 눌러서 그날의 방문과 이동을 봅니다.</string>
+    <string name="calendar_empty">아직 가져온 기록이 없습니다. 홈에서 타임라인 파일을 가져오세요.</string>
+    <string name="calendar_day_with_records">%1$d월 %2$d일, 기록 있음</string>
+    <string name="calendar_day_without_records">%1$d월 %2$d일, 기록 없음</string>
+    <string-array name="weekday_short">
+        <item>일</item>
+        <item>월</item>
+        <item>화</item>
+        <item>수</item>
+        <item>목</item>
+        <item>금</item>
+        <item>토</item>
+    </string-array>
+
+    <!-- 하루(T8) -->
+    <string name="day_title">%1$d년 %2$d월 %3$d일 (%4$s)</string>
+    <string name="day_prev">전날</string>
+    <string name="day_next">다음 날</string>
+    <string name="day_summary">방문 %1$d건 · 이동 %2$d건 · 경로 점 %3$s개</string>
+    <string name="day_empty">이 날의 방문·이동 기록이 없습니다.</string>
+    <string name="day_visit">방문 · %1$s</string>
+    <string name="day_activity">이동 · %1$s</string>
+    <string name="day_level">계층 %1$d</string>
+    <string name="day_level_unknown">계층 모름</string>
+    <string name="day_time_range">%1$s – %2$s</string>
+    <string name="day_time_with_date">%1$s %2$s</string>
+    <string name="day_date_short">%1$d/%2$d</string>
+    <string name="day_utc_offset">UTC%1$s</string>
+    <string name="day_duration_hm">%1$d시간 %2$d분</string>
+    <string name="day_duration_h">%1$d시간</string>
+    <string name="day_duration_m">%1$d분</string>
+    <string name="day_duration_short">1분 미만</string>
+    <string name="day_distance_m">%1$s m</string>
+    <string name="day_distance_km">%1$s km</string>
+    <string name="type_home">집</string>
+    <string name="type_work">직장</string>
+    <string name="type_inferred_home">집(추정)</string>
+    <string name="type_inferred_work">직장(추정)</string>
+    <string name="type_searched_address">검색한 주소</string>
+    <string name="type_unknown">알 수 없는 장소</string>
+    <string name="type_other">기타</string>
+    <string name="mode_walking">걷기</string>
+    <string name="mode_car">자동차</string>
+    <string name="mode_subway">지하철</string>
+    <string name="mode_bus">버스</string>
+    <string name="mode_train">기차</string>
+    <string name="mode_cycling">자전거</string>
+    <string name="mode_motorcycling">오토바이</string>
+    <string name="mode_flying">비행</string>
+    <string name="mode_ferry">배</string>
+    <string name="mode_unknown">알 수 없는 이동</string>
+    <string name="mode_other">기타</string>
+
+    <!-- 가져오기 기록(T8) -->
+    <string name="history_title">가져오기 기록</string>
+    <string name="history_empty">아직 가져오기 기록이 없습니다.</string>
+    <string name="history_no_name">(이름 없음)</string>
+    <string name="history_status_done">가져옴</string>
+    <string name="history_status_cancelled">취소됨</string>
+    <string name="history_status_failed">실패</string>
+    <string name="history_status_unsupported">지원하지 않는 형식</string>
+    <string name="history_when_size">%1$s · %2$s</string>
+    <string name="history_counts">새로 %1$s건 · 바뀜 %2$s건 · 변화 없음 %3$s건</string>
+    <string name="history_period">기간: %1$s ~ %2$s</string>
+    <string name="history_nothing_changed">기록은 바뀌지 않았습니다.</string>
+
+    <!-- 정보(T8) -->
+    <string name="about_title">정보</string>
+    <string name="about_version">버전 %1$s (빌드 %2$s)</string>
+    <string name="about_data_title">데이터 처리 방식</string>
+    <string name="about_data_body">• 위치기록은 이 폰 안에만 저장됩니다. 어디로도 보내지 않습니다.\n• 이 앱은 위치 권한을 요청하지 않습니다. 사용자가 직접 내보낸 파일만 읽습니다.\n• 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.\n• 이 버전은 통신을 하지 않습니다. 지도가 들어오는 버전에서는 지도를 처음 띄우기 전에 무엇이 어디로 가는지 먼저 알려 드립니다.\n• 안드로이드의 자동 백업과 기기 간 이전에서 이 앱의 데이터는 빠집니다.\n• 가져온 기록은 평문으로 저장됩니다(사용자가 직접 열어 볼 수 있어야 해서입니다).</string>
+    <string name="about_licenses_title">오픈소스 라이선스</string>
+    <string name="about_license_item">%1$s — %2$s</string>
+    <string name="about_wipe_title">기기 안 데이터 전부 지우기</string>
+    <string name="about_wipe_desc">이 폰에 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본을 모두 지웁니다. 구글 타임라인과 직접 내보낸 파일에는 영향이 없습니다.</string>
+    <string name="about_wipe_button">기기 안 데이터 전부 지우기</string>
+    <string name="about_wipe_busy">다른 작업이 끝난 뒤에 지울 수 있습니다.</string>
+    <string name="wipe_confirm1_title">기기 안 데이터를 전부 지울까요?</string>
+    <string name="wipe_confirm1_body">가져온 모든 방문·이동·경로와 가져오기 기록, 원본 사본이 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
+    <string name="wipe_confirm1_next">계속</string>
+    <string name="wipe_confirm2_title">정말 전부 지울까요?</string>
+    <string name="wipe_confirm2_body">마지막 확인입니다. 지운 뒤에는 파일을 다시 가져오기 전까지 이 앱에 기록이 없습니다.</string>
+    <string name="wipe_confirm2_go">전부 지우기</string>
+    <string name="wipe_cancel">취소</string>
 </resources>

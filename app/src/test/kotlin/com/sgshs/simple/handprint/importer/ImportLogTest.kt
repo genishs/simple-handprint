@@ -29,45 +29,87 @@ class ImportLogTest {
     private val allowed = emptyMap<String, String>()
 
     private val forbidden = listOf(
-        Regex("""\bLog\.[a-z]+\s*\("""), Regex("""android\.util\.Log"""), Regex("""\bprintln\s*\("""), Regex("""\bprint\s*\("""),
+        // `Log .d(`(점 앞 공백·줄바꿈)와 메서드 참조(`Log::d`)도 잡는다(T7 검증 nit 1). 괄호는 요구하지 않는다.
+        Regex("""\bLog\s*\.\s*[a-zA-Z]+"""), Regex("""\bLog\s*::"""), Regex("""android\.util\.Log"""), Regex("""\bprintln\s*\("""), Regex("""\bprint\s*\("""),
         Regex("""printStackTrace"""), Regex("""System\.(out|err)"""), Regex("""\bTimber\."""), Regex("""java\.util\.logging"""),
     )
 
     /**
      * 주석을 지운 코드. **문자열·문자 리터럴 안의 주석 표시(슬래시 두 개, 슬래시와 별표)는 주석이 아니다**(예: `"http://..."` 뒤의 호출을 주석으로 오인해 가리면 우회가 된다, T6 검증 nit 8).
-     * 문자열(일반·`"""` 원시)과 문자 리터럴은 내용을 그대로 둔다 — 문자열 안의 `${…}` 템플릿이 호출일 수 있어, 있는 그대로 두는 쪽이 안전하다(거짓 양성은 허용 목록으로 푼다).
-     * 블록 주석은 Kotlin 처럼 겹칠 수 있다. 줄 번호가 밀리지 않게 줄바꿈은 남긴다. 템플릿 안에서 따옴표를 또 여는 드문 모양은 정확히 읽지 못할 수 있다.
+     * 문자열(일반·`"""` 원시)과 문자 리터럴은 내용을 그대로 둔다 — 거짓 양성은 허용 목록으로 푼다.
+     *
+     * **문자열 템플릿 `${…}` 안은 코드로 읽는다**(T7 검증 nit 1): 그 안에서 따옴표를 또 열어도 바깥 문자열이 거기서 끝난다고 착각해
+     * 뒤를 주석으로 지우지 않는다. 템플릿 안에서 `{` `}` 짝을 세고, 안쪽의 문자열·주석·중첩 템플릿도 같은 규칙으로 읽는다.
+     * 블록 주석은 Kotlin 처럼 겹칠 수 있다. 줄 번호가 밀리지 않게 줄바꿈은 남긴다.
+     *
+     * **이 검사는 소스를 글자로 훑는 방어선이지 파서가 아니다. 한계:** 리플렉션이나 `Class.forName("android.util.Log")` 같은 간접 호출,
+     * 문자열을 이어 붙여 만든 이름, 새 로깅 라이브러리는 못 막는다(`import ... as L` 로 이름을 바꿔도 import 줄의 `android.util.Log` 는 잡힌다).
+     * 그런 것은 코드 검토가 막고, 실제로 값이 새는지는 [importingWritesNoValuesToTheLog](Robolectric `ShadowLog`)와 T10 의 `adb logcat` 검색이 마지막으로 본다.
      */
     internal fun stripComments(src: String): String {
         val out = StringBuilder(src.length)
-        var i = 0
         val n = src.length
-        var depth = 0
+        var i = 0
+        var blockDepth = 0
+        val dollarBrace = "$" + "{"
+        // 문맥 스택: 'C' = 코드(템플릿 안이면 중괄호 깊이를 센다), 'S' = 일반 문자열, 'R' = 원시 문자열.
+        val kinds = ArrayList<Char>().apply { add('C') }
+        val braces = ArrayList<Int>().apply { add(0) }
+        fun pop() {
+            kinds.removeAt(kinds.lastIndex)
+            braces.removeAt(braces.lastIndex)
+        }
+        fun push(kind: Char) {
+            kinds.add(kind)
+            braces.add(0)
+        }
         while (i < n) {
             val c = src[i]
-            when {
-                depth > 0 -> when {
-                    src.startsWith("/*", i) -> { depth++; i += 2 }
-                    src.startsWith("*/", i) -> { depth--; i += 2 }
+            if (blockDepth > 0) {
+                when {
+                    src.startsWith("/*", i) -> { blockDepth++; i += 2 }
+                    src.startsWith("*/", i) -> { blockDepth--; i += 2 }
                     else -> { if (c == '\n') out.append('\n'); i++ }
                 }
-                src.startsWith("//", i) -> while (i < n && src[i] != '\n') i++
-                src.startsWith("/*", i) -> { depth = 1; i += 2 }
-                src.startsWith("\"\"\"", i) -> {
-                    val end = src.indexOf("\"\"\"", i + 3)
-                    if (end < 0) { out.append(src, i, n); i = n } else {
-                        var stop = end + 3
-                        while (stop < n && src[stop] == '"') stop++ // 닫는 따옴표가 셋보다 많은 모양(`""""`)
+                continue
+            }
+            when (kinds.last()) {
+                'C' -> when {
+                    src.startsWith("//", i) -> while (i < n && src[i] != '\n') i++
+                    src.startsWith("/*", i) -> { blockDepth = 1; i += 2 }
+                    src.startsWith("\"\"\"", i) -> { push('R'); out.append("\"\"\""); i += 3 }
+                    c == '"' -> { push('S'); out.append(c); i++ }
+                    c == '\'' -> {
+                        var j = i + 1
+                        while (j < n && src[j] != '\'' && src[j] != '\n') j += if (src[j] == '\\') 2 else 1
+                        val stop = minOf(j + 1, n)
                         out.append(src, i, stop); i = stop
                     }
+                    c == '{' -> { braces[braces.lastIndex]++; out.append(c); i++ }
+                    c == '}' -> {
+                        // 템플릿의 닫는 중괄호면 바깥 문자열로 돌아간다. 아니면 코드 안의 중괄호 하나가 닫힌 것이다.
+                        if (braces.last() == 0 && kinds.size > 1) pop() else if (braces.last() > 0) braces[braces.lastIndex]--
+                        out.append(c); i++
+                    }
+                    else -> { out.append(c); i++ }
                 }
-                c == '"' || c == '\'' -> {
-                    var j = i + 1
-                    while (j < n && src[j] != c && src[j] != '\n') j += if (src[j] == '\\') 2 else 1
-                    val stop = minOf(j + 1, n)
-                    out.append(src, i, stop); i = stop
+                'S' -> when {
+                    c == '\\' -> { out.append(src, i, minOf(i + 2, n)); i += 2 }
+                    src.startsWith(dollarBrace, i) -> { push('C'); out.append(dollarBrace); i += 2 }
+                    c == '"' -> { pop(); out.append(c); i++ }
+                    c == '\n' -> { pop(); out.append(c); i++ } // 닫히지 않은 줄: 문자열을 끝낸다
+                    else -> { out.append(c); i++ }
                 }
-                else -> { out.append(c); i++ }
+                else -> when { // 'R'
+                    src.startsWith(dollarBrace, i) -> { push('C'); out.append(dollarBrace); i += 2 }
+                    src.startsWith("\"\"\"", i) -> {
+                        var stop = i + 3
+                        while (stop < n && src[stop] == '"') stop++ // 닫는 따옴표가 셋보다 많은 모양(`""""`)
+                        out.append(src, i, stop); i = stop
+                        pop()
+                    }
+                    else -> { out.append(c); i++ }
+                }
             }
         }
         return out.toString()
@@ -102,6 +144,26 @@ class ImportLogTest {
         assertTrue("문자 리터럴 안의 따옴표가 문자열을 열지 않는다", offendersIn(stripComments(charLiteral)).isNotEmpty())
         val escaped = "val e = \"a\\\"//b\"; Log.i(\"t\", e)\n"
         assertTrue("이스케이프한 따옴표 뒤도 문자열이다", offendersIn(stripComments(escaped)).isNotEmpty())
+    }
+
+    @Test
+    fun theCommentStripperReadsStringTemplatesAsCodeAndSpacedLogCallsAreCaught() {
+        // 템플릿 안에서 따옴표를 또 열어도 바깥 문자열이 거기서 끝나지 않는다: `a//` 를 주석으로 오인해 뒤의 호출을 지우면 우회다(T7 검증 nit 1).
+        val dollar = "$"
+        val template = "val t = \"${dollar}{\"a//\"} y\"; Log.d(\"t\", \"x\")\n"
+        assertTrue("템플릿 안 따옴표 뒤의 호출이 보인다", offendersIn(stripComments(template)).isNotEmpty())
+        val nested = "val t = \"${dollar}{ listOf(\"x//\").size } ${dollar}{\"${dollar}{1}//\"}\"; println(t)\n"
+        assertTrue("중첩 템플릿 뒤의 호출이 보인다", offendersIn(stripComments(nested)).isNotEmpty())
+        val rawTemplate = "val r = \"\"\"${dollar}{ \"a//\" } z\"\"\"; printStackTrace\n"
+        assertTrue("원시 문자열 템플릿도 같다", offendersIn(stripComments(rawTemplate)).isNotEmpty())
+        // `Log .d(`·줄바꿈 낀 호출·메서드 참조
+        assertTrue(offendersIn(stripComments("Log .d(\"t\", \"x\")\n")).isNotEmpty())
+        assertTrue(offendersIn(stripComments("Log\n  .d(\"t\", \"x\")\n")).isNotEmpty())
+        assertTrue(offendersIn(stripComments("val f = Log::d\n")).isNotEmpty())
+        // 템플릿 안의 진짜 주석은 여전히 지운다
+        assertTrue(offendersIn(stripComments("val t = \"${dollar}{1 /* Log.d(1) */}\"\n")).isEmpty())
+        // 템플릿이 아닌 달러 기호는 영향이 없다
+        assertTrue(offendersIn(stripComments("val c = \"cost: ${dollar}5 // not a comment\"; println(c)\n")).isNotEmpty())
     }
 
     @Test

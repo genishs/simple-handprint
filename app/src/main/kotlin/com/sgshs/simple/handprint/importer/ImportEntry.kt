@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.importer
 
+import com.sgshs.simple.handprint.data.WipeReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -12,25 +13,42 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 화면이 보는 가져오기 입구의 상태. 값(좌표·시각·장소 ID)은 없고, `toString` 에도 없다. */
+/** 화면이 보는 입구의 상태. 값(좌표·시각·장소 ID)은 없고, `toString` 에도 없다. */
 sealed interface ImportUiState {
     /** 아무것도 안 하는 중. */
     data object Idle : ImportUiState
 
-    /** 파일을 열어 첫머리를 확인하는 중(아직 가져오기 전). */
+    /** 파일을 열어 첫머리를 확인하는 중(아직 가져오기 전) — 또는 외부 인텐트로 받은 파일의 이름·크기를 알아보는 중. */
     data object Opening : ImportUiState
+
+    /**
+     * 외부 앱(공유·「다른 앱으로 열기」)이 보낸 파일을 **사용자가 확인하기를 기다리는 중**(0.1-plan.md T8, T7 검증 nit 3).
+     * 확인([ImportEntry.confirm]) 전에는 파일을 열지도 않는다. [overLimit] 면 가져올 수 없고 닫기만 된다.
+     * 이름은 제공자가 준 값(정리한 것)이라 `toString` 에 싣지 않는다.
+     */
+    data class Confirm(val name: String?, val sizeBytes: Long?, val overLimit: Boolean) : ImportUiState {
+        override fun toString() = "Confirm(<redacted>, overLimit=$overLimit)"
+    }
 
     /** 가져오는 중. */
     data class Running(val progress: ImportProgress) : ImportUiState
+
+    /** 「기기 안 데이터 전부 지우기」가 도는 중. 가져오기를 받지 않는다. */
+    data object Wiping : ImportUiState
 
     /** 끝났다. [ImportEntry.dismiss] 로 [Idle] 로 돌아간다. */
     data class Ended(val end: ImportEnd) : ImportUiState
 }
 
-/** 가져오기 하나의 끝. T8 이 결과 화면을 본격으로 만들 때까지는 한 줄 안내에 쓴다. */
+/** 작업 하나의 끝. 결과 화면이 이것으로 문구를 정한다. */
 sealed interface ImportEnd {
-    /** 잘 들어갔다. 건수는 방문·이동·경로 점을 합친 값이다. */
-    data class Done(val added: Long, val updated: Long, val unchanged: Long, val alreadyImported: Boolean) : ImportEnd
+    /** 잘 들어갔다. 건수·기간은 [summary] 에 있다. */
+    data class Done(val summary: ImportDoneSummary) : ImportEnd {
+        val added: Long get() = summary.counts.added
+        val updated: Long get() = summary.counts.updated
+        val unchanged: Long get() = summary.counts.unchanged
+        val alreadyImported: Boolean get() = summary.alreadyImported
+    }
 
     /** 내려받기·내보내기 형식이 아니다(옛 Takeout·아이폰·알 수 없음). 안내만 한다. */
     data object UnsupportedFormat : ImportEnd
@@ -48,22 +66,35 @@ sealed interface ImportEnd {
 
     /** 파일을 열 수 없다(권한 없음·사라짐 등). 가져오기를 시작하지 않았다. */
     data object CannotOpen : ImportEnd
+
+    /** 크기 상한([ImportLimits.MAX_BYTES])을 넘는다. 알린 크기가 크면 열지도 않고, 읽다 넘으면 멈춘다. 아무것도 안 들어갔다. */
+    data object TooLarge : ImportEnd
+
+    /** 「기기 안 데이터 전부 지우기」가 끝났다. 지운 뒤 남은 것을 [report] 로 확인한다. */
+    data class Wiped(val report: WipeReport) : ImportEnd
 }
 
 /**
- * 「파일 하나 받기」의 입구(0.1-plan.md T7). 파일 고르기·공유·「다른 앱으로 열기」가 모두 [submit] 으로 들어온다.
+ * 「파일 하나 받기」의 입구(0.1-plan.md T7·T8). 앱 안 파일 고르기는 [submit] 으로, 공유·「다른 앱으로 열기」는 [propose] 로 들어온다.
  *
+ * - **외부 앱이 보낸 파일은 사용자가 확인한 뒤에야 가져온다**(T7 검증 nit 3): [propose] 는 이름·크기만 알아보고 [ImportUiState.Confirm] 에서 멈춘다.
+ *   사용자가 [confirm] 해야 [submit] 과 같은 길을 탄다. 외부 앱이 사용자 몰래 가짜 기록을 넣지 못하게 하려는 것이다. 앱 안 파일 고르기는 사용자가 직접 고른 것이라 확인 없이 간다.
+ * - 크기 상한 [maxBytes]: 선언된 크기가 넘으면 열지 않고 [ImportEnd.TooLarge], 모르거나 거짓이면 파이프라인이 읽다가 막는다([ImportLimits]).
  * - 화면보다 오래 사는 앱 범위에서 돈다(화면 회전·이동에도 이어진다, decisions.md 8절). 화면은 [state] 를 구독한다.
  * - **메인 스레드에서 불러도 된다**: 열기·첫머리 확인·크기 조회는 전부 IO 에서 한다.
  * - 소스는 **한 번만 연다**: 열어서 첫머리를 [JsonSniffer] 로 본 뒤 그 스트림을 [ImportRunner] 가 이어서 읽는다.
  *   JSON 이 아니면 가져오기를 시작하지 않으므로 DB 도 `import_record` 도 안 바뀐다.
- * - 한 번에 하나만: 하나가 도는 중이면 [submit] 은 `false` 를 돌려주고 아무것도 하지 않는다(받은 파일은 열지도 않는다).
+ * - 한 번에 하나만: 하나가 도는 중이면 [submit]·[propose] 는 `false` 를 돌려주고 아무것도 하지 않는다(받은 파일은 열지도 않는다).
  * - 로그를 남기지 않는다. 오류도 종류만 [ImportEnd] 에 담는다.
  */
 class ImportEntry(
     private val runner: ImportRunner,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** 선언된 크기가 이보다 크면 열지 않고 안내한다. */
+    private val maxBytes: Long = ImportLimits.MAX_BYTES,
+    /** 작업이 끝나 화면이 다시 읽어야 할 때(가져오기·지우기 끝) 불린다. */
+    private val onDataChanged: () -> Unit = {},
 ) {
     private val _state = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val state: StateFlow<ImportUiState> get() = _state
@@ -71,14 +102,23 @@ class ImportEntry(
     private val lock = Any()
     private var job: ImportJob? = null
 
+    // [propose] 로 받아 사용자의 확인을 기다리는 소스.
+    private var pending: ImportSource? = null
+
     // 열기·확인 중에 취소가 오면 잠깐 담아 둔다(아직 취소할 [ImportJob] 이 없다).
     private val cancelWhileOpening = AtomicBoolean(false)
 
-    /** 받은 파일 하나를 가져오기 시작한다. 이미 하나가 도는 중이면 `false`. */
+    // 시험용: 가져오기를 시작한 뒤 잡아 두기 직전에 불린다(취소가 그 사이에 끼어드는 순서를 시험하려고).
+    @Volatile
+    internal var beforeRegisterHook: () -> Unit = {}
+
+    private fun busy(s: ImportUiState) = s is ImportUiState.Opening || s is ImportUiState.Running || s is ImportUiState.Wiping
+
+    /** 사용자가 직접 고른 파일 하나를 가져오기 시작한다(확인 없이). 이미 하나가 도는 중이면 `false`. */
     fun submit(source: ImportSource): Boolean {
         synchronized(lock) {
-            val s = _state.value
-            if (s is ImportUiState.Opening || s is ImportUiState.Running) return false
+            if (busy(_state.value)) return false
+            pending = null
             cancelWhileOpening.set(false)
             _state.value = ImportUiState.Opening
         }
@@ -86,12 +126,94 @@ class ImportEntry(
         return true
     }
 
-    /** 가져오기를 멈춘다. 파서가 곧 멈추고 한 트랜잭션이 통째로 되돌아간다. 열기·확인 중이면 열기가 끝나는 대로 멈춘다. */
+    /**
+     * 외부 앱이 보낸 파일을 받는다. 이름·크기만 알아보고 [ImportUiState.Confirm] 에서 **멈춘다** — 사용자가 [confirm] 하기 전에는 파일을 열지 않는다.
+     * 이미 하나가 도는 중이면 `false`. 확인을 기다리던 다른 파일이 있으면 이것이 대신한다(둘 다 아직 시작 전이다).
+     */
+    fun propose(source: ImportSource): Boolean {
+        synchronized(lock) {
+            if (busy(_state.value)) return false
+            pending = null
+            cancelWhileOpening.set(false)
+            _state.value = ImportUiState.Opening
+        }
+        scope.launch { prepare(source) }
+        return true
+    }
+
+    /** 확인 화면의 「가져오기」. [ImportUiState.Confirm] 일 때만(그리고 상한 안일 때만) 시작한다. */
+    fun confirm() {
+        val source: ImportSource
+        synchronized(lock) {
+            val s = _state.value
+            if (s !is ImportUiState.Confirm || s.overLimit) return
+            source = pending ?: return
+            pending = null
+            cancelWhileOpening.set(false)
+            _state.value = ImportUiState.Opening
+        }
+        scope.launch { run(source) }
+    }
+
+    /** [propose] 한 파일의 이름·크기를 IO 에서 알아보고 확인을 기다리는 상태로 간다. 파일 내용은 열지 않는다. */
+    private suspend fun prepare(source: ImportSource) {
+        val (name, size) = withContext(io) {
+            try {
+                source.displayName to source.sizeBytes
+            } catch (_: Exception) {
+                null to null
+            }
+        }
+        synchronized(lock) {
+            if (_state.value !is ImportUiState.Opening) return
+            if (cancelWhileOpening.getAndSet(false)) {
+                // 사용자가 아직 확인하기 전에 취소했다. 시작한 일이 없으니 끝 안내 없이 처음으로 돌아간다.
+                _state.value = ImportUiState.Idle
+                return
+            }
+            pending = source
+            _state.value = ImportUiState.Confirm(name, size, overLimit = size != null && size > maxBytes)
+        }
+    }
+
+    /**
+     * 「기기 안 데이터 전부 지우기」를 돌린다. 가져오기·확인 대기가 없을 때만 시작한다(있으면 `false`). 도는 동안 입구는 가져오기를 받지 않는다([ImportUiState.Wiping]).
+     * [action] 은 IO 에서 돌고 지운 뒤 남은 것을 돌려준다. 끝나면 [ImportEnd.Wiped] 로 끝난다.
+     */
+    fun startWipe(action: () -> WipeReport): Boolean {
+        synchronized(lock) {
+            val s = _state.value
+            if (busy(s) || s is ImportUiState.Confirm) return false
+            pending = null
+            _state.value = ImportUiState.Wiping
+        }
+        scope.launch {
+            val end: ImportEnd = try {
+                ImportEnd.Wiped(withContext(io) { action() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ImportEnd.Failed(FailureKind.OTHER)
+            }
+            synchronized(lock) { _state.value = ImportUiState.Ended(end) }
+            onDataChanged()
+        }
+        return true
+    }
+
+    /**
+     * 가져오기를 멈춘다. 파서가 곧 멈추고 한 트랜잭션이 통째로 되돌아간다. 열기·확인 중이면 열기가 끝나는 대로 멈춘다.
+     * 확인 화면([ImportUiState.Confirm])에서는 파일을 버리고 처음으로 돌아간다(열지도 않았다).
+     */
     fun cancel() {
         synchronized(lock) {
             when (_state.value) {
                 is ImportUiState.Opening -> cancelWhileOpening.set(true)
                 is ImportUiState.Running -> job?.cancel()
+                is ImportUiState.Confirm -> {
+                    pending = null
+                    _state.value = ImportUiState.Idle
+                }
                 else -> {}
             }
         }
@@ -117,9 +239,17 @@ class ImportEntry(
             job = null
             _state.value = ImportUiState.Ended(end)
         }
+        onDataChanged()
     }
 
     private suspend fun openAndImport(source: ImportSource): ImportEnd {
+        // 알린 크기가 상한을 넘으면 열지도 않는다(IO 에서 처음 묻는다 — 메인 스레드를 막지 않는다). 모르거나 거짓이면 파이프라인이 읽다가 막는다.
+        val declared = try {
+            source.sizeBytes
+        } catch (_: Exception) {
+            null
+        }
+        if (declared != null && declared > maxBytes) return ImportEnd.TooLarge
         val sniffed = try {
             JsonSniffer.sniff(source.open())
         } catch (_: Exception) {
@@ -136,14 +266,20 @@ class ImportEntry(
             return ImportEnd.Cancelled
         }
         val started = try {
-            runner.start(PreOpened(source, stream)).also { j -> synchronized(lock) { job = j; _state.value = ImportUiState.Running(j.progress.value) } }
+            runner.start(PreOpened(source, stream))
         } catch (_: IllegalStateException) {
             // 다른 길(앱 안 호출)로 이미 가져오는 중이다. 열어 둔 스트림을 닫는다.
             closeQuietly(stream)
             return ImportEnd.CannotOpen
         }
-        // 열기 중에 온 취소 요청을 이어받는다.
-        if (cancelWhileOpening.get()) started.cancel()
+        beforeRegisterHook()
+        // 가져오기를 잡아 두는 일과 「열기 중에 온 취소」를 이어받는 일을 한 잠금 안에서 한다.
+        // 취소가 이 잠금 앞에서 오면 플래그로, 뒤에서 오면 job.cancel() 로 닿아서 빠지는 틈이 없다.
+        synchronized(lock) {
+            job = started
+            _state.value = ImportUiState.Running(started.progress.value)
+            if (cancelWhileOpening.get()) started.cancel()
+        }
 
         // 진행률을 상태로 옮기는 일과 끝 판정이 서로 앞서지 않게, 끝난 뒤에 옮기는 일을 마치고 나서 끝 상태를 둔다.
         val collector = scope.launch { started.progress.collect { p -> synchronized(lock) { if (_state.value is ImportUiState.Running) _state.value = ImportUiState.Running(p) } } }
@@ -153,17 +289,9 @@ class ImportEntry(
             collector.cancelAndJoin()
         }
         return when (outcome) {
-            is ImportOutcome.Done -> {
-                val r = outcome.result
-                ImportEnd.Done(
-                    added = r.visits.new + r.activities.new + r.pathPoints.new,
-                    updated = r.visits.updated + r.activities.updated + r.pathPoints.updated,
-                    unchanged = r.visits.unchanged + r.activities.unchanged + r.pathPoints.unchanged,
-                    alreadyImported = r.alreadyImported,
-                )
-            }
+            is ImportOutcome.Done -> ImportEnd.Done(ImportDoneSummary.of(outcome.result))
             is ImportOutcome.UnsupportedFormat -> ImportEnd.UnsupportedFormat
-            is ImportOutcome.Failed -> ImportEnd.Failed(outcome.kind)
+            is ImportOutcome.Failed -> if (outcome.kind == FailureKind.TOO_LARGE) ImportEnd.TooLarge else ImportEnd.Failed(outcome.kind)
             is ImportOutcome.Cancelled -> ImportEnd.Cancelled
         }
     }
