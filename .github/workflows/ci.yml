@@ -36,8 +36,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # 안드로이드 SDK(platform 36)는 ubuntu 러너에 미리 깔려 있다. 합성 데이터만 쓴다.
+      # :app:testDebugUnitTest = Room DB 합치기 시험(Robolectric, 진짜 SQLite). 시험용 안드로이드 jar 는 Maven Central 에서 받는다.
       - name: 빌드와 검사
-        run: ./gradlew --no-daemon :core:test :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions
 
       - name: 시험·검사 보고서 올리기(실패했을 때만)
         if: failure()

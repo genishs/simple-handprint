@@ -56,7 +56,7 @@
 ## 빌드와 시험
 
 - JDK 17 과 Gradle wrapper(9.3.0)를 쓴다. `:core` 는 안드로이드 SDK 없이 된다: `./gradlew :core:test`
-- `:app` 은 안드로이드 SDK(platform 36)가 필요하다(`ANDROID_HOME` 또는 `local.properties` 의 `sdk.dir`, 후자는 커밋 금지). CI 와 같은 검사: `./gradlew :core:test :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions`
+- `:app` 은 안드로이드 SDK(platform 36)가 필요하다(`ANDROID_HOME` 또는 `local.properties` 의 `sdk.dir`, 후자는 커밋 금지). CI 와 같은 검사: `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions`. `:app:testDebugUnitTest` 는 Room DB 시험을 Robolectric 으로 JVM 에서 돌린다(시험용 안드로이드 jar 를 `~/.m2` 로 내려받는다).
 - `:app:checkPermissions` 는 병합 manifest 에 허용 목록(`INTERNET`, `ACCESS_NETWORK_STATE`, 앱 내부 서명 권한) 밖의 권한이나 `required=true` 인 `uses-feature` 가 없는지 본다. `:app:checkDependencyDenylist` 는 통계·오류 수집·광고 라이브러리와 GPL 계열 의존성을 막는다. 근거는 [decisions.md](docs/tech/decisions.md) 10·11절이다.
 
 ## 버전

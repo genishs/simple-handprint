@@ -1,0 +1,28 @@
+package com.sgshs.simple.handprint.data
+
+import com.sgshs.simple.handprint.core.id.UuidV7
+import java.util.concurrent.Callable
+
+/**
+ * `meta` 표(설치 때 만든 값). `ownerId` 는 설치 때 만든 UUID v7 이다 — 이메일과 무관하다. 나중(0.2)에 드라이브 manifest 에 써서
+ * 새 폰에서도 같게 한다. 행마다 두지 않는다(decisions.md 5절). 「기기 안 데이터 전부 지우기」는 이것도 지운다.
+ */
+class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.shared, private val clock: () -> Long = System::currentTimeMillis) {
+    /** 있으면 그대로, 없으면 만들어 저장해 돌려 준다. 한 번 정해진 값은 바뀌지 않는다. */
+    fun ownerId(): String = db.runInTransaction(
+        Callable {
+            val dao = db.metaDao()
+            dao.get(OWNER_ID) ?: ids.next().toString().also {
+                dao.putIfAbsent(MetaEntity(OWNER_ID, it))
+                dao.putIfAbsent(MetaEntity(DB_CREATED_AT, clock().toString()))
+            }
+        },
+    )
+
+    fun dbCreatedAt(): Long? = db.metaDao().get(DB_CREATED_AT)?.toLongOrNull()
+
+    companion object {
+        const val OWNER_ID = "ownerId"
+        const val DB_CREATED_AT = "dbCreatedAt"
+    }
+}

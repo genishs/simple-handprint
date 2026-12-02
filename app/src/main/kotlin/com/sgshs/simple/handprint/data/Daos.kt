@@ -1,0 +1,248 @@
+package com.sgshs.simple.handprint.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.sgshs.simple.handprint.core.parse.Activity
+import com.sgshs.simple.handprint.core.parse.PathPoint
+import com.sgshs.simple.handprint.core.parse.Visit
+
+/*
+ * DAO 는 일부러 blocking 이다: 합치기는 한 트랜잭션 안에서 행마다 동기로 돈다(decisions.md 6절 「구현」).
+ * 호출하는 쪽(T6)이 백그라운드 스레드에서 `AppDatabase.runInTransaction` 안에 부른다.
+ * `INSERT OR IGNORE` 는 들어갔으면 rowid, 키가 겹쳐 무시됐으면 -1 을 돌려 준다.
+ */
+
+@Dao
+interface MetaDao {
+    @Query("SELECT value FROM meta WHERE `key` = :key")
+    fun get(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun putIfAbsent(row: MetaEntity): Long
+}
+
+@Dao
+interface ImportRecordDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insert(row: ImportRecordEntity)
+
+    @androidx.room.Update
+    fun update(row: ImportRecordEntity)
+
+    @Query("SELECT * FROM import_record WHERE id = :id")
+    fun get(id: String): ImportRecordEntity?
+
+    @Query("SELECT * FROM import_record ORDER BY startedAt, rowid")
+    fun all(): List<ImportRecordEntity>
+}
+
+@Dao
+interface PlaceDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIgnore(row: PlaceEntity): Long
+
+    @Query("SELECT id FROM place WHERE googlePlaceId = :googlePlaceId")
+    fun idOf(googlePlaceId: String): String?
+
+    @Query("UPDATE place SET latE7 = :latE7, lngE7 = :lngE7, updatedAt = :now WHERE id = :id")
+    fun updateCoords(id: String, latE7: Int, lngE7: Int, now: Long)
+
+    @Query("SELECT * FROM place ORDER BY rowid")
+    fun all(): List<PlaceEntity>
+
+    @Query("SELECT COUNT(*) FROM place")
+    fun count(): Long
+}
+
+/** [VisitDao.find] 의 결과: 값 비교에 필요한 열과 `lastImportId`·`deletedAt`. `placeId` 는 `place.googlePlaceId` 다. */
+class VisitFound(
+    val lastImportId: String,
+    val deletedAt: Long?,
+    val startOffsetMin: Int,
+    val endOffsetMin: Int,
+    val startLocalDate: Int,
+    val endLocalDate: Int,
+    val placeId: String?,
+    val latE7: Int,
+    val lngE7: Int,
+    val semanticType: String?,
+    val probability: Double?,
+    val candidateProbability: Double?,
+) {
+    /** 키(시각 둘·단계)는 호출한 쪽이 이미 안다. 파서가 내는 모양으로 되살린다. */
+    fun toVisit(key: Visit) = Visit(
+        key.startUtcMs, key.endUtcMs, startOffsetMin, endOffsetMin, startLocalDate, endLocalDate, key.hierarchyLevel,
+        placeId, latE7, lngE7, semanticType, probability, candidateProbability,
+    )
+
+    override fun toString() = "VisitFound(<redacted>)"
+}
+
+@Dao
+interface VisitDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM visit WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level)")
+    fun exists(s: Long, e: Long, level: Int): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIgnore(row: VisitEntity): Long
+
+    @Query(
+        """SELECT v.lastImportId AS lastImportId, v.deletedAt AS deletedAt,
+                  v.startOffsetMin AS startOffsetMin, v.endOffsetMin AS endOffsetMin,
+                  v.startLocalDate AS startLocalDate, v.endLocalDate AS endLocalDate,
+                  p.googlePlaceId AS placeId, v.latE7 AS latE7, v.lngE7 AS lngE7,
+                  v.semanticType AS semanticType, v.probability AS probability, v.candidateProbability AS candidateProbability
+           FROM visit v LEFT JOIN place p ON p.id = v.placeRef
+           WHERE v.startUtcMs = :s AND v.endUtcMs = :e AND v.hierarchyLevel = :level""",
+    )
+    fun find(s: Long, e: Long, level: Int): VisitFound?
+
+    @Query("UPDATE visit SET lastImportId = :importId WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level")
+    fun touch(s: Long, e: Long, level: Int, importId: String)
+
+    @Query(
+        """UPDATE visit SET startOffsetMin = :startOffsetMin, endOffsetMin = :endOffsetMin,
+                  startLocalDate = :startLocalDate, endLocalDate = :endLocalDate, placeRef = :placeRef,
+                  latE7 = :latE7, lngE7 = :lngE7, semanticType = :semanticType,
+                  probability = :probability, candidateProbability = :candidateProbability,
+                  lastImportId = :importId, updatedAt = :now
+           WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level""",
+    )
+    fun updateValues(
+        s: Long, e: Long, level: Int,
+        startOffsetMin: Int, endOffsetMin: Int, startLocalDate: Int, endLocalDate: Int, placeRef: String?,
+        latE7: Int, lngE7: Int, semanticType: String?, probability: Double?, candidateProbability: Double?,
+        importId: String, now: Long,
+    )
+
+    /** 앱 안에서 지움(지움 표시). 다시 가져와도 되살아나지 않는다. */
+    @Query("UPDATE visit SET deletedAt = :now WHERE id = :id")
+    fun markDeleted(id: String, now: Long)
+
+    /**
+     * 하루 화면: `startLocalDate ≤ D ≤ endLocalDate`(자정을 넘기는 구간은 양쪽 날에 나온다, decisions.md 7절). 지운 것은 뺀다.
+     * 같은 시작에서는 단계 0(큰 단위)이 먼저다.
+     */
+    @Query("SELECT * FROM visit WHERE deletedAt IS NULL AND startLocalDate <= :date AND endLocalDate >= :date ORDER BY startUtcMs, hierarchyLevel, endUtcMs")
+    fun onDate(date: Int): List<VisitEntity>
+
+    @Query("SELECT * FROM visit ORDER BY rowid")
+    fun all(): List<VisitEntity>
+
+    @Query("SELECT COUNT(*) FROM visit")
+    fun count(): Long
+}
+
+class ActivityFound(
+    val lastImportId: String,
+    val deletedAt: Long?,
+    val startOffsetMin: Int,
+    val endOffsetMin: Int,
+    val startLocalDate: Int,
+    val endLocalDate: Int,
+    val startLatE7: Int,
+    val startLngE7: Int,
+    val endLatE7: Int,
+    val endLngE7: Int,
+    val distanceMeters: Double?,
+    val mode: String?,
+    val modeProbability: Double?,
+    val probability: Double?,
+    val parkingLatE7: Int?,
+    val parkingLngE7: Int?,
+    val parkingUtcMs: Long?,
+) {
+    fun toActivity(key: Activity) = Activity(
+        key.startUtcMs, key.endUtcMs, startOffsetMin, endOffsetMin, startLocalDate, endLocalDate,
+        startLatE7, startLngE7, endLatE7, endLngE7, distanceMeters, mode, modeProbability, probability,
+        parkingLatE7, parkingLngE7, parkingUtcMs,
+    )
+
+    override fun toString() = "ActivityFound(<redacted>)"
+}
+
+@Dao
+interface ActivityDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIgnore(row: ActivityEntity): Long
+
+    @Query(
+        """SELECT lastImportId, deletedAt, startOffsetMin, endOffsetMin, startLocalDate, endLocalDate,
+                  startLatE7, startLngE7, endLatE7, endLngE7, distanceMeters, mode, modeProbability, probability,
+                  parkingLatE7, parkingLngE7, parkingUtcMs
+           FROM activity WHERE startUtcMs = :s AND endUtcMs = :e""",
+    )
+    fun find(s: Long, e: Long): ActivityFound?
+
+    @Query("UPDATE activity SET lastImportId = :importId WHERE startUtcMs = :s AND endUtcMs = :e")
+    fun touch(s: Long, e: Long, importId: String)
+
+    @Query(
+        """UPDATE activity SET startOffsetMin = :startOffsetMin, endOffsetMin = :endOffsetMin,
+                  startLocalDate = :startLocalDate, endLocalDate = :endLocalDate,
+                  startLatE7 = :startLatE7, startLngE7 = :startLngE7, endLatE7 = :endLatE7, endLngE7 = :endLngE7,
+                  distanceMeters = :distanceMeters, mode = :mode, modeProbability = :modeProbability, probability = :probability,
+                  parkingLatE7 = :parkingLatE7, parkingLngE7 = :parkingLngE7, parkingUtcMs = :parkingUtcMs,
+                  lastImportId = :importId, updatedAt = :now
+           WHERE startUtcMs = :s AND endUtcMs = :e""",
+    )
+    fun updateValues(
+        s: Long, e: Long,
+        startOffsetMin: Int, endOffsetMin: Int, startLocalDate: Int, endLocalDate: Int,
+        startLatE7: Int, startLngE7: Int, endLatE7: Int, endLngE7: Int,
+        distanceMeters: Double?, mode: String?, modeProbability: Double?, probability: Double?,
+        parkingLatE7: Int?, parkingLngE7: Int?, parkingUtcMs: Long?,
+        importId: String, now: Long,
+    )
+
+    @Query("UPDATE activity SET deletedAt = :now WHERE id = :id")
+    fun markDeleted(id: String, now: Long)
+
+    @Query("SELECT * FROM activity WHERE deletedAt IS NULL AND startLocalDate <= :date AND endLocalDate >= :date ORDER BY startUtcMs, endUtcMs")
+    fun onDate(date: Int): List<ActivityEntity>
+
+    @Query("SELECT * FROM activity ORDER BY rowid")
+    fun all(): List<ActivityEntity>
+
+    @Query("SELECT COUNT(*) FROM activity")
+    fun count(): Long
+}
+
+class PathPointFound(val lastImportId: String, val offsetMin: Int, val localDate: Int) {
+    fun toPathPoint(key: PathPoint) = PathPoint(key.timeUtcMs, key.latE7, key.lngE7, offsetMin, localDate)
+
+    override fun toString() = "PathPointFound(<redacted>)"
+}
+
+@Dao
+interface PathPointDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIgnore(row: PathPointEntity): Long
+
+    @Query("SELECT lastImportId, offsetMin, localDate FROM path_point WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7")
+    fun find(time: Long, latE7: Int, lngE7: Int): PathPointFound?
+
+    @Query("UPDATE path_point SET lastImportId = :importId WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7")
+    fun touch(time: Long, latE7: Int, lngE7: Int, importId: String)
+
+    @Query(
+        """UPDATE path_point SET offsetMin = :offsetMin, localDate = :localDate, lastImportId = :importId
+           WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7""",
+    )
+    fun updateValues(time: Long, latE7: Int, lngE7: Int, offsetMin: Int, localDate: Int, importId: String)
+
+    /**
+     * 하루의 경로. **같은 분 안의 점 순서는 `rowid`(= 처음 넣은 순서)**다. 점 시각이 분 단위라 시각만으로는 순서가 정해지지 않는다(decisions.md 5절).
+     * 한 파일 안의 순서는 보장되지만, 여러 파일에 걸친 같은 분의 점은 「처음 가져온 파일에 나온 순서」다(알려진 제약, 6절).
+     */
+    @Query("SELECT timeUtcMs, latE7, lngE7, offsetMin AS offsetMinutes, localDate FROM path_point WHERE localDate = :date ORDER BY timeUtcMs, rowid")
+    fun onDate(date: Int): List<PathPoint>
+
+    @Query("SELECT * FROM path_point ORDER BY rowid")
+    fun all(): List<PathPointEntity>
+
+    @Query("SELECT COUNT(*) FROM path_point")
+    fun count(): Long
+}
