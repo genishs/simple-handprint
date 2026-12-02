@@ -97,8 +97,11 @@ class OriginalCopies(private val dir: File, private val keep: Int = DEFAULT_KEEP
 
     fun file(name: String): File = File(dir, name)
 
-    /** 앱이 시작될 때 부른다: 남은 임시 파일을 정리한다. [isDone]: 그 가져오기가 DONE 으로 커밋돼 있는가. 돌려주는 값은 살린 사본의 이름들이다. */
-    fun recover(isDone: (importId: String) -> Boolean): List<String> {
+    /**
+     * 앱이 시작될 때 부른다: 남은 임시 파일을 정리한다. [isDone]: 그 가져오기가 DONE 으로 커밋돼 있는가. 돌려주는 값은 살린 사본의 이름들이다.
+     * 살린 사본 때문에 최근 [keep] 개를 넘어 치운 사본이 있으면 그 이름을 [onPruned] 로 하나씩 알린다(DB 기록의 `originalCopyName` 을 비울 것).
+     */
+    fun recover(isDone: (importId: String) -> Boolean, onPruned: (name: String) -> Unit = {}): List<String> {
         val parts = dir.listFiles { f -> f.isFile && f.name.endsWith(PART_SUFFIX) } ?: return emptyList()
         val revived = ArrayList<String>()
         for (part in parts) {
@@ -106,7 +109,7 @@ class OriginalCopies(private val dir: File, private val keep: Int = DEFAULT_KEEP
             val importId = finalName.removeSuffix(SUFFIX)
             if (isDone(importId) && part.renameTo(File(dir, finalName))) revived += finalName else part.delete()
         }
-        if (revived.isNotEmpty()) prune()
+        if (revived.isNotEmpty()) prune().forEach(onPruned)
         return revived
     }
 

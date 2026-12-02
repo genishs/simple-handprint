@@ -349,7 +349,8 @@ class ImportRunnerTest {
         }.also { it.start() }
         val r = done(kotlinx.coroutines.runBlocking { job.await() })
         watcher.join()
-        assertTrue("읽는 동안 비율은 없다", during.filter { it.phase != ImportProgress.Phase.FINISHED }.all { it.fraction == null })
+        assertTrue("읽는 동안 비율은 없다", during.filter { it.phase == ImportProgress.Phase.READING }.all { it.fraction == null })
+        assertTrue("읽기 전(STARTING)은 크기와 무관하게 0 이다", during.filter { it.phase == ImportProgress.Phase.STARTING }.all { it.fraction == 0f })
         assertEquals(1f, job.progress.value.fraction!!, 0f)
         assertEquals("끝난 뒤 건수가 남는다", stats.segments.toLong(), job.progress.value.segmentsRead)
         assertEquals(stats.segments.toLong(), r.summary.segments)
@@ -415,6 +416,157 @@ class ImportRunnerTest {
         done(kotlinx.coroutines.runBlocking { job.await() })
         assertNull(env.runner.activeJob)
         done(env.importAndWait(BytesSource(bytes))) // 끝난 뒤에는 다시 시작할 수 있다
+    }
+
+    // ---- T6 검증 후속(#1·#2·#3·#4·#5·#7) ----
+
+    @Test
+    fun startNeverAsksTheSourceForItsSizeNameOrContentOnTheCallingThread() {
+        // 메인 스레드에서 start 를 불러도 ContentResolver.query(크기·이름)가 거기서 돌지 않는다(T6 검증 nit 1, ANR 방지).
+        val (bytes, _) = smallBytes
+        val caller = Thread.currentThread()
+        val asked = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Thread>>()
+        val source = object : ImportSource {
+            override val displayName: String?
+                get() { asked += "name" to Thread.currentThread(); return "x.json" }
+            override val sizeBytes: Long?
+                get() { asked += "size" to Thread.currentThread(); return bytes.size.toLong() }
+            override fun open(): java.io.InputStream { asked += "open" to Thread.currentThread(); return bytes.inputStream() }
+        }
+        // importAndWait 는 start 를 이 스레드에서 부른다
+        done(env.importAndWait(source))
+        assertTrue("크기·이름·열기를 모두 물었다: ${asked.map { it.first }}", asked.map { it.first }.toSet().containsAll(setOf("size", "open", "name")))
+        assertTrue("호출 스레드에서는 아무것도 묻지 않았다", asked.none { it.second === caller })
+    }
+
+    @Test
+    fun progressStartsAtExactlyZeroRightAfterStartEvenWhileTheSourceIsStillOpening() {
+        // 느린 open() 을 문 앞에 세워 두고, start 직후의 값이 결정적으로 「STARTING·비율 0」임을 본다(T6 검증 nit 2).
+        val (bytes, _) = smallBytes
+        val gate = CountDownLatch(1)
+        val source = object : ImportSource {
+            override val displayName: String? = "slow.json"
+            override val sizeBytes: Long = bytes.size.toLong()
+            override fun open(): java.io.InputStream {
+                gate.await(10, TimeUnit.SECONDS)
+                return bytes.inputStream()
+            }
+        }
+        val job = env.runner.start(source)
+        try {
+            val first = job.progress.value
+            assertEquals(ImportProgress.Phase.STARTING, first.phase)
+            assertEquals(0f, first.fraction!!, 0f)
+            assertEquals(0L, first.bytesRead)
+            // 크기를 IO 에서 알아내면 그 값이 얹힌다(아직 열리기 전이다)
+            val deadline = System.currentTimeMillis() + 5_000
+            while (job.progress.value.totalBytes == null && System.currentTimeMillis() < deadline) Thread.sleep(2)
+            val withSize = job.progress.value
+            assertEquals(bytes.size.toLong(), withSize.totalBytes)
+            assertEquals(ImportProgress.Phase.STARTING, withSize.phase)
+            assertEquals(0f, withSize.fraction!!, 0f)
+        } finally {
+            gate.countDown()
+        }
+        done(kotlinx.coroutines.runBlocking { job.await() })
+    }
+
+    @Test
+    fun theParserStopsReadingSoonAfterACancelRequest() {
+        // 취소 요청 뒤에 더 읽은 바이트가 작다(T6 검증 nit 3). 파서가 취소를 무시하면(= 끝까지 읽고 마지막에야 취소) 남은 부분을 다 읽어 이 단언이 깨진다.
+        val (big, _) = synthBytes(SyntheticConfig(targetBytes = 6L shl 20))
+        lateinit var job: ImportJob
+        var cancelAt = -1L
+        var lastRead = 0L
+        val source = BytesSource(big) { read ->
+            lastRead = read
+            if (cancelAt < 0 && read > big.size / 4) {
+                cancelAt = read
+                job.cancel()
+            }
+        }
+        job = env.runner.start(source)
+        val o = kotlinx.coroutines.runBlocking { job.await() }
+        assertTrue(o is ImportOutcome.Cancelled)
+        assertTrue("취소가 불렸다", cancelAt > 0)
+        val extra = lastRead - cancelAt
+        assertTrue("취소 뒤 더 읽은 양 $extra 바이트(전체 ${big.size})는 작아야 한다", extra <= 1L shl 20)
+        assertTrue("남은 부분을 다 읽지 않았다", lastRead < big.size * 9 / 10)
+    }
+
+    @Test
+    fun theDoneRecordIsWrittenInsideTheMergeTransactionSoAFailureRightAfterItRollsBackBoth() {
+        // DONE 기록이 합치기와 같은 트랜잭션 안에 있다(T6 검증 nit 4). 훅은 기록을 쓴 직후·커밋 직전에 불린다:
+        // ① 그 순간 같은 트랜잭션에서 DONE 기록과 새 행이 보여야 하고(= 기록이 트랜잭션 안에서 쓰였다) ② 거기서 던지면 둘 다 없어진다.
+        // 기록 쓰기를 트랜잭션 밖(커밋 뒤)으로 옮기면 ①이 깨진다.
+        env.close()
+        var sawDoneRecord = false
+        var sawRows = false
+        lateinit var seen: ImportEnv
+        seen = ImportEnv(ApplicationProvider.getApplicationContext<Context>(), inTransactionHook = {
+            sawDoneRecord = seen.db.importRecordDao().all().any { it.status == ImportStatus.DONE.name }
+            sawRows = seen.db.visitDao().count() > 0
+            throw IllegalStateException("커밋 직전 실패")
+        })
+        env = seen
+        val o = env.importAndWait(BytesSource(smallBytes.first))
+        assertTrue(o is ImportOutcome.Failed)
+        assertEquals(FailureKind.OTHER, (o as ImportOutcome.Failed).kind)
+        assertTrue("훅이 불린 순간 DONE 기록이 트랜잭션 안에 있었다", sawDoneRecord)
+        assertTrue("훅이 불린 순간 합친 행이 트랜잭션 안에 있었다", sawRows)
+        assertTrue("되돌아갔다: 기록 테이블 비어 있음", env.db.snapshot().isEmpty)
+        val rec = records().single()
+        assertEquals("DONE 기록도 되돌아갔고, 따로 쓴 FAILED 한 줄만 남는다", ImportStatus.FAILED.name, rec.status)
+        assertEquals(emptyList<String>(), env.copies.list())
+        assertEquals(emptyList<String>(), env.partFiles())
+    }
+
+    @Test
+    fun aFileTruncatedAfterManyBatchesWereAlreadyMergedStillLeavesTheTablesUntouched() {
+        // 작은 묶음(20건)으로, 잘리는 지점 앞에서 이미 여러 묶음이 트랜잭션 안에 합쳐져 있게 한다(T6 검증 nit 5).
+        env.close()
+        env = ImportEnv(ApplicationProvider.getApplicationContext<Context>(), batchSize = 20)
+        done(env.importAndWait(BytesSource(smallBytes.first)))
+        val before = env.db.snapshot()
+        val (good, _) = synthBytes(SyntheticConfig(days = 40))
+        val cut = good.copyOf(good.size * 6 / 10)
+        var visitsWhenCut = -1L
+        val source = BytesSource(cut) { read -> if (visitsWhenCut < 0 && read > cut.size - 20_000) visitsWhenCut = env.db.visitDao().count() }
+        val o = env.importAndWait(source)
+        assertTrue(o is ImportOutcome.Failed)
+        assertTrue("잘리기 전에 이미 새 행이 트랜잭션 안에 들어가 있었다", visitsWhenCut > before.visits.size)
+        assertEquals("기록 테이블 변화 0", before, env.db.snapshot())
+        assertEquals(emptyList<String>(), env.partFiles())
+        assertEquals(ImportStatus.FAILED.name, records().last().status)
+    }
+
+    @Test
+    fun recoveryThatRevivesACopyAlsoClearsTheNamesOfTheCopiesItPrunes() {
+        // recover 가 살린 사본 때문에 최근 개수를 넘어 치운 사본의 이름을 기록에서 비운다(T6 검증 nit 7).
+        env.close()
+        env = ImportEnv(ApplicationProvider.getApplicationContext<Context>(), keep = 2)
+        val dir = File(env.dir, "originals")
+        val a = done(env.importAndWait(BytesSource(synthBytes(SyntheticConfig(seed = 1, days = 3)).first)))
+        val aName = env.copies.finalName(a.importId)
+        val aBytes = env.copies.file(aName).readBytes()
+        done(env.importAndWait(BytesSource(synthBytes(SyntheticConfig(seed = 2, days = 3)).first)))
+        val c = done(env.importAndWait(BytesSource(synthBytes(SyntheticConfig(seed = 3, days = 3)).first)))
+        val cName = env.copies.finalName(c.importId)
+        // 앱이 C 의 이름 바꾸기 직전에 죽어, 아직 A 가 지워지기 전이었던 상태를 만든다.
+        assertEquals(2, env.copies.list().size)
+        File(dir, aName).writeBytes(aBytes)
+        val aRec = records().single { it.id == a.importId }
+        env.db.importRecordDao().update(aRec.copy(originalCopyName = aName))
+        assertEquals(aName, env.db.importRecordDao().get(a.importId)!!.originalCopyName)
+        File(dir, cName).renameTo(File(dir, cName + OriginalCopies.PART_SUFFIX))
+
+        env.runner.recoverLeftovers()
+        assertEquals(emptyList<String>(), env.partFiles())
+        assertEquals("최근 2개만 남는다", 2, env.copies.list().size)
+        assertFalse("A 는 치워졌다", File(dir, aName).exists())
+        assertNull("치운 사본의 이름은 기록에서 비운다", env.db.importRecordDao().get(a.importId)!!.originalCopyName)
+        assertEquals(cName, env.db.importRecordDao().get(c.importId)!!.originalCopyName)
+        assertTrue(File(dir, cName).exists())
     }
 
     // ---- URI(ContentResolver) ----

@@ -24,7 +24,14 @@ interface ImportSource {
     fun open(): InputStream
 }
 
-/** `content://`·`file://` URI(파일 고르기·공유·다른 앱으로 열기). 이름·크기는 `OpenableColumns` 에서 읽고, 못 읽으면 `null` 이다. */
+/**
+ * `content://` URI(파일 고르기·공유·다른 앱으로 열기). 이름·크기는 `OpenableColumns` 에서 읽고, 못 읽으면 `null` 이다.
+ *
+ * **제공자(다른 앱)가 주는 값을 믿지 않는다.** 이름은 [sanitizeDisplayName] 으로 제어 문자를 빼고 길이를 자른다(DB 에 들어가고 화면에 보일 수 있다).
+ * 크기는 진행률 표시에만 쓴다 — 실제로 읽는 양은 스트림이 정하므로 거짓 크기가 있어도 진행률이 1 을 넘지 않을 뿐 아무 해가 없다.
+ * **이름·크기를 묻는 `ContentResolver.query` 는 디스크·IPC 를 쓴다: 메인 스레드에서 [displayName]·[sizeBytes] 를 읽지 않는다**
+ * (파이프라인이 IO 스레드에서 읽는다, [ImportRunner.start]).
+ */
 class UriImportSource(private val resolver: ContentResolver, private val uri: Uri) : ImportSource {
     private val meta: Pair<String?, Long?> by lazy { queryMeta() }
 
@@ -38,7 +45,7 @@ class UriImportSource(private val resolver: ContentResolver, private val uri: Ur
             if (!c.moveToFirst()) return@use null to null
             val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
-            val name = if (nameIdx >= 0 && !c.isNull(nameIdx)) c.getString(nameIdx) else null
+            val name = if (nameIdx >= 0 && !c.isNull(nameIdx)) sanitizeDisplayName(c.getString(nameIdx)) else null
             // 크기를 모르는 제공자는 SIZE 를 비우거나 0·-1 로 준다 → 「모름」.
             val size = if (sizeIdx >= 0 && !c.isNull(sizeIdx)) c.getLong(sizeIdx).takeIf { it > 0 } else null
             name to size
@@ -48,6 +55,15 @@ class UriImportSource(private val resolver: ContentResolver, private val uri: Ur
         null to null
     }
 }
+
+/** 제공자가 준 파일 이름을 안전하게 다듬는다: 제어 문자를 빼고 [MAX_NAME_CHARS] 자로 자른다. 비면 `null`. */
+internal fun sanitizeDisplayName(raw: String?): String? {
+    if (raw == null) return null
+    val cleaned = raw.filter { !it.isISOControl() }.take(MAX_NAME_CHARS).trim()
+    return cleaned.ifEmpty { null }
+}
+
+internal const val MAX_NAME_CHARS = 200
 
 /** 일반 파일. 시험과 성능 측정이 쓴다. [reportSize] 가 `false` 면 크기를 모르는 제공자를 흉내 낸다. */
 class FileImportSource(private val file: File, private val reportSize: Boolean = true) : ImportSource {

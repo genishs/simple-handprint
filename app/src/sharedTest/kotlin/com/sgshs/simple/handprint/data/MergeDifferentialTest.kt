@@ -28,7 +28,7 @@ import java.util.Random
  *
  * 시나리오(시드마다): 작은 키 풀에서 값 변형이 섞인 기록을 무작위 순서·되풀이로 여러 번 가져온다. 키 겹침(파일 내 중복·키 충돌), 값 갱신,
  * 같은 시작·끝의 단계 0/1·없음(-1) 방문, 사이사이에 앱 안에서 지운 기록(되살리지 않는다)이 다 나온다. 매 가져오기 뒤에 건수 5칸과
- * 표 전체(값·지움 표시·첫/마지막 가져오기 id·**들어간 순서**)를 견준다. 값은 전부 합성이다.
+ * 표 전체(값·지움 표시·첫/마지막 가져오기 id·**들어간 순서**)와 **장소(`place`) 표**를 견준다. 값은 전부 합성이다.
  */
 @RunWith(AndroidJUnit4::class)
 class MergeDifferentialTest {
@@ -81,6 +81,13 @@ class MergeDifferentialTest {
 
     private fun roomActivities(): List<Any> = db.activityDao().all().map { listOf(activityOf(it), it.deletedAt != null, it.firstImportId, it.lastImportId) }
 
+    /**
+     * 장소 표(T6 검증 nit 9): `place` 는 합치기 규칙(메모리 표)에 없는 SQL 쪽 부수 효과라 표를 직접 견줄 수 없다. 대신 **기준에서 도출한 기대값**과 견준다:
+     * 장소 ID 는 방문이 실제로 들어가거나 갱신될 때만 만들어진다 → 기대 집합 = 지금까지 기준 표의 방문 행이 한 번이라도 가졌던 장소 ID(누적).
+     * 겹쳐서 버려진 기록(파일 내 중복·키 충돌)의 장소 ID 로 쓸모없는 `place` 행(orphan)이 생기면 그 라운드에서 집합이 어긋난다. 모든 방문의 `placeRef` 는 실제 장소를 가리켜야 한다.
+     */
+    private fun roomPlaceIds(): Set<String> = db.placeDao().all().map { it.googlePlaceId }.toSet()
+
     private fun roomPoints(): List<Any> = db.pathPointDao().all().map { listOf(pointOf(it), it.lastImportId) }
 
     private fun memVisits(m: InMemoryDb): List<Any> = m.visits.rows.values.map { listOf(it.value, it.deletedAt != null, it.firstImportId, it.lastImportId) }
@@ -90,12 +97,14 @@ class MergeDifferentialTest {
     @Test
     fun roomAndTheInMemoryRulesAgreeOnEveryRandomScenario() {
         var conflicts = 0L
+        var placeIdsSeen = 0L
         var updates = 0L
         var dups = 0L
         for (seed in 1L..SEEDS) {
             db.clearAllTables()
             val rnd = Random(seed)
             val mem = InMemoryDb()
+            val expectedPlaceIds = HashSet<String>()
             var clock = 1_000L
             for (round in 1..ROUNDS) {
                 val vs = List(rnd.nextInt(16)) { visitAt(rnd) }
@@ -114,6 +123,10 @@ class MergeDifferentialTest {
                 assertEquals("방문 표 $where", memVisits(mem), roomVisits())
                 assertEquals("이동 표 $where", memActivities(mem), roomActivities())
                 assertEquals("경로 점 표(들어간 순서 포함) $where", memPoints(mem), roomPoints())
+                mem.visits.rows.values.forEach { r -> r.value.placeId?.let { expectedPlaceIds += it } }
+                assertEquals("장소 표(쓸모없는 place 행 없음) $where", expectedPlaceIds, roomPlaceIds())
+                assertEquals("장소 행은 장소 ID 마다 하나 $where", expectedPlaceIds.size.toLong(), db.placeDao().count())
+                placeIdsSeen += expectedPlaceIds.size
                 conflicts += expected.visits.keyConflict + expected.activities.keyConflict
                 updates += expected.visits.updated + expected.activities.updated + expected.pathPoints.updated
                 dups += expected.visits.inFileDup + expected.pathPoints.inFileDup
@@ -137,6 +150,7 @@ class MergeDifferentialTest {
         assertTrue("키 충돌이 나왔다: $conflicts", conflicts > 0)
         assertTrue("갱신이 나왔다: $updates", updates > 0)
         assertTrue("파일 내 중복이 나왔다: $dups", dups > 0)
+        assertTrue("장소가 실제로 만들어졌다: $placeIdsSeen", placeIdsSeen > 0)
     }
 
     private companion object {
