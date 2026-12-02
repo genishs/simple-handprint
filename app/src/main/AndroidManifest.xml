@@ -27,6 +27,13 @@
         android:usesCleartextTraffic="false">
 
         <!--
+            WebView 의 Google 통신을 끈다(docs/tech/decisions.md 9절 「WebView 의 Google 통신」).
+            진단 자료 수집 거부(MetricsOptOut)와 Safe Browsing 끔: 이 WebView 는 우리 assets 의 페이지 하나만 열고 두 타일 호스트에서만 받으므로 대조로 얻을 보호가 거의 없다.
+        -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+
+        <!--
             singleTop: 화면이 이미 떠 있을 때 공유·「다른 앱으로 열기」가 오면 onNewIntent 로 받는다(화면을 또 쌓지 않는다).
             가져오기 입구(docs/tech/decisions.md 8절): 필터는 좁게 둔다 — MIME 을 한정하고 any 형식(*/*)은 받지 않는다.
             필터는 안전장치가 아니다: 액티비티는 exported 라 누구든 부를 수 있으므로 코드가 다시 거른다(content:// 만, 내용 첫머리가 JSON 일 때만).

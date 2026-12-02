@@ -1,6 +1,10 @@
 package com.sgshs.simple.handprint.data
 
 import com.sgshs.simple.handprint.core.time.LocalDates
+import com.sgshs.simple.handprint.map.MapAct
+import com.sgshs.simple.handprint.map.MapDay
+import com.sgshs.simple.handprint.map.MapLines
+import com.sgshs.simple.handprint.map.MapVisit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,7 +13,7 @@ import kotlinx.coroutines.withContext
  * 화면이 기록을 읽는 곳(0.1-plan.md T8). DAO 는 일부러 blocking 이라 여기서 IO 로 감싼다(메인 스레드에서 DB 를 읽지 않는다).
  *
  * **화면에 가는 모델에는 좌표·장소 ID 가 없다.** 하루 목록은 장소 종류·시각·머문 시간·이동 수단·거리만 보인다(장소 이름이 없다 — decisions.md 4절).
- * 좌표는 지도(T9)가 따로 읽는다. 모든 모델의 `toString` 은 값을 싣지 않는다(로그·예외 메시지로 새지 않게, decisions.md 11절).
+ * 좌표는 지도(T9)가 [mapDay] 로 따로 읽는다. 모든 모델의 `toString` 은 값을 싣지 않는다(로그·예외 메시지로 새지 않게, decisions.md 11절).
  */
 class TimelineRepository(private val db: AppDatabase, private val io: CoroutineDispatcher = Dispatchers.IO) {
 
@@ -53,27 +57,55 @@ class TimelineRepository(private val db: AppDatabase, private val io: CoroutineD
     }
 
     fun dayBlocking(date: Int): DayData {
-        val visits = db.visitDao().onDate(date).map {
-            VisitItem(
-                it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
-                hierarchyLevel = it.hierarchyLevel, semanticType = it.semanticType,
-            )
+        val merged = mergedDay(date).map {
+            when (it) {
+                is VisitEntity -> VisitItem(
+                    it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
+                    hierarchyLevel = it.hierarchyLevel, semanticType = it.semanticType,
+                )
+                is ActivityEntity -> ActivityItem(
+                    it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
+                    mode = it.mode, distanceMeters = it.distanceMeters,
+                )
+                else -> error("unreachable")
+            }
         }
-        val activities = db.activityDao().onDate(date).map {
-            ActivityItem(
-                it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
-                mode = it.mode, distanceMeters = it.distanceMeters,
-            )
+        return DayData(date, merged, db.pathPointDao().countOn(date))
+    }
+
+    /**
+     * 그날 지도에 그릴 선·점(0.1-plan.md T9). **좌표가 들어 있는 모델이라 화면 모델([DayData])과 따로 읽고, 지도가 켜져 있을 때만 부른다.**
+     * 점의 [MapVisit.index]·[MapAct.index] 는 [dayBlocking] 이 돌려주는 목록의 번호와 같다(둘 다 [mergedDay] 의 순서를 쓴다).
+     * 선: 그날 경로 점을 시각 순으로 이은 것(30분 넘게 끊기면 끊는다). 경로 점이 하나도 없는 날은 이동마다 시작–끝 직선.
+     */
+    suspend fun mapDay(date: Int): MapDay = withContext(io) { mapDayBlocking(date) }
+
+    fun mapDayBlocking(date: Int): MapDay {
+        val visits = ArrayList<MapVisit>()
+        val acts = ArrayList<MapAct>()
+        mergedDay(date).forEachIndexed { index, row ->
+            when (row) {
+                is VisitEntity -> visits += MapVisit(index, row.lngE7, row.latE7)
+                is ActivityEntity -> acts += MapAct(index, row.startLngE7, row.startLatE7, row.endLngE7, row.endLatE7)
+            }
         }
-        // 시간순. 시작이 같으면 방문이 먼저(이미 단계 0 → 1 순으로 정렬돼 온다).
-        val merged = ArrayList<DayItem>(visits.size + activities.size)
+        val path = db.pathPointDao().onDate(date)
+        val lines = if (path.isNotEmpty()) MapLines.fromPath(path) else MapLines.fromActs(acts)
+        return MapDay(MapLines.thin(lines), visits, acts)
+    }
+
+    /** 그날의 방문·이동을 시간순으로 합친 행. 시작이 같으면 방문이 먼저(이미 단계 0 → 1 순으로 정렬돼 온다). 목록과 지도가 같은 순서를 쓴다. */
+    private fun mergedDay(date: Int): List<Any> {
+        val visits = db.visitDao().onDate(date)
+        val activities = db.activityDao().onDate(date)
+        val merged = ArrayList<Any>(visits.size + activities.size)
         var i = 0
         var j = 0
         while (i < visits.size || j < activities.size) {
             val takeVisit = j >= activities.size || (i < visits.size && visits[i].startUtcMs <= activities[j].startUtcMs)
             if (takeVisit) merged += visits[i++] else merged += activities[j++]
         }
-        return DayData(date, merged, db.pathPointDao().countOn(date))
+        return merged
     }
 }
 
