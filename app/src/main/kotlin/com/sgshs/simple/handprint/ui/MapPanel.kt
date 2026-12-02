@@ -1,0 +1,231 @@
+package com.sgshs.simple.handprint.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sgshs.simple.handprint.R
+import com.sgshs.simple.handprint.map.MapBridge
+import com.sgshs.simple.handprint.map.MapConfig
+import com.sgshs.simple.handprint.map.MapDay
+import com.sgshs.simple.handprint.map.MapGate
+import com.sgshs.simple.handprint.map.MapSettings
+import com.sgshs.simple.handprint.map.MapStatus
+import com.sgshs.simple.handprint.map.MapWebViewFactory
+import com.sgshs.simple.handprint.map.TileProxy
+
+/** 하루 화면이 지도에 쓰는 것들. 앱 객체가 만들어 넘긴다(시험은 가짜로 갈아 끼운다). */
+class MapEnv(
+    val settings: MapSettings,
+    val tiles: TileProxy,
+    val userAgent: String,
+    /** 디버그 빌드 전용 시험 경로: 페이지가 WebGL 컨텍스트를 못 얻은 경우를 흉내 낸다(0.1-plan.md T9 완료 기준). */
+    val forceNoWebGl: () -> Boolean = { false },
+)
+
+/** 목록 항목을 눌렀다는 요청. 같은 항목을 또 눌러도 다시 날아가도록 [seq] 가 매번 오른다. */
+data class FlyRequest(val index: Int, val seq: Int)
+
+/**
+ * 하루 화면의 지도 자리(0.1-plan.md T9, decisions.md 9절). **지도는 목록 위의 보조 영역이다** — 어떤 이유로 못 그려도 목록은 그대로다.
+ * - 설정의 「지도 표시」가 꺼져 있으면 WebView 를 만들지 않는다(지도 관련 통신 0).
+ * - 켜져 있어도 첫 안내를 확인하기 전에는 안내만 보이고 WebView 를 만들지 않는다(요청 0).
+ * - 지도가 떠 있는 동안 출처 문구 둘이 오른쪽 아래에 항상 보인다(접거나 숨기지 않는다).
+ */
+@Composable
+fun MapPanel(
+    env: MapEnv,
+    day: Load<MapDay>,
+    flyRequest: FlyRequest?,
+    onOpenSettings: () -> Unit,
+    onOpenTerrainCredits: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by env.settings.state.collectAsStateWithLifecycle()
+    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        when (state.gate) {
+            MapGate.OFF -> MapOffCard(onOpenSettings)
+            MapGate.NEEDS_NOTICE -> MapNoticeCard(onShow = env.settings::acknowledge, onSkip = env.settings::turnOff)
+            MapGate.ACTIVE -> MapActive(env, day, flyRequest, onOpenTerrainCredits)
+        }
+    }
+}
+
+@Composable
+private fun MapOffCard(onOpenSettings: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().testTag("map-off")) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.map_off_text), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.testTag("map-off-settings")) { Text(stringResource(R.string.map_off_open_settings)) }
+        }
+    }
+}
+
+/** 처음 지도를 띄우기 전의 안내. 버튼은 「지도 보기」와 「지도 없이 보기」 둘이다. 확인하기 전에는 WebView 를 만들지 않는다. */
+@Composable
+private fun MapNoticeCard(onShow: () -> Unit, onSkip: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().testTag("map-notice")) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.map_notice_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.map_notice_body), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.map_notice_skip_hint), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = onShow, modifier = Modifier.fillMaxWidth().testTag("map-notice-show")) { Text(stringResource(R.string.map_notice_show)) }
+            OutlinedButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().testTag("map-notice-skip")) { Text(stringResource(R.string.map_notice_skip)) }
+        }
+    }
+}
+
+@Composable
+private fun MapActive(env: MapEnv, day: Load<MapDay>, flyRequest: FlyRequest?, onOpenTerrainCredits: () -> Unit) {
+    val context = LocalContext.current
+    val height = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 200.dp else 300.dp
+    var unavailable by remember { mutableStateOf(false) }
+    var drawn by remember { mutableStateOf(false) }
+    var terrainFailing by remember { mutableStateOf(false) }
+    val osmFailing by env.tiles.failing.collectAsStateWithLifecycle()
+
+    val bridge = remember {
+        MapBridge(
+            noGl = env.forceNoWebGl(),
+            onStatus = { status ->
+                when (status) {
+                    MapStatus.DRAWN -> drawn = true
+                    MapStatus.WEBGL_UNAVAILABLE, MapStatus.ERROR -> unavailable = true
+                    MapStatus.TERRAIN_FAILED -> terrainFailing = true
+                    MapStatus.TERRAIN_OK -> terrainFailing = false
+                }
+            },
+        )
+    }
+    // 지도를 새로 띄울 때 지난번 연결 실패 기록으로 「오프라인」을 보이지 않는다.
+    remember { env.tiles.resetHealth() }
+    val webView: WebView? = remember { MapWebViewFactory.create(context, env.userAgent, env.tiles, bridge, onRendererGone = { unavailable = true }) }
+    val gone = unavailable || webView == null
+
+    DisposableEffect(webView) { onDispose { webView?.let(MapWebViewFactory::release) } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(webView, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> webView?.onPause()
+                Lifecycle.Event.ON_RESUME -> webView?.onResume()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(day) { (day as? Load.Ready)?.let { bridge.setDay(it.value) } }
+    LaunchedEffect(flyRequest) { flyRequest?.let { bridge.fly(it.index) } }
+
+    // 못 그릴 때는 자리를 줄여 목록에 공간을 돌려준다(지도는 보조 영역이다).
+    val boxHeight = if (gone) 120.dp else height
+    Box(modifier = Modifier.fillMaxWidth().height(boxHeight).clip(RoundedCornerShape(12.dp)).testTag("map-area")) {
+        if (gone) {
+            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.map_unavailable),
+                    modifier = Modifier.padding(16.dp).testTag("map-unavailable"),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            return@Box
+        }
+        AndroidView(factory = { webView!! }, modifier = Modifier.fillMaxSize())
+        val note = when {
+            osmFailing || terrainFailing -> stringResource(R.string.map_offline)
+            day is Load.Ready && day.value.isEmpty -> stringResource(R.string.map_no_location)
+            day is Load.Failed -> stringResource(R.string.load_failed)
+            !drawn -> stringResource(R.string.map_loading)
+            else -> null
+        }
+        if (note != null) {
+            Surface(
+                color = Color(0xCC000000),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("map-note"),
+            ) {
+                Text(note, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), textAlign = TextAlign.Center)
+            }
+        }
+        Attribution(onOpenTerrainCredits = onOpenTerrainCredits, modifier = Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+/**
+ * 출처 문구 둘. 지도 오른쪽 아래에 **항상** 보인다(OSM 정책: 접거나 버튼 뒤에 숨기지 않는다). WebView 위에 겹친 앱 화면 요소다.
+ * 큰 글꼴에서도 잘리지 않게 세로로 쌓는다. 링크는 좌표 없는 고정 주소만 연다.
+ */
+@Composable
+private fun Attribution(onOpenTerrainCredits: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Surface(color = Color(0xB3FFFFFF), shape = RoundedCornerShape(topStart = 8.dp), modifier = modifier.testTag("map-attribution")) {
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Text(
+                MapConfig.ATTRIBUTION_OSM,
+                color = Color(0xFF0B3D91),
+                fontSize = 11.sp,
+                modifier = Modifier.clickable(role = Role.Button) { openInBrowser(context, MapConfig.OSM_COPYRIGHT_URL) }.padding(vertical = 3.dp).testTag("map-attribution-osm"),
+            )
+            Text(
+                MapConfig.ATTRIBUTION_TERRAIN,
+                color = Color(0xFF0B3D91),
+                fontSize = 11.sp,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenTerrainCredits).padding(vertical = 3.dp).testTag("map-attribution-terrain"),
+            )
+        }
+    }
+}
+
+/** 좌표 없는 고정 주소를 기기 브라우저로 연다. WebView 안에서 열지 않는다. 브라우저가 없으면 조용히 넘어간다. */
+internal fun openInBrowser(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) {
+        // 브라우저가 없는 기기
+    }
+}

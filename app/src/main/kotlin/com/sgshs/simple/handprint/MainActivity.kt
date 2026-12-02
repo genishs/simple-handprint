@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        applyDebugExtras(intent)
         // 인텐트는 처음 만들어질 때 한 번만 처리한다. 화면 회전·프로세스 복원으로 다시 만들어질 때(savedInstanceState != null)
         // 같은 인텐트를 또 처리하면 같은 파일이 두 번 들어간다. 「최근 앱」에서 되살린 경우도 처리하지 않는다.
         if (savedInstanceState == null && !launchedFromHistory(intent)) handleIncoming(intent)
@@ -62,10 +64,23 @@ class MainActivity : ComponentActivity() {
         accept(entry.propose(UriImportSource(contentResolver, uri)))
     }
 
+    /**
+     * 디버그 빌드 전용(배포 빌드에서는 무시): `-e`·`--ez` 로 넘긴 시험 스위치. 지금은 하나다 —
+     * `--ez com.sgshs.simple.handprint.debug.NO_WEBGL true` 로 시작하면 지도 페이지가 WebGL 을 못 얻은 경우를 흉내 낸다(0.1-plan.md T9 완료 기준).
+     */
+    private fun applyDebugExtras(intent: Intent?) {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0 || intent == null) return
+        if (intent.hasExtra(EXTRA_DEBUG_NO_WEBGL)) (application as HandprintApp).debugForceNoWebGl = intent.getBooleanExtra(EXTRA_DEBUG_NO_WEBGL, false)
+    }
+
     private fun accept(started: Boolean) {
         if (!started) Toast.makeText(this, R.string.import_busy, Toast.LENGTH_SHORT).show()
     }
 
     private fun launchedFromHistory(intent: Intent?): Boolean =
         intent != null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+
+    private companion object {
+        const val EXTRA_DEBUG_NO_WEBGL = "com.sgshs.simple.handprint.debug.NO_WEBGL"
+    }
 }

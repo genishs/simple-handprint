@@ -97,6 +97,8 @@ dependencies {
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.navigation.compose)
+    // 하루 지도: WebViewAssetLoader(assets 를 https 출처로 열기)와 WebMessageListener. CesiumJS 는 Gradle 의존성이 아니라 assets 에 들어 있다(docs/tech/decisions.md 10절).
+    implementation(libs.androidx.webkit)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
@@ -153,13 +155,13 @@ androidComponents {
             group = "verification"
             variantName.set(variant.name)
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
-            // 허용 목록: INTERNET(우리), ACCESS_NETWORK_STATE(지도 라이브러리가 가져올 예정),
-            // AndroidX 가 넣는 앱 내부 전용 서명 권한. 목록 밖의 권한이 있으면 실패한다.
+            // 허용 목록(docs/tech/decisions.md 11절): INTERNET(우리, 지도 타일), AndroidX 가 넣는 앱 내부 전용 서명 권한.
+            // ACCESS_NETWORK_STATE 는 뺐다(지도 엔진을 WebView + CesiumJS 로 바꾸며 쓰는 코드도 의존성도 없다, 오프라인 판단은 타일 요청 실패로 한다).
+            // 목록 밖의 권한이 있으면 실패한다.
             allowedPermissions.set(
                 variant.applicationId.map { appId ->
                     setOf(
                         "android.permission.INTERNET",
-                        "android.permission.ACCESS_NETWORK_STATE",
                         "$appId.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
                     )
                 },

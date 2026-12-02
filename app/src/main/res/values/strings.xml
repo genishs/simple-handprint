@@ -21,7 +21,7 @@
     <string name="import_already">이미 가져온 적 있는 파일입니다. 같은 내용이라 늘어난 기록은 없습니다.</string>
     <string name="import_unsupported">이 파일은 지원하지 않는 형식입니다. 기기에서 내보낸 타임라인 파일(JSON)을 골라 주세요. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_failed_broken">파일이 깨졌거나 중간에 잘렸습니다. 다시 내보내 주세요. 아무것도 바뀌지 않았습니다.</string>
-    <string name="import_failed_other">가져오다 실패했습니다. 아무것도 바뀌지 않았습니다.</string>
+    <string name="import_failed_other">가져오는 중 문제가 생겼습니다. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_cancelled">가져오기를 취소했습니다. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_not_json">JSON 파일이 아닙니다. 타임라인 내보내기 파일(JSON)을 골라 주세요. 아무것도 바뀌지 않았습니다.</string>
     <string name="import_empty_file">비어 있는 파일입니다. 아무것도 바뀌지 않았습니다.</string>
@@ -43,6 +43,7 @@
     <string name="home_last_import">마지막 가져오기: %1$s · 새로 %2$s건, 바뀐 것 %3$s건</string>
     <string name="home_open_calendar">날짜별로 보기</string>
     <string name="home_open_history">가져오기 기록</string>
+    <string name="home_open_settings">설정</string>
     <string name="home_open_about">정보</string>
 
     <!-- 외부 앱이 보낸 파일 확인(T8) -->
@@ -153,6 +154,8 @@
     <string name="history_status_failed">실패</string>
     <string name="history_status_unsupported">지원하지 않는 형식</string>
     <string name="history_when_size">%1$s · %2$s</string>
+    <!-- 끝내지 못한 가져오기의 크기는 파일 크기가 아니라 거기까지 읽은 양일 수 있다(크기를 알려 주지 않은 파일). -->
+    <string name="history_when_read">%1$s · %2$s 읽음</string>
     <string name="history_counts">새로 %1$s건 · 바뀜 %2$s건 · 변화 없음 %3$s건</string>
     <string name="history_period">기간: %1$s ~ %2$s</string>
     <string name="history_nothing_changed">기록은 바뀌지 않았습니다.</string>
@@ -161,18 +164,54 @@
     <string name="about_title">정보</string>
     <string name="about_version">버전 %1$s (빌드 %2$s)</string>
     <string name="about_data_title">데이터 처리 방식</string>
-    <string name="about_data_body">• 위치기록은 이 폰 안에만 저장됩니다. 어디로도 보내지 않습니다.\n• 이 앱은 위치 권한을 요청하지 않습니다. 사용자가 직접 내보낸 파일만 읽습니다.\n• 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.\n• 이 버전은 통신을 하지 않습니다. 지도가 들어오는 버전에서는 지도를 처음 띄우기 전에 무엇이 어디로 가는지 먼저 알려 드립니다.\n• 안드로이드의 자동 백업과 기기 간 이전에서 이 앱의 데이터는 빠집니다.\n• 가져온 기록은 평문으로 저장됩니다(사용자가 직접 열어 볼 수 있어야 해서입니다).</string>
+    <string name="about_data_body">• 위치기록은 이 폰 안에만 저장됩니다. 어디로도 보내지 않습니다.\n• 이 앱은 위치 권한을 요청하지 않습니다. 사용자가 직접 내보낸 파일만 읽습니다.\n• 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.\n• 통신은 하루 화면의 지도 타일 받기뿐입니다(아래 「지도」). 처음 지도를 띄우기 전에 무엇이 어디로 가는지 먼저 알려 드리고, 설정에서 지도를 끄면 통신은 하지 않습니다.\n• 안드로이드의 자동 백업과 기기 간 이전에서 이 앱의 데이터는 빠집니다.\n• 가져온 기록은 평문으로 저장됩니다(사용자가 직접 열어 볼 수 있어야 해서입니다).</string>
+    <!-- 지도(T9). 두 제공자와 그곳에 가는 것은 README 「데이터 처리 방식」과 같은 내용이다. -->
+    <string name="about_map_title">지도</string>
+    <string name="about_map_body">• 하루 화면의 지도는 두 곳에서 타일을 받아 옵니다. 배경은 OpenStreetMap 의 타일 서버(와 그 CDN), 지형 높이는 AWS 에 있는 Mapzen 지형 타일입니다.
+• 이때 지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전(User-Agent)이 그 두 제공자에게 전달됩니다. 좌표·장소 ID·기록 내용은 보내지 않습니다.
+• 타일은 WebView 가 아니라 앱이 직접 받습니다. 그래서 그 두 곳에 가는 헤더는 앱이 정한 것(User-Agent 와 받을 형식)뿐이고, 쿠키·기기 언어·기기 모델은 가지 않습니다.
+• 지도 엔진(CesiumJS)은 앱 안에 들어 있어 따로 받아 오지 않고, Cesium 의 클라우드 서비스(Cesium ion)는 쓰지 않습니다.
+• 설정에서 지도를 끄면 지도 관련 통신은 하지 않습니다.</string>
+    <string name="about_map_data_title">지도 자료 출처</string>
+    <string name="about_map_osm_credit">배경: © OpenStreetMap contributors. 지도 자료는 ODbL 라이선스입니다.</string>
+    <string name="about_map_osm_copyright_link">OpenStreetMap 저작권·라이선스 보기</string>
+    <string name="about_map_osm_fixthemap_link">지도 오류 신고(OpenStreetMap)</string>
+    <string name="about_map_terrain_intro">지형: Mapzen 지형 타일(AWS 공개 데이터). 자료별 출처는 아래와 같습니다(영어 원문).</string>
+    <string name="about_map_cache_title">지도 캐시</string>
+    <string name="about_map_cache_desc">다시 본 지역을 빨리 보이려고 받은 지도 타일을 이 폰에 임시로 둡니다. 어느 지역을 봤는지가 남는 곳이라 직접 지울 수 있습니다. 지워도 기록에는 영향이 없습니다.</string>
+    <string name="about_map_cache_button">지도 캐시 지우기</string>
+    <string name="about_map_cache_done">지도 캐시를 지웠습니다.</string>
     <string name="about_licenses_title">오픈소스 라이선스</string>
     <string name="about_license_item">%1$s — %2$s</string>
     <string name="about_wipe_title">기기 안 데이터 전부 지우기</string>
-    <string name="about_wipe_desc">이 폰에 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본을 모두 지웁니다. 구글 타임라인과 직접 내보낸 파일에는 영향이 없습니다.</string>
+    <string name="about_wipe_desc">이 폰에 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본, 지도 캐시를 모두 지웁니다. 설정(지도 표시)은 그대로 둡니다. 구글 타임라인과 직접 내보낸 파일에는 영향이 없습니다.</string>
     <string name="about_wipe_button">기기 안 데이터 전부 지우기</string>
     <string name="about_wipe_busy">다른 작업이 끝난 뒤에 지울 수 있습니다.</string>
     <string name="wipe_confirm1_title">기기 안 데이터를 전부 지울까요?</string>
-    <string name="wipe_confirm1_body">가져온 모든 방문·이동·경로와 가져오기 기록, 원본 사본이 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
+    <string name="wipe_confirm1_body">가져온 모든 방문·이동·경로와 가져오기 기록, 원본 사본, 지도 캐시가 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
     <string name="wipe_confirm1_next">계속</string>
     <string name="wipe_confirm2_title">정말 전부 지울까요?</string>
     <string name="wipe_confirm2_body">마지막 확인입니다. 지운 뒤에는 파일을 다시 가져오기 전까지 이 앱에 기록이 없습니다.</string>
     <string name="wipe_confirm2_go">전부 지우기</string>
     <string name="wipe_cancel">취소</string>
+
+    <!-- 설정(T9) -->
+    <string name="settings_title">설정</string>
+    <string name="settings_on">켜짐</string>
+    <string name="settings_off">꺼짐</string>
+    <string name="settings_map_title">지도 표시</string>
+    <string name="settings_map_desc">하루 화면에 그날의 경로와 방문 지점을 지형 위의 지도로 보입니다. 끄면 지도를 만들지 않고 지도 관련 통신도 하지 않습니다. 목록은 지도 없이도 그대로 보입니다. 다시 켜면 안내를 한 번 더 보여 드립니다.</string>
+
+    <!-- 하루 지도(T9) -->
+    <string name="map_notice_title">지도를 보여 드릴까요?</string>
+    <string name="map_notice_body">지도 배경은 OpenStreetMap 에서, 지형은 AWS 에서 받아 옵니다. 지도로 본 지역(타일 번호), 접속 주소(IP), 앱 이름·버전이 그곳에 전달됩니다. 기록 내용·좌표는 보내지 않습니다.</string>
+    <string name="map_notice_skip_hint">「지도 없이 보기」를 고르면 설정의 「지도 표시」를 끈 것과 같습니다. 나중에 설정에서 켤 수 있습니다.</string>
+    <string name="map_notice_show">지도 보기</string>
+    <string name="map_notice_skip">지도 없이 보기</string>
+    <string name="map_off_text">지도가 꺼져 있습니다. 목록은 그대로 볼 수 있습니다.</string>
+    <string name="map_off_open_settings">설정에서 켜기</string>
+    <string name="map_unavailable">이 기기에서는 지도를 그릴 수 없습니다</string>
+    <string name="map_offline">오프라인이라 지도 배경을 받지 못했습니다</string>
+    <string name="map_loading">지도를 불러오는 중…</string>
+    <string name="map_no_location">이 날은 지도에 그릴 위치가 없습니다</string>
 </resources>

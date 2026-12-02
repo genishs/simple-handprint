@@ -9,6 +9,11 @@ import com.sgshs.simple.handprint.data.TimelineRepository
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.importer.ImportRunner
 import com.sgshs.simple.handprint.importer.OriginalCopies
+import com.sgshs.simple.handprint.map.MapCaches
+import com.sgshs.simple.handprint.map.MapConfig
+import com.sgshs.simple.handprint.map.MapSettings
+import com.sgshs.simple.handprint.map.TileProxy
+import com.sgshs.simple.handprint.ui.MapEnv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,14 +51,42 @@ class HandprintApp : Application() {
     /** 화면이 기록을 읽는 곳. */
     val timeline: TimelineRepository by lazy { TimelineRepository(database) }
 
-    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·앱 캐시 폴더를 지운다(지도 캐시는 T9 에서 더한다). */
-    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir)) }
+    /** 지도 설정(「지도 표시」 스위치·첫 안내 확인 여부). 기록이 아니라 설정이라 전부 지우기가 지우지 않는다. */
+    val mapSettings: MapSettings by lazy { MapSettings(getSharedPreferences(MapSettings.PREFS_NAME, MODE_PRIVATE)) }
+
+    /** 두 제공자에 가는 User-Agent([MapConfig.userAgent]) — 앱 이름·버전과 레포 주소뿐이다. */
+    val mapUserAgent: String by lazy {
+        val version = try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            null
+        }
+        MapConfig.userAgent(version ?: "0")
+    }
+
+    /** 지도 타일(OSM·지형)을 앱이 대신 받는 곳. 디스크 캐시는 앱 캐시 폴더 안이다. */
+    val tileProxy: TileProxy by lazy { TileProxy(File(cacheDir, "map-tiles"), mapUserAgent) }
+
+    /** 지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소). 「타일 캐시 지우기」와 전부 지우기가 쓴다. */
+    val mapCaches: MapCaches by lazy { MapCaches(this, tileProxy) }
+
+    /** 디버그 빌드 전용 시험 경로: 페이지가 WebGL 을 못 얻은 경우를 흉내 낸다(`MainActivity` 가 디버그 빌드에서만 켠다). */
+    @Volatile
+    var debugForceNoWebGl: Boolean = false
+
+    /** 하루 화면이 지도에 쓰는 것들. */
+    val mapEnv: MapEnv by lazy { MapEnv(mapSettings, tileProxy, mapUserAgent, forceNoWebGl = { debugForceNoWebGl }) }
+
+    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더를 지운다. */
+    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir), mapCaches) }
 
     override fun onCreate() {
         super.onCreate()
         enableStrictModeInDebug()
         // 가져오는 중 프로세스가 죽어 남은 사본 임시 파일을 정리한다(0.1-plan.md T6).
         appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
+        // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
+        appScope.launch(Dispatchers.IO) { mapEnv }
     }
 
     /**
