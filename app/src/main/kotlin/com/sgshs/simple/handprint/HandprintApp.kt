@@ -4,12 +4,17 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.sgshs.simple.handprint.data.AppDatabase
+import com.sgshs.simple.handprint.data.DataWiper
+import com.sgshs.simple.handprint.data.TimelineRepository
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.importer.ImportRunner
 import com.sgshs.simple.handprint.importer.OriginalCopies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -28,8 +33,21 @@ class HandprintApp : Application() {
 
     val importRunner: ImportRunner by lazy { ImportRunner(database, originalCopies, appScope) }
 
+    /**
+     * 기록이 바뀔 때마다 하나씩 오른다(가져오기·전부 지우기가 끝날 때). 화면은 이 값이 바뀌면 DB 를 다시 읽는다.
+     * 화면 회전·화면 이동에도 값이 남는다(앱 범위).
+     */
+    private val _dataVersion = MutableStateFlow(0)
+    val dataVersion: StateFlow<Int> get() = _dataVersion
+
     /** 파일 고르기·공유·「다른 앱으로 열기」가 모두 들어오는 입구(0.1-plan.md T7). 화면은 이것의 상태를 본다. */
-    val importEntry: ImportEntry by lazy { ImportEntry(importRunner, appScope) }
+    val importEntry: ImportEntry by lazy { ImportEntry(importRunner, appScope, onDataChanged = { _dataVersion.update { it + 1 } }) }
+
+    /** 화면이 기록을 읽는 곳. */
+    val timeline: TimelineRepository by lazy { TimelineRepository(database) }
+
+    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·앱 캐시 폴더를 지운다(지도 캐시는 T9 에서 더한다). */
+    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir)) }
 
     override fun onCreate() {
         super.onCreate()

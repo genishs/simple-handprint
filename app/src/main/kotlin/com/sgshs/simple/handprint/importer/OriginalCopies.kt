@@ -113,6 +113,9 @@ class OriginalCopies(private val dir: File, private val keep: Int = DEFAULT_KEEP
         return revived
     }
 
+    /** 사본 폴더에 남은 파일 수(확정된 사본과 임시 파일). 「전부 지우기」가 지운 뒤 확인하는 데 쓴다. */
+    fun fileCount(): Int = dir.listFiles()?.size ?: 0
+
     /** 사본을 전부 지운다(「기기 안 데이터 전부 지우기」, 인수 기준 14). */
     fun deleteAll() {
         dir.listFiles()?.forEach { it.delete() }

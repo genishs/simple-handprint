@@ -8,17 +8,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.importer.IncomingIntent
 import com.sgshs.simple.handprint.importer.UriImportSource
 import com.sgshs.simple.handprint.ui.AppTheme
-import com.sgshs.simple.handprint.ui.HomeScreen
+import com.sgshs.simple.handprint.ui.AppRoot
 
 /**
  * 단일 액티비티. 파일은 세 길로 들어온다(0.1-plan.md T7): ① 앱 안 「파일 고르기」(SAF `ACTION_OPEN_DOCUMENT`, 권한 없음)
- * ② 공유 시트(`ACTION_SEND`) ③ 「다른 앱으로 열기」(`ACTION_VIEW`). 셋 다 [ImportEntry.submit] 하나로 모인다.
+ * ② 공유 시트(`ACTION_SEND`) ③ 「다른 앱으로 열기」(`ACTION_VIEW`). ①은 사용자가 직접 고른 것이라 [ImportEntry.submit] 으로 바로 가고,
+ * ②③은 외부 앱이 보낸 것이라 [ImportEntry.propose] 로 확인 화면에서 멈춘다(T8).
  * 가져오기는 앱 범위에서 돌므로 화면 회전·이동에도 이어진다.
  */
 class MainActivity : ComponentActivity() {
@@ -34,17 +33,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
-                val state by entry.state.collectAsStateWithLifecycle()
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) submit(UriImportSource(contentResolver, uri))
+                    // 사용자가 직접 고른 파일이라 확인 단계 없이 가져온다(외부 앱이 보낸 파일만 확인한다 — [handleIncoming]).
+                    if (uri != null) accept(entry.submit(UriImportSource(contentResolver, uri)))
                 }
-                HomeScreen(
-                    state = state,
+                AppRoot(
+                    app = application as HandprintApp,
                     // 앱 안에서 고를 때는 모든 파일을 보인다: 사용자가 직접 고르는 길이라 남의 공유 화면에 끼어드는 일이 없고,
                     // 파일 앱이 .json 에 붙이는 MIME 이 제각각이어도 고를 수 있어야 한다. 엉뚱한 파일은 첫머리 확인이 거른다.
                     onPickFile = { picker.launch(arrayOf("*/*")) },
-                    onCancel = entry::cancel,
-                    onDismiss = entry::dismiss,
                 )
             }
         }
@@ -56,13 +53,17 @@ class MainActivity : ComponentActivity() {
         handleIncoming(intent)
     }
 
+    /**
+     * 공유·「다른 앱으로 열기」로 들어온 파일. **바로 가져오지 않고 확인 화면에서 멈춘다**(0.1-plan.md T8, T7 검증 nit 3) —
+     * 외부 앱이 사용자 몰래 가짜 기록을 넣을 수 없게, 사용자가 이름·크기를 보고 「가져오기」를 눌러야 시작한다.
+     */
     private fun handleIncoming(intent: Intent?) {
         val uri = IncomingIntent.uriOf(intent) ?: return
-        submit(UriImportSource(contentResolver, uri))
+        accept(entry.propose(UriImportSource(contentResolver, uri)))
     }
 
-    private fun submit(source: UriImportSource) {
-        if (!entry.submit(source)) Toast.makeText(this, R.string.import_busy, Toast.LENGTH_SHORT).show()
+    private fun accept(started: Boolean) {
+        if (!started) Toast.makeText(this, R.string.import_busy, Toast.LENGTH_SHORT).show()
     }
 
     private fun launchedFromHistory(intent: Intent?): Boolean =

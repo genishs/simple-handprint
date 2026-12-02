@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.importer
 
 import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -15,14 +16,28 @@ internal class TeeInputStream(
     input: InputStream,
     private val digest: MessageDigest,
     private val copy: OutputStream,
+    /** 읽을 수 있는 바이트 상한. 넘게 읽히는 순간 [IOException] 으로 멈추고 [exceeded] 가 참이 된다(0.1-plan.md T8, T7 검증 nit 3). */
+    private val maxBytes: Long = Long.MAX_VALUE,
 ) : FilterInputStream(input) {
     /** 지금까지 읽은 바이트 수(해시에 들어간 양과 같다). */
     var bytes = 0L
         private set
 
+    /** 상한을 넘겨 멈췄는가. */
+    var exceeded = false
+        private set
+
+    private fun check(n: Int) {
+        if (bytes + n > maxBytes) {
+            exceeded = true
+            throw IOException("크기 상한을 넘었다")
+        }
+    }
+
     override fun read(): Int {
         val b = super.read()
         if (b >= 0) {
+            check(1)
             digest.update(b.toByte())
             copy.write(b)
             bytes++
@@ -33,6 +48,7 @@ internal class TeeInputStream(
     override fun read(buf: ByteArray, off: Int, len: Int): Int {
         val n = super.read(buf, off, len)
         if (n > 0) {
+            check(n)
             digest.update(buf, off, n)
             copy.write(buf, off, n)
             bytes += n
@@ -56,7 +72,7 @@ internal class TeeInputStream(
 
     override fun mark(readlimit: Int) {}
 
-    override fun reset() = throw java.io.IOException("mark/reset 미지원")
+    override fun reset() = throw IOException("mark/reset 미지원")
 
     /** 남은 바이트를 끝까지 읽어 해시·사본에 넣는다. [stop] 이 참이 되면 `false` 로 멈춘다(취소). 파서가 문서 끝에서 멈춰 남긴 뒷부분을 위해서다. */
     fun drain(stop: () -> Boolean): Boolean {

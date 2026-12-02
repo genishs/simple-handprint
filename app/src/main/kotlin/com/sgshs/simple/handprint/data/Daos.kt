@@ -21,6 +21,9 @@ interface MetaDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun putIfAbsent(row: MetaEntity): Long
+
+    @Query("SELECT COUNT(*) FROM meta")
+    fun count(): Long
 }
 
 @Dao
@@ -54,6 +57,15 @@ interface ImportRecordDao {
 
     @Query("SELECT COUNT(*) FROM import_record")
     fun count(): Long
+
+    /** 가져오기 이력(화면): 최근 것이 먼저. 같은 시각이면 나중에 쓴 것이 먼저. */
+    @Query("SELECT * FROM import_record ORDER BY startedAt DESC, rowid DESC")
+    fun newestFirst(): List<ImportRecordEntity>
+}
+
+/** 날짜 범위(`yyyyMMdd` 두 개). 달력이 「기록이 있는 날」을 찾는 데 쓴다. */
+class DateSpan(val startDate: Int, val endDate: Int) {
+    override fun toString() = "DateSpan(<redacted>)"
 }
 
 @Dao
@@ -152,6 +164,20 @@ interface VisitDao {
 
     @Query("SELECT COUNT(*) FROM visit")
     fun count(): Long
+
+    /** 화면에 보이는 방문 수(지운 것 제외). */
+    @Query("SELECT COUNT(*) FROM visit WHERE deletedAt IS NULL")
+    fun countVisible(): Long
+
+    @Query("SELECT MIN(startLocalDate) FROM visit WHERE deletedAt IS NULL")
+    fun firstDate(): Int?
+
+    @Query("SELECT MAX(endLocalDate) FROM visit WHERE deletedAt IS NULL")
+    fun lastDate(): Int?
+
+    /** 달력: `[from, to]`(`yyyyMMdd`)와 겹치는 방문의 (시작 날, 끝 날) 쌍. 같은 쌍은 한 번만 나온다(수만 건이어도 날수만큼이다). */
+    @Query("SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM visit WHERE deletedAt IS NULL AND startLocalDate <= :to AND endLocalDate >= :from")
+    fun spansOverlapping(from: Int, to: Int): List<DateSpan>
 }
 
 class ActivityFound(
@@ -227,6 +253,18 @@ interface ActivityDao {
 
     @Query("SELECT COUNT(*) FROM activity")
     fun count(): Long
+
+    @Query("SELECT COUNT(*) FROM activity WHERE deletedAt IS NULL")
+    fun countVisible(): Long
+
+    @Query("SELECT MIN(startLocalDate) FROM activity WHERE deletedAt IS NULL")
+    fun firstDate(): Int?
+
+    @Query("SELECT MAX(endLocalDate) FROM activity WHERE deletedAt IS NULL")
+    fun lastDate(): Int?
+
+    @Query("SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM activity WHERE deletedAt IS NULL AND startLocalDate <= :to AND endLocalDate >= :from")
+    fun spansOverlapping(from: Int, to: Int): List<DateSpan>
 }
 
 class PathPointFound(val lastImportId: String, val offsetMin: Int, val localDate: Int) {
@@ -264,4 +302,18 @@ interface PathPointDao {
 
     @Query("SELECT COUNT(*) FROM path_point")
     fun count(): Long
+
+    /** 그날의 경로 점 수(하루 화면의 요약). */
+    @Query("SELECT COUNT(*) FROM path_point WHERE localDate = :date")
+    fun countOn(date: Int): Long
+
+    @Query("SELECT MIN(localDate) FROM path_point")
+    fun firstDate(): Int?
+
+    @Query("SELECT MAX(localDate) FROM path_point")
+    fun lastDate(): Int?
+
+    /** 달력: `[from, to]` 안에서 경로 점이 있는 날. */
+    @Query("SELECT DISTINCT localDate FROM path_point WHERE localDate BETWEEN :from AND :to")
+    fun datesIn(from: Int, to: Int): List<Int>
 }

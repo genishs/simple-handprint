@@ -85,6 +85,9 @@ enum class FailureKind {
 
     /** 그 밖의 오류(DB 오류·메모리 부족 등). */
     OTHER,
+
+    /** 읽은 바이트가 [ImportLimits.MAX_BYTES] 를 넘었다(제공자가 알린 크기와 상관없이 실제로 읽은 양으로 막는다). */
+    TOO_LARGE,
     ;
 
     companion object {
@@ -96,6 +99,18 @@ enum class FailureKind {
             ExportErrorKind.IO -> IO
         }
     }
+}
+
+/**
+ * 가져오기 크기 상한(0.1-plan.md T8, T7 검증 nit 3). 한 파일은 **2GiB** 까지만 받는다.
+ *
+ * 근거: ① 합성 150MB 파일이 DB 71MB·gzip 사본 18MB·가져오기 중 WAL 최고 71MB 였다(T6 측정). 상한 2GiB 면 최악에 DB 약 1GB + WAL 약 1GB + 사본이 한꺼번에 필요해
+ * 폰 저장공간을 끝까지 쓸 수 있는 크기의 위쪽 끝이다. ② 실제 내보내기는 이보다 훨씬 작다(100MB 안팎이 오래 쓴 계정의 규모로 알려져 있고, 여러 해 분량이어도 그 몇 배를 넘기 어렵다).
+ * 그러니 2GiB 는 정상 파일을 막지 않으면서, 외부 앱이 끝없는 JSON 을 흘려 한 트랜잭션·gzip 사본을 무한히 키우는 길은 막는다.
+ * 크기를 알면 열기 전에 안내하고, 모르거나 거짓이면 읽은 바이트가 넘는 순간 멈춘다([TeeInputStream]).
+ */
+object ImportLimits {
+    const val MAX_BYTES: Long = 2L * 1024 * 1024 * 1024
 }
 
 /**
