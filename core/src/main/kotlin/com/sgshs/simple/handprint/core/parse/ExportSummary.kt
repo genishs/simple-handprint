@@ -29,9 +29,10 @@ enum class ExportFormat {
  *
  * - [segments]: `semanticSegments` 원소 수(건너뛴 것 포함).
  * - [visits]·[activities]·[paths]: 필수 필드가 다 있어 내보낸 구간 수. [pathPoints]: 내보낸 경로 점 수(되풀이 포함).
- * - [skippedSegments]: 종류는 알지만 필수 필드가 빠져 건너뛴 구간. [unknownKinds]: 아는 종류가 하나도 없는 구간.
+ * - [skippedSegments]: 종류는 알지만 필수 필드가 빠졌거나 경로 점이 상한([ExportReader.DEFAULT_MAX_POINTS_PER_SEGMENT])을 넘어 건너뛴 구간. [unknownKinds]: 아는 종류가 하나도 없는 구간.
  * - [skippedPathPoints]: 점 하나가 빠져서 건너뛴 경로 점(구간 자체를 건너뛴 경우의 점은 세지 않는다).
  * - [unknownFields]: 구조 안에서 만난 모르는 키의 수(`rawSignals`·`userLocationProfile` 안쪽은 읽지 않아 세지 않는다).
+ * - [droppedValues]: 「없음」으로 본 값의 수 — 너무 길어 담지 않고 흘려보낸 문자열, 무한대가 되는 숫자(`1e999`). 그 값이 속한 구간은 다른 필드가 멀쩡하면 그대로 내보낸다.
  * - [visitsNoLevel]: `hierarchyLevel` 이 없는 방문(내보낸 것 중).
  * - 기간: 내보낸 방문·이동·경로 구간의 시작·끝 순간(UTC 밀리초)과 현지 날짜(`yyyyMMdd`)의 최솟값·최댓값. 내보낸 구간이 없으면 `null`.
  */
@@ -48,6 +49,7 @@ data class ExportSummary(
     val unknownKinds: Long,
     val skippedPathPoints: Long,
     val unknownFields: Long,
+    val droppedValues: Long,
     val rangeStartUtcMs: Long?,
     val rangeEndUtcMs: Long?,
     val firstLocalDate: Int?,

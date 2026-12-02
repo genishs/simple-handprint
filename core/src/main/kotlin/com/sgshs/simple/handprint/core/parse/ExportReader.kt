@@ -8,6 +8,7 @@ import com.sgshs.simple.handprint.core.time.TimeParser
 import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.JsonReader
+import okio.Buffer
 import okio.BufferedSource
 import okio.buffer
 import okio.source
@@ -29,11 +30,19 @@ import java.io.InputStream
  *
  * 값(좌표·장소 ID·시각)을 로그·예외 메시지에 남기지 않는다.
  *
+ * 극단 입력에 메모리가 파일 크기에 끌려가지 않게 상한을 둔다: 문자열 값 하나는 [MAX_STRING_RAW_BYTES] 바이트까지만 메모리에 담고(넘으면 나머지는
+ * 담지 않고 흘려보내 「없음」), 경로 구간 하나의 점은 [maxPointsPerSegment] 개까지만 모은다(넘으면 그 구간을 건너뜀). 숫자가 무한대(`1e999`)면 「없음」이다.
+ *
  * @param batchSize 종류별로 이 수만큼 모이면 [ExportSink] 로 넘긴다.
+ * @param maxPointsPerSegment 경로 구간 하나가 이 수를 넘는 점을 가지면 구간 전체를 건너뛰고 [ExportSummary.skippedSegments] 로 센다.
  */
-class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
+class ExportReader(
+    private val batchSize: Int = DEFAULT_BATCH_SIZE,
+    private val maxPointsPerSegment: Int = DEFAULT_MAX_POINTS_PER_SEGMENT,
+) {
     init {
         require(batchSize >= 1) { "batchSize >= 1" }
+        require(maxPointsPerSegment >= 1) { "maxPointsPerSegment >= 1" }
     }
 
     /**
@@ -69,6 +78,7 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
         private var unknownKinds = 0L
         private var skippedPathPoints = 0L
         private var unknownFields = 0L
+        private var droppedValues = 0L
         private var rangeStartUtcMs = Long.MAX_VALUE
         private var rangeEndUtcMs = Long.MIN_VALUE
         private var firstLocalDate = Int.MAX_VALUE
@@ -85,8 +95,14 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
 
         private val seg = SegmentState()
 
+        // 문자열 하나를 읽는 데 쓰는 버퍼(되풀이해 쓴다). raw: 따옴표까지 포함한 원문, 상한 + 1 바이트까지만 모은다.
+        // rest: 상한을 넘은 나머지를 흘려보내는 자리(작은 조각씩 읽고 바로 비운다).
+        private val raw = Buffer()
+        private val rest = Buffer()
+
         fun execute(): ExportSummary {
             try {
+                checkCancelled() // 처음부터 취소된 경우: 구간이 하나도 없는 파일도 취소로 끝난다
                 val source: BufferedSource = counting.source().buffer()
                 if (source.rangeEquals(0, UTF8_BOM)) source.skip(UTF8_BOM.size.toLong())
                 r = JsonReader.of(source)
@@ -128,6 +144,7 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
             unknownKinds = unknownKinds,
             skippedPathPoints = skippedPathPoints,
             unknownFields = unknownFields,
+            droppedValues = droppedValues,
             rangeStartUtcMs = if (anyRange) rangeStartUtcMs else null,
             rangeEndUtcMs = if (anyRange) rangeEndUtcMs else null,
             firstLocalDate = if (anyRange) firstLocalDate else null,
@@ -138,7 +155,13 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
         // ---- 최상위 ----
 
         private fun readDocument(): ExportFormat {
-            when (r.peek()) {
+            // 공백·BOM 뿐인 입력은 첫 값을 읽으려는 순간 끝난다 → 빈 파일이다(잘린 파일이 아니다).
+            val first = try {
+                r.peek()
+            } catch (e: EOFException) {
+                throw fail(ExportErrorKind.EMPTY)
+            }
+            when (first) {
                 JsonReader.Token.BEGIN_ARRAY -> return ExportFormat.IPHONE
                 JsonReader.Token.BEGIN_OBJECT -> Unit
                 else -> {
@@ -315,6 +338,11 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
                     seg.badPoints++
                     continue
                 }
+                if (seg.points.size >= maxPointsPerSegment) { // 상한: 더 모으지 않고 읽지도 않고 넘긴다. 구간은 끝에서 통째로 건너뛴다.
+                    seg.tooManyPoints = true
+                    r.skipValue()
+                    continue
+                }
                 var point: LatLngE7? = null
                 var time: ParsedTime? = null
                 fields(POINT) { index ->
@@ -416,6 +444,10 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
                     if (activityBatch.size >= batchSize) flushActivities()
                 }
                 else -> { // path
+                    if (seg.tooManyPoints) {
+                        skippedSegments++
+                        return
+                    }
                     // 경로 구간엔 오프셋 필드가 없다. 물려받은 값으로 날짜를 정한다.
                     val so = inheritedOffset ?: start.offsetMinutes
                     val eo = inheritedOffset ?: end.offsetMinutes
@@ -490,21 +522,48 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
             r.endObject()
         }
 
-        private fun stringOrNull(): String? =
-            if (r.peek() == JsonReader.Token.STRING) {
-                r.nextString()
-            } else {
+        /**
+         * 문자열이면 읽고, 아니면 건너뛰어 `null`. 값이 [MAX_STRING_RAW_BYTES] 바이트를 넘으면 **담지 않고 흘려보내** `null` 이다
+         * (32MB 짜리 장소 ID 하나가 메모리를 먹지 않게). 이 형식의 문자열은 시각·좌표·식별자라 그보다 훨씬 짧다.
+         */
+        private fun stringOrNull(): String? {
+            if (r.peek() != JsonReader.Token.STRING) {
                 r.skipValue()
-                null
+                return null
             }
+            raw.clear()
+            r.nextSource().use { src ->
+                while (true) {
+                    val room = MAX_STRING_RAW_BYTES + 1 - raw.size
+                    val n = if (room > 0) src.read(raw, minOf(room, STRING_CHUNK_BYTES)) else src.read(rest, STRING_CHUNK_BYTES).also { rest.clear() }
+                    if (n == -1L) break
+                }
+            }
+            if (raw.size > MAX_STRING_RAW_BYTES) {
+                droppedValues++
+                return null
+            }
+            // 백슬래시(이스케이프)가 없으면 앞뒤 따옴표만 떼면 된다. 있으면 작은 입력이라 한 번 더 해석한다.
+            if (raw.indexOf(BACKSLASH) == -1L) {
+                raw.skip(1)
+                return raw.readUtf8(raw.size - 1)
+            }
+            return JsonReader.of(raw).nextString()
+        }
 
-        private fun numberOrNull(): Double? =
-            if (r.peek() == JsonReader.Token.NUMBER) {
-                r.nextDouble()
-            } else {
+        /** 숫자면 읽고, 아니면 건너뛰어 `null`. `1e999` 처럼 무한대가 되는 값도 「없음」이다(라이브러리 예외로 파일 전체를 죽이지 않는다). */
+        private fun numberOrNull(): Double? {
+            if (r.peek() != JsonReader.Token.NUMBER) {
                 r.skipValue()
-                null
+                return null
             }
+            val d = r.nextString().toDoubleOrNull()
+            if (d == null || d.isNaN() || d.isInfinite()) {
+                droppedValues++
+                return null
+            }
+            return d
+        }
 
         private fun intOrNull(): Int? {
             val d = numberOrNull() ?: return null
@@ -562,6 +621,17 @@ class ExportReader(private val batchSize: Int = DEFAULT_BATCH_SIZE) {
 
     companion object {
         const val DEFAULT_BATCH_SIZE = 500
+
+        /** 경로 구간 하나가 모을 수 있는 점의 기본 상한. 실제 구간은 이보다 훨씬 작다(200만 점 구간이면 메모리가 모자란다). */
+        const val DEFAULT_MAX_POINTS_PER_SEGMENT = 100_000
+
+        /** 문자열 값 하나를 읽는 원문 상한(바이트, 따옴표·이스케이프 포함). 넘으면 메모리에 담지 않고 흘려보내 「없음」으로 본다. */
+        const val MAX_STRING_RAW_BYTES = 4096L
+
+        private const val BACKSLASH: Byte = 0x5C
+
+        /** 긴 문자열을 흘려보낼 때 한 번에 읽는 바이트. */
+        private const val STRING_CHUNK_BYTES = 8192L
 
         /** 진행률을 알리는 간격(읽은 바이트). */
         const val PROGRESS_STEP_BYTES = 256L * 1024
@@ -674,6 +744,7 @@ private class SegmentState {
     // path
     val points = ArrayList<PathPoint>()
     var badPoints = 0L
+    var tooManyPoints = false
 
     fun reset() {
         startTime = null; endTime = null; startOffsetField = null; endOffsetField = null
@@ -682,6 +753,6 @@ private class SegmentState {
         semanticType = null; candidateProbability = null; visitLocation = null
         from = null; to = null; distance = null; mode = null; modeProbability = null
         activityProbability = null; parking = null; parkingTime = null
-        points.clear(); badPoints = 0
+        points.clear(); badPoints = 0; tooManyPoints = false
     }
 }

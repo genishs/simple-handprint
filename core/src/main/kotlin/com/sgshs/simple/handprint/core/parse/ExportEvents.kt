@@ -20,6 +20,9 @@ data class Visit(
     val probability: Double?,
     val candidateProbability: Double?,
 ) {
+    /** 좌표·장소 ID·시각이 로그·예외 메시지로 새지 않게 값을 싣지 않는다(decisions.md 11절). */
+    override fun toString(): String = "Visit(<redacted>)"
+
     companion object {
         const val NO_LEVEL = -1
     }
@@ -43,7 +46,10 @@ data class Activity(
     val parkingLatE7: Int?,
     val parkingLngE7: Int?,
     val parkingUtcMs: Long?,
-)
+) {
+    /** [Visit.toString] 과 같은 이유로 값을 싣지 않는다. */
+    override fun toString(): String = "Activity(<redacted>)"
+}
 
 /**
  * 경로 점 하나. 오프셋은 점 자신이 아니라 **앞 구간에서 물려받은 값**이다(decisions.md 7절).
@@ -55,7 +61,10 @@ data class PathPoint(
     val lngE7: Int,
     val offsetMinutes: Int,
     val localDate: Int,
-)
+) {
+    /** [Visit.toString] 과 같은 이유로 값을 싣지 않는다. */
+    override fun toString(): String = "PathPoint(<redacted>)"
+}
 
 /**
  * 읽은 기록을 받는 쪽. 묶음(최대 `batchSize` 건)이 차면, 그리고 끝에 남은 것이 [ExportReader.read] 안에서 불린다.

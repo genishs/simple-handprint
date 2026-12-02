@@ -286,6 +286,7 @@ class ExportReaderTest {
         )
         assertEquals(1L, s.visits)
         assertEquals(1L, s.visitsNoLevel)
+        assertEquals(Visit.NO_LEVEL, c.visits[0].hierarchyLevel)
         assertNull(c.visits[0].placeId)
         assertNull(c.visits[0].probability)
         // 시각이 숫자면 그 구간만 건너뛴다
@@ -350,6 +351,65 @@ class ExportReaderTest {
         assertEquals(listOf(540, 540, 780, 780), c.points.map { it.offsetMinutes })
         // 23:30+09 = 03:30+13(다음 날), 00:30+09(다음 날) = 04:30+13(다음 날)
         assertEquals(listOf(20250310, 20250311, 20250311, 20250311), c.points.map { it.localDate })
+    }
+
+    // ---- 자료형이 틀린 hierarchyLevel: 어떤 경우에도 -1(「모름」)이어야 한다. 0 이 되면 진짜 0 단계 방문과 키가 섞인다 ----
+
+    @Test
+    fun hierarchyLevelOfTheWrongTypeBecomesMinusOneNotZero() {
+        for (bad in listOf(""""x"""", "1.5", "null", "true", "[]", "{}", "1e999", "-1e400", "3000000000", "-0.5")) {
+            val c = Collector()
+            val s = read(doc(seg(extra = """"visit":{"hierarchyLevel":$bad,"topCandidate":{"placeLocation":{"latLng":"37.5°, 127.0°"}}}""")), c)
+            assertEquals(bad, 1L, s.visits)
+            assertEquals(bad, 1L, s.visitsNoLevel)
+            assertEquals(bad, Visit.NO_LEVEL, c.visits.single().hierarchyLevel)
+        }
+        // 정수꼴이면 그대로 쓴다(1.0 은 정수로 본다)
+        for ((text, level) in listOf("0" to 0, "1" to 1, "2.0" to 2)) {
+            val c = Collector()
+            read(doc(seg(extra = """"visit":{"hierarchyLevel":$text,"topCandidate":{"placeLocation":{"latLng":"37.5°, 127.0°"}}}""")), c)
+            assertEquals(text, level, c.visits.single().hierarchyLevel)
+        }
+    }
+
+    // ---- 경로 점이 물려받는 오프셋: 시작·끝 필드가 다르면 끝 쪽(가장 최근 상태), 끝 필드가 없으면 시작 쪽 ----
+
+    private val onePoint = """"timelinePath":[{"point":"37.5°, 127.0°","time":"2025-03-10T08:00:00.000+09:00"}]"""
+
+    private fun activityWithOffsets(startField: String, endField: String) =
+        """{"startTime":"2025-03-10T20:00:00.000+09:00","endTime":"2025-03-10T22:00:00.000+09:00",$startField$endField$okActivity}"""
+
+    @Test
+    fun pathPointsInheritTheEndOffsetWhenStartAndEndOffsetsDiffer() {
+        val c = Collector()
+        read(
+            doc(
+                activityWithOffsets(""""startTimeTimezoneUtcOffsetMinutes":540,""", """"endTimeTimezoneUtcOffsetMinutes":780,"""),
+                seg(extra = onePoint),
+            ),
+            c,
+        )
+        assertEquals("끝 쪽(780)을 물려받는다, 시작 쪽(540)이 아니다", 780, c.points.single().offsetMinutes)
+    }
+
+    @Test
+    fun pathPointsInheritTheStartOffsetWhenThereIsNoEndField() {
+        val c = Collector()
+        read(
+            doc(
+                activityWithOffsets(""""startTimeTimezoneUtcOffsetMinutes":330,""", ""),
+                seg(extra = onePoint),
+            ),
+            c,
+        )
+        assertEquals(330, c.points.single().offsetMinutes)
+    }
+
+    @Test
+    fun pathPointsInheritTheEndOffsetEvenWhenOnlyTheEndFieldExists() {
+        val c = Collector()
+        read(doc(activityWithOffsets("", """"endTimeTimezoneUtcOffsetMinutes":345,"""), seg(extra = onePoint)), c)
+        assertEquals(345, c.points.single().offsetMinutes)
     }
 
     @Test
@@ -491,12 +551,31 @@ class ExportReaderTest {
         assertNull("원인 예외를 잇지 않는다", e.cause)
     }
 
+    /**
+     * 값처럼 생긴 키 이름이 오류의 경로에 실리지 않는다 — 끝에서 끝까지(파서 + 오류 만들기) 지키는 시험이다.
+     *
+     * **`sanitizePath` 를 빼도 이 시험은 통과한다.** 지금 코드는 모르는 키를 `selectName`/`skipName` 으로만 읽고, 그러면 Moshi 가 경로에 이름 대신
+     * `null` 을 적기 때문이다(안전망이 하는 일이 없는 것이 정상이다). `sanitizePath` 자체는 [sanitizePathKeepsStructureOnly] 가 따로 지킨다.
+     * 이 시험은 그 둘 중 하나라도 깨져 키 이름이 새는 일(예: 나중에 코드가 `nextName()` 으로 이름을 읽게 됨)을 잡는다.
+     * 키 이름이 새는 자리를 여러 깊이에 두어 본다.
+     */
     @Test
-    fun keyNamesThatLookLikeValuesAreMaskedInThePath() {
-        val e = errorOf("""{"semanticSegments":[{"37.5663°, 126.9779°":{"a":""")
-        assertFalse(e.jsonPath, e.jsonPath.contains("37"))
-        assertFalse(e.jsonPath, e.jsonPath.contains("°"))
-        assertTrue(e.jsonPath, e.jsonPath.startsWith("\$.semanticSegments[0]"))
+    fun keyNamesThatLookLikeValuesNeverReachTheErrorPath() {
+        val secret = "37.5663°, 126.9779°"
+        val inputs = listOf(
+            """{"semanticSegments":[{"$secret":{"a":""",
+            """{"semanticSegments":[{"startTime":"x","visit":{"$secret":1,"topCandidate":{"$secret":{"b":""",
+            """{"semanticSegments":[{"activity":{"start":{"latLng":"37.5°, 127.0°","$secret":""",
+            """{"semanticSegments":[{"timelinePath":[{"$secret":"v","point":""",
+            """{"$secret":{"semanticSegments":[""",
+            """{"rawSignals":[{"$secret":[1,""",
+        )
+        for (input in inputs) {
+            val e = errorOf(input)
+            val shown = e.jsonPath + " " + e.message
+            assertTrue(shown, e.jsonPath.startsWith("\$"))
+            for (leak in listOf("37", "126", "°", ",")) assertFalse("$leak in $shown", shown.contains(leak))
+        }
     }
 
     @Test
