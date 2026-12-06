@@ -21,7 +21,12 @@ fun interface MapCacheCleaner {
  * 어느 스레드에서 불러도 된다. WebView 는 메인 스레드에서만 만지므로 메인으로 넘겨 끝나기를 기다린다(메인에서 부르면 바로 돈다).
  * WebView 를 한 번도 띄운 적 없는 기기에서는 WebView 를 새로 만들지 않는다(그 자료가 없다).
  */
-class MapCaches(private val context: Context, private val tiles: TileProxy) : MapCacheCleaner {
+class MapCaches(
+    private val context: Context,
+    private val tiles: TileProxy,
+    /** 지울 때 쓰는 WebView 를 만드는 곳. 시험이 `clearCache` 호출을 세는 WebView 로 갈아 끼운다. */
+    private val newWebView: (Context) -> WebView = { WebView(it) },
+) : MapCacheCleaner {
     override fun clearMapCaches() {
         tiles.clearCache()
         if (!webViewEverUsed()) return
@@ -42,7 +47,7 @@ class MapCaches(private val context: Context, private val tiles: TileProxy) : Ma
 
     private fun clearWebViewOnMain() {
         try {
-            val wv = WebView(context.applicationContext)
+            val wv = newWebView(context.applicationContext)
             try {
                 wv.clearCache(true)
                 wv.clearFormData()
