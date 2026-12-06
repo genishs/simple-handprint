@@ -109,7 +109,14 @@ class SaveIntoAppDeviceTest {
         val save = checkNotNull(saveButton()) { "저장 단추가 보여야 한다. 화면의 글자: " + visibleTexts() }
         assertTrue("저장 단추가 눌릴 수 있어야 한다", save.isEnabled)
         save.click()
-        val closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
+        var closed = dev.wait(Until.gone(By.pkg(docsPkg)), 4_000)
+        if (!closed) {
+            // 눌림이 먹히지 않은 경우(예: 「새 폴더」 실패 안내가 막 사라지는 중): 한 번 더 누른다. 어느 쪽이었는지 적어 둔다.
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("stream", "clickSave: 첫 눌림이 먹히지 않아 다시 누름 bounds=${save.visibleBounds}
+") })
+            checkNotNull(saveButton()).click()
+            closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
+        }
         assertTrue("저장 화면이 닫혀야 한다. 화면의 글자: " + visibleTexts() + " / 창: " + shell("dumpsys window windows").first.lines().filter { it.contains("documentsui") }.take(6), closed)
     }
 
