@@ -85,7 +85,8 @@ class SaveIntoAppDeviceTest {
 
     private fun docs(): String = dev.currentPackageName
 
-    private fun saveButton() = dev.wait(Until.findObject(By.pkg(docsPkg).res("android:id/button1")), 5_000)
+    /** 저장 단추: 아래 저장 막대(`container_save`) 안의 것. 대화상자의 확인 단추도 같은 `button1` 이라 막대 안에서만 찾는다. */
+    private fun saveButton() = dev.wait(Until.findObject(By.pkg(docsPkg).res(docs(), "container_save")), 5_000)?.findObject(By.res("android:id/button1"))
 
     /** 저장 화면이 이 앱의 위치에 있는가(가운데 제목에 앱 이름이 보인다). */
     private fun inOurLocation(waitMs: Long = 3_000): Boolean = dev.wait(Until.hasObject(By.pkg(docsPkg).text(appName)), waitMs)
@@ -109,7 +110,16 @@ class SaveIntoAppDeviceTest {
         assertNotNull("저장 단추", save)
         assertTrue("저장 단추가 눌릴 수 있어야 한다", save.isEnabled)
         save.click()
-        assertTrue("저장 화면이 닫혀야 한다", dev.wait(Until.gone(By.pkg(docsPkg)), 15_000))
+        val closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
+        assertTrue("저장 화면이 닫혀야 한다. 화면의 글자: " + visibleTexts(), closed)
+    }
+
+    private fun visibleTexts(): String = try {
+        val out = java.io.ByteArrayOutputStream()
+        dev.dumpWindowHierarchy(out)
+        Regex("""(?:text|content-desc)="([^"]+)"""").findAll(out.toString(Charsets.UTF_8)).map { it.groupValues[1] }.distinct().take(25).joinToString(" | ")
+    } catch (_: Exception) {
+        "(읽지 못함)"
     }
 
     private fun inboxItems(): List<String> = app.inbox.dir.listFiles()?.map { it.name }.orEmpty()
