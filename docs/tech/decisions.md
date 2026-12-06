@@ -659,7 +659,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 `openDocument` 가 「아직 `.part` 인가」를 확인하고 실제로 여는 사이에 다른 통로가 닫혀 `.part` 가 `.ready` 로 바뀌면, `MODE_CREATE` 가 켜진 `w`·`rw` 로 여는 쪽이 빈 `.part` 를 **새로 만들고**, 그 통로가 닫힐 때 `.ready` 를 덮어쓸 수 있었다. 「다 쓰고 닫힌 파일은 다시 열 수 없다」가 그 순간에는 거짓이었다.
 - **확인·통로 세기·열기를 `Inbox.openStaged` 의 한 번의 잠금 안에서 한다.** 닫기(`writeClosed`)도 같은 잠금이라 둘 사이에 끼어들지 못한다: 먼저 확인한 쪽이 열리고(그 통로가 세어져 닫는 쪽은 「아직 열린 통로가 있다」로 남긴다), 닫는 쪽이 먼저면 확인이 실패한다.
 - **열 때 `MODE_CREATE` 를 뺀다.** 어떤 이유로든 확인 뒤에 파일이 사라졌다면 빈 `.part` 가 생기는 대신 `FileNotFoundException` 이다(잠금과 별개의 두 번째 안전장치).
-- 시험 훅 `Inbox.afterStagedCheck`(확인 직후에 불림, 운영 코드는 설정하지 않음)으로 이 순서를 결정적으로 만든다: 확인 직후 다른 스레드가 닫으려 하고, 잠금이 있으면 그 스레드가 막히고(`BLOCKED`) 열기가 성공해야 한다. 잠금을 빼면 닫기가 먼저 끝나 `.ready` 가 생긴 뒤에 열린다.
+- 시험 훅 `Inbox.afterStagedCheck`(확인 직후에 불림, 운영 코드는 설정하지 않음)으로 이 순서를 결정적으로 만든다: 확인 직후 다른 스레드가 닫으려 하고, 잠금이 있으면 그 스레드가 막히고(`BLOCKED`) 열기가 성공해야 한다. 잠금을 빼면 닫기가 먼저 끝나 `.ready` 가 생긴 뒤에 열린다. 「확인 뒤 파일이 완성돼 버렸을 때 열기가 새 `.part` 를 만들지 않는다」는 JVM(Robolectric)의 가짜 열기가 만들기 비트와 상관없이 파일을 만들어 에뮬레이터 시험이 본다(JVM 은 비트가 빠지는 것만 본다).
 
 ### 프로세스가 죽은 경우 — 쓰는 앱은 성공, 우리는 닫힘을 못 받음 (후속 수정)
 쓰는 앱이 받은 것은 우리 프로세스를 거치지 않는 **파일 통로 그 자체**다. 받는 도중 우리 앱 프로세스가 죽으면(메모리 부족·강제 종료·업데이트) 쓰는 앱은 오류 없이 끝까지 써서 성공으로 끝낼 수 있지만, 닫힘 신호를 받을 우리 쪽이 없어 `.part` 가 `.ready` 로 바뀌지 못하고 남는다. 그 내용이 온전한지도 알 수 없다.
@@ -683,7 +683,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 ### 시험
 - JVM: `InboxTest`(상한·개수·ID·`.part` 정리·맡김·열기의 원자성·열린 통로 없는 `.part` 밀어내기·시작 때 끊긴 파일 치우기), `HandprintDocumentsProviderTest`(목록 비어 보임·ID·읽기·다시 열기·**닫히는 순간 끼어드는 열기**·방치된 문서 4개·manifest 권한), `InboxStartupSweepTest`(앱이 시작될 때의 정리), `InboxHandoffTest`(확인 화면 멈춤·가져온 뒤 지움·취소·JSON 아님·전부 지우기).
-- 에뮬레이터: `SaveIntoAppDeviceTest` — 시험 APK 의 다른 프로세스(`WriterActivity`, 구글 지도 역할)가 시스템 저장 화면을 열고 UiAutomator 가 위치 고르기·저장·앱 열기·「가져오기」를 누른다. 취소·두 번째 저장 시 위치 기억·새 폴더·쓰기 오류(`closeWithError`)·쓰는 앱 사망(프로세스를 죽임)·셸 거절·우리 프로세스 logcat·(옵션 `-e heavy true`) 실제 2GiB 쓰기. 변이로 각 안전장치가 시험을 깨뜨리는 것을 확인했다(PR 본문 표). 돌리는 법:
+- 에뮬레이터: `InboxOpenRaceDeviceTest`(진짜 `ParcelFileDescriptor` 로 닫히는 순간 끼어드는 열기·`MODE_CREATE` 가 빈 `.part` 를 만들지 않음 — JVM 의 가짜는 `MODE_CREATE` 없이도 파일을 만들어 이 부분을 못 본다, UiAutomator 불필요), `SaveIntoAppDeviceTest` — 시험 APK 의 다른 프로세스(`WriterActivity`, 구글 지도 역할)가 시스템 저장 화면을 열고 UiAutomator 가 위치 고르기·저장·앱 열기·「가져오기」를 누른다. 취소·두 번째 저장 시 위치 기억·새 폴더·쓰기 오류(`closeWithError`)·쓰는 앱 사망(프로세스를 죽임)·셸 거절·우리 프로세스 logcat·(옵션 `-e heavy true`) 실제 2GiB 쓰기. 변이로 각 안전장치가 시험을 깨뜨리는 것을 확인했다(PR 본문 표). 돌리는 법:
 
   ```sh
   ANDROID_SERIAL=emulator-<포트> ./gradlew :app:connectedDebugAndroidTest     -Pandroid.testInstrumentationRunnerArguments.class=com.sgshs.simple.handprint.inbox.SaveIntoAppDeviceTest     [-Pandroid.testInstrumentationRunnerArguments.heavy=true]
