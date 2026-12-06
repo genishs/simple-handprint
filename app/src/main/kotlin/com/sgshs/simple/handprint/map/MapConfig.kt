@@ -31,7 +31,7 @@ object MapConfig {
     const val REPO_URL = "https://github.com/genishs/simple-handprint"
 
     // 지도 위에 항상 보이는 출처 문구(decisions.md 9절 「출처 표시」)는 화면 문구라 문자열 자원이다:
-    // `map_attribution_osm`·`map_attribution_terrain`(res/values/strings.xml). 코드에 한국어·영어 화면 문구를 두지 않는다(decisions.md 12절).
+    // `map_attribution_osm`·`map_attribution_terrain`(res/values/strings.xml). 코드에 한국어·영어 화면 문구를 두지 않는다(decisions.md 13절).
 
     /**
      * 정보 화면에 싣는 지형 자료 출처 전문(영어 원문 그대로). 근거: tilezen 출처 문서의

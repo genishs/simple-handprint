@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * - 기록의 시각은 **그 기록의 현지 오프셋**으로 보인다(구글 타임라인과 같다, decisions.md 7절). 폰의 현재 시간대로 바꾸지 않는다.
  * - 가져오기 기간처럼 오프셋이 따로 없는 UTC 시각은 **폰의 시간대**로 본다.
- * - **표기(연·월·일·요일·시각의 순서와 글자)는 기기 언어(locale)를 따른다**(decisions.md 12절). 고정 패턴(`yyyy년 M월`)을 쓰지 않고,
+ * - **표기(연·월·일·요일·시각의 순서와 글자)는 기기 언어(locale)를 따른다**(decisions.md 13절). 고정 패턴(`yyyy년 M월`)을 쓰지 않고,
  *   ICU 의 「뼈대(skeleton)」로 그 언어의 가장 알맞은 패턴을 얻는다(`yMMMMd` → 한국어 「2026년 12월 3일」, 영어 「December 3, 2026」).
  *   시각의 12/24시간제는 [DisplayStyle.is24Hour](폰 설정)를 따른다.
  * 날짜는 `yyyyMMdd` 정수다.

@@ -568,6 +568,53 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 ---
 
+## 13. 다국어 (i18n)
+
+소유자 결정: **0.1 에서는 구조만 만든다. 번역은 0.4~0.5 에서 문구를 다듬은 뒤 한다.** 이 절은 지금 무엇이 되어 있고, 번역을 더할 때 무엇을 하고, 무엇이 아직 정해지지 않았는지를 적는다.
+
+### 지금(0.1, T9b)의 상태
+- **문구는 한국어 하나다.** `app/src/main/res/values/strings.xml` 이 유일한 문구 파일이고 번역 파일(`values-xx/`)은 없다. 이 단계에서 번역 파일을 더하지 않는다.
+- **화면에 나오는 문구는 전부 문자열 자원에서 온다.** 지도 출처 문구(`map_attribution_*`)와 정보 화면의 라이선스 목록 이름처럼 코드 상수에 있던 것도 자원으로 옮겼다. 고유명사·법적 문구는 `translatable="false"` 자원(예: `© OpenStreetMap contributors`, `Room`)이고, 지형 자료 출처 전문(`MapConfig.TERRAIN_ATTRIBUTIONS`)은 영어 원문 그대로 둔다(번역 대상이 아니다 — 9절 「출처 표시」).
+- **지키는 장치: `HardcodedUiStringsTest`(JVM).** `Text("…")`·`contentDescription = "…"`(그리고 `stateDescription`·`label`·`placeholder`·`title`·`supportingText`, `Toast.makeText(…, "…", …)`)의 리터럴에 한글·영문 글자가 있으면, 그리고 `ui/`·`map/`·`MainActivity.kt` 의 어떤 문자열 리터럴에든 한글이 있으면 실패한다. 템플릿·기호뿐인 리터럴(`"← "`, `"$a · $b"`, `"• $line"`)은 통과한다. **한계(거짓 음성):** 글자 훑기라 파서가 아니다 — `Text` 의 첫 인자가 아닌 리터럴, 변수에 담았다가 넘긴 영어 문구, `ui/`·`map/` 밖(`importer/`·`data/`)에서 만들어 화면에 낸 문구는 못 잡는다(영어 문구를 상수로 두지 않는 것은 코드 검토 몫이다). 자세한 한계는 시험 파일 머리말에 있다.
+- **날짜·시각·요일·숫자는 기기 언어(locale)를 따른다**(`DisplayFormat`). 고정 패턴(`yyyy년 M월`)을 쓰지 않고 ICU 의 「뼈대(skeleton)」로 그 언어의 가장 알맞은 패턴을 얻는다. 언어는 화면 구성의 첫 언어(`resources.configuration.locales[0]`)라서, 나중에 앱별 언어(아래)를 켜면 그대로 따라간다.
+
+  | 쓰는 곳 | 뼈대 | 한국어 | 영어(미국) |
+  |---|---|---|---|
+  | 홈·이력·가져오기의 날짜 | `yMMMMd` | 2026년 12월 3일 | December 3, 2026 |
+  | 달력 제목 | `yMMMM` | 2026년 12월 | December 2026 |
+  | 달력 칸의 읽기 설명 | `MMMMd` | 12월 3일 | December 3 |
+  | 하루 화면 제목(날짜·요일) | `yMMMMEd` | 2026년 12월 3일 (목) | Thu, December 3, 2026 |
+  | 달력 요일 머리줄 | `EEE` | 일 월 화 수 목 금 토 | Sun … Sat |
+  | 다른 날의 시각 앞에 붙는 짧은 날짜 | `Md` | 12. 3. | 12/3 |
+  | 시각 | `Hm`(24시간제)·`hm`(12시간제) | 09:00 · 오전 9:00 | 09:00 · 9:00 AM |
+
+  - **한국어 표기는 T9b 이전과 같다**(연·월·일·요일 문구, 「일 월 화 수 목 금 토」). 의도해서 달라진 것은 둘이다. ① 짧은 날짜가 「12/3」에서 한국어의 일반 표기 「12. 3.」으로 바뀌었다. ② **시각의 12/24시간제는 폰 설정(`DateFormat.is24HourFormat`)을 따른다** — 예전에는 늘 24시간제였다. 폰이 12시간제면 한국어 화면에도 「오전 9:00」이 보인다.
+  - 기록의 시각은 여전히 **그 기록의 현지 오프셋**으로 보인다(7절). 바뀐 것은 글자 모양뿐이다.
+  - 숫자(건수·거리)도 기기 언어의 구분 기호를 쓴다(`NumberFormat` 에 언어를 명시: 독일어면 `1.234`·`1,5 km`).
+- **건수·시간은 `plurals`.** 셀 수 있는 이름 앞의 수(`방문 N건`, `N시간`, …)는 복수형 규칙이 언어마다 달라서 `plurals` 자원이다. 한국어는 `other` 하나뿐이다. 건수 셋을 한 줄로 잇는 문구(홈의 합계·하루 요약)는 건수마다 `plurals` 하나씩을 만들어 `counts_summary` 로 잇는다. 이 줄의 번호 붙은 인자(`%1$s`)는 번역 때 자리를 바꿀 수 있다.
+- **아직 구조 밖에 있는 것:** `wipe_left_body`·`home_last_import`·`history_counts` 처럼 라벨 뒤에 수가 오는 문구는 하나의 문자열에 수 여럿이 들어 있다(라벨-값 꼴이라 복수형이 필요 없는 곳이 많다). 번역할 때 언어가 복수형을 요구하면 위처럼 쪼갠다. 앱 이름·스토어 설명·처리방침은 이 절의 범위 밖이다. 지도 페이지(`assets/map`)에는 화면 문구가 없다(문구는 모두 앱 화면 요소다).
+
+### 번역 파일이 생기면 기본(`values/`)은 무엇인가 [제안 — 소유자 확인 대기]
+안드로이드는 기기 언어의 폴더(`values-ja/` 등)가 없으면 `values/`(기본)로 돌아간다. 그래서 **번역을 더하는 때 `values/` 를 영어로 바꾸고, 한국어는 `values-ko/` 로 옮긴다**를 제안한다.
+- 이유: 번역이 없는 언어(예: 일본어 폰)의 사용자가 한국어보다 영어를 읽을 가능성이 높다. 기본이 한국어면 지원하지 않는 모든 언어에서 한국어가 나온다.
+- 반대 선택(`values/` 를 한국어로 유지하고 영어를 `values-en/` 에): 한국어가 원문이라 번역 누락 때 한국어로 보이므로 한국 사용자에게는 안전하지만, 위 이유로 그 밖의 언어 사용자에게는 나쁘다. 소유자가 한국어 사용자만 보고 있다면 이쪽도 맞다.
+- 바꿀 때 할 일: ① 지금의 `values/strings.xml` 을 그대로 `values-ko/strings.xml` 로 복사한다 ② `values/` 를 영어로 번역한다 ③ `translatable="false"` 자원은 `values/` 에만 둔다 ④ **한국어 문구를 글자 그대로 단언하는 시험**(`ExportGuideUiTest` 의 메뉴 경로, `MapPanelUiTest` 의 출처 문구, `LocaleDisplayTest` 의 한국어 시험)이 영어 기본에서 깨지지 않게 로케일을 `ko` 로 고정한다 ⑤ 린트 `MissingTranslation` 을 오류로 올린다.
+
+### 앱별 언어(`localeConfig`) — 나중에
+- 0.1~0.3 에는 넣지 않는다. 앱 언어는 폰의 시스템 언어를 따른다.
+- 번역이 생기는 0.4~0.5 에서: `res/xml/locales_config.xml`(지원 언어 목록)을 만들고 manifest `<application android:localeConfig="@xml/locales_config">` 로 건다. AGP 의 `androidResources { generateLocaleConfig = true }` 와 `res/resources.properties`(`unqualifiedResLocale=…` — 위 결정의 기본 언어)로 목록을 자원 폴더에서 만들 수 있다. 이러면 안드로이드 13(API 33) 이상에서는 시스템 설정의 「앱별 언어」 화면에서 이 앱의 언어를 따로 고를 수 있다.
+- 안드로이드 12 이하에서 앱 안에서 언어를 고르게 하려면 AppCompat(`AppCompatActivity`·`AppCompatDelegate.setApplicationLocales`)가 필요한데, 지금 액티비티는 `ComponentActivity`(Compose)라 구조를 바꿔야 한다. 앱 안 언어 선택기는 소유자가 원할 때 따로 정한다.
+- 확인할 것: 앱별 언어를 켜면 `Locale.getDefault()` 를 쓰는 곳(`count()` 의 기본 인자)이 그 언어를 따르는지. 날짜·거리 표기는 구성의 언어를 직접 읽으므로 따라간다.
+
+### 번역할 때(0.4~0.5) 주의
+- **문구를 다듬은 뒤에 번역한다.** 문구가 바뀌면 모든 언어 파일을 다시 고쳐야 한다.
+- 번호 붙은 인자(`%1$s`)의 순서는 번역에서 바꿀 수 있다. 인자 수·종류는 바꾸지 않는다.
+- **내보내기 안내의 메뉴 이름은 번역이 아니라 확인이다.** 사용자의 폰이 영어면 구글 메뉴 이름도 영어이므로(`Export Timeline data`), 각 언어의 실제 구글 메뉴 이름을 그 언어 폰에서 보고 적는다. 기계 번역으로 메뉴 이름을 만들지 않는다(확인하지 못한 메뉴 경로를 지어 적지 않는다는 원칙은 번역에서도 같다).
+- 복수형은 언어의 규칙에 맞는 항목(`one`·`few`·`many` 등)을 더한다.
+- 번역 파일이 생기면 「`values-xx/` 의 키가 기본과 같은가」를 보는 시험(JVM, 자원 파일 비교)을 더한다.
+
+---
+
 ## 결정 기록
 
 | 번호 | 항목 | 결정 |
@@ -579,3 +626,5 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 | D5 | MapLibre 아티팩트와 권한 | ~~`android-sdk-opengl`(Vulkan 필수 아님)~~ — D7 로 MapLibre 를 쓰지 않아 아티팩트 결정은 효력이 없다. 위치 둘·Wi-Fi 상태 권한을 `tools:node="remove"` 로 지우는 줄은 남긴다(11절) |
 | D6 | 합치기 키의 빈틈 | 경로 점 키 = (시각, 좌표). 한 파일 안 키 겹침은 먼저 나온 것을 쓰고 「파일 내 중복」·「키 충돌」로 센다. `hierarchyLevel` 없는 방문은 `-1` 로 넣는다(6절) |
 | D7 | 지도 엔진: MapLibre Native → CesiumJS(WebView) | 하루 지도는 **앱 안 WebView + CesiumJS**(assets 에 넣음, 실행 중 CDN 로드 없음, Cesium ion 토큰 없음) + 지형 Mapzen terrarium 타일(AWS S3) + 배경 OSM 래스터 타일(`tile.openstreetmap.org`). 이유: MapLibre Native Android 는 3D 지형을 그리지 못한다(스타일 명세 `terrain` 지원 표에서 Android ❌, maplibre-native #252). 함께 정한 것: OSM 요청은 앱이 가로채 앱 User-Agent 로 받는다, ion 로고는 띄우지 않는다, 권한 허용 목록에서 `ACCESS_NETWORK_STATE` 를 뺀다, OSM 사용량 제한은 막히면 그때 정한다(9절·10절·11절) |
+| D8 | 다국어(i18n) | **0.1 은 구조만, 번역은 0.4~0.5 에서 문구를 다듬은 뒤.** 화면 문구는 전부 문자열 자원(`HardcodedUiStringsTest` 가 지킴), 날짜·시각·숫자는 기기 언어를 따름, 건수·시간은 plurals. 번역 파일이 생길 때 `values/` 기본을 영어로 하자는 제안은 소유자 확인 대기, 앱별 언어(`localeConfig`)는 그때 같이(13절) |
+| D9 | 내보내기 안내 | **글로만 안내한다**(구글 화면 캡처·로고 없음). 확인된 메뉴 길 둘(A: 위치 → 위치 서비스 → 타임라인, B: 위치 정보 → 맨 아래 타임라인)과 「메뉴 이름은 폰·판마다 다를 수 있음」을 적고, 확인하지 못한 설정(자동 삭제·구글 백업)의 메뉴 경로는 지어 적지 않는다. 「위치 설정 열기」는 `ACTION_LOCATION_SOURCE_SETTINGS` → `ACTION_SETTINGS` → 안내 문구 순이고 구글 앱 내부 화면으로 가는 비공식 인텐트·권한은 쓰지 않는다(0.1-plan.md T9b) |

@@ -8,7 +8,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * **화면 문구는 전부 문자열 자원(`res/values/strings.xml`)에서 온다**(0.1-plan.md T9b, decisions.md 12절). 코드에 한국어·영어 문구가 박혀 있으면
+ * **화면 문구는 전부 문자열 자원(`res/values/strings.xml`)에서 온다**(0.1-plan.md T9b, decisions.md 13절). 코드에 한국어·영어 문구가 박혀 있으면
  * 나중에 번역 파일을 더해도 그 문구만 번역되지 않는다. 이 시험은 소스를 글자로 훑어 그런 문구가 생기면 실패한다.
  *
  * 두 가지를 본다.

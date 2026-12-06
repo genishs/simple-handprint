@@ -35,7 +35,7 @@
     <string name="loading">불러오는 중…</string>
     <string name="load_failed">불러오지 못했습니다.</string>
 
-    <!-- 날짜·시각은 문자열 자원이 아니라 기기 언어(locale)로 만든다(DisplayFormat, decisions.md 12절). -->
+    <!-- 날짜·시각은 문자열 자원이 아니라 기기 언어(locale)로 만든다(DisplayFormat, decisions.md 13절). -->
 
     <!-- 홈(T8) -->
     <string name="home_summary_title">가진 기록</string>

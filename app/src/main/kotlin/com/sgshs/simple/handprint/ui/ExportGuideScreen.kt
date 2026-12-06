@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,12 +100,12 @@ internal fun ExportGuideContent(
 }
 
 @Composable
-private fun Heading(titleRes: Int) {
+private fun Heading(@StringRes titleRes: Int) {
     Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
 }
 
 @Composable
-private fun PathCard(titleRes: Int, stepsRes: Int, extra: Int?, tag: String) {
+private fun PathCard(@StringRes titleRes: Int, @StringRes stepsRes: Int, @StringRes extra: Int?, tag: String) {
     Card(modifier = Modifier.fillMaxWidth().testTag(tag)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
@@ -115,7 +116,7 @@ private fun PathCard(titleRes: Int, stepsRes: Int, extra: Int?, tag: String) {
 }
 
 @Composable
-private fun Tip(titleRes: Int, bodyRes: Int) {
+private fun Tip(@StringRes titleRes: Int, @StringRes bodyRes: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(bodyRes))
