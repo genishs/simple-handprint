@@ -134,7 +134,7 @@ class HandprintDocumentsProviderTest {
                 "queryDocument" to { provider.queryDocument(id, null) },
                 "openDocument" to { provider.openDocument(id, "w", null) },
                 "deleteDocument" to { provider.deleteDocument(id) },
-                "queryChild" to { provider.queryChildDocuments(id, null, null) },
+                "queryChild" to { provider.queryChildDocuments(id, null, null as String?) },
                 "createIn" to { provider.createDocument(id, "application/json", "a.json") },
             )) {
                 try {
@@ -155,7 +155,7 @@ class HandprintDocumentsProviderTest {
         val id2 = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "b.json")
         writeThrough("w", id2, "{}".toByteArray())
         awaitReady()
-        provider.queryChildDocuments(HandprintDocumentsProvider.DIR_ID, null, null).use { assertEquals("쓰는 중이든 받아 둔 것이든 안 보인다", 0, it.count) }
+        provider.queryChildDocuments(HandprintDocumentsProvider.DIR_ID, null, null as String?).use { assertEquals("쓰는 중이든 받아 둔 것이든 안 보인다", 0, it.count) }
         try {
             provider.deleteDocument(HandprintDocumentsProvider.DIR_ID)
             fail("폴더가 지워졌다")
