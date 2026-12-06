@@ -79,6 +79,18 @@ class TileProxyTest {
     }
 
     @Test
+    fun theProductionBasesAreHttpsAndExactlyTheTwoProviderHosts() {
+        // 시험이 로컬 서버 주소를 넣는 바로 그 생성자의 기본값이 배포 앱이 쓰는 값이다(HandprintApp 은 기본값을 쓴다).
+        val defaults = TileProxy(tmp.newFolder(), ua).bases
+        assertEquals(
+            mapOf(TileHost.OSM to "https://tile.openstreetmap.org", TileHost.TERRAIN to "https://s3.amazonaws.com"),
+            defaults,
+        )
+        assertTrue(defaults.values.all { it.startsWith("https://") && it.removePrefix("https://").all { c -> c.isLowerCase() || c == '.' || c.isDigit() } })
+        assertEquals(setOf(TileHost.OSM, TileHost.TERRAIN), defaults.keys)
+    }
+
+    @Test
     fun theResponseCarriesCorsHeadersAndTheServersContentType() {
         val r = proxy().handle(TileHost.OSM, "GET", "/1/0/0.png")
         assertEquals("image/png", r.mimeType)

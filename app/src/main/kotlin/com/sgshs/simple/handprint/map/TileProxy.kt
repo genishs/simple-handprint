@@ -21,6 +21,7 @@ enum class TileHost { OSM, TERRAIN }
  * - **헤더는 `User-Agent`([MapConfig.userAgent])와 `Accept` 둘만 우리가 쓴다.** Referer·`Origin`·`X-Requested-With`·Client Hints(`Sec-CH-UA*`)·`Accept-Language`·쿠키는 붙지 않는다
  *   (WebView 가 직접 보내면 붙는다 — T9 트래픽 확인에서 지형 요청으로 확인했다). `Cache-Control: no-cache` 류도 보내지 않는다(OSM 정책 3.2).
  *   플랫폼이 붙이는 것은 `Host`·`Connection`·`Accept-Encoding: gzip` 뿐이다.
+ * - **리다이렉트(3xx)는 따라가지 않는다**: 502 로 답하고, 오프라인 세기에는 넣지 않는다(서버는 답했다). 이유는 decisions.md 9절 「리다이렉트」.
  * - 디스크 캐시(`HttpResponseCache`, 상한 [CACHE_MAX_BYTES], 두 제공자 합계)가 서버 캐시 헤더(`Cache-Control`·`Expires`·`ETag`·`Last-Modified`)를 따르고,
  *   만료된 타일은 조건부 요청으로 확인한다. 미리 받기·오프라인 보관은 없다: 화면이 부른 타일만 받는다. 만료를 무시하고 붙잡는 설정(`max-stale`·`only-if-cached`)도 쓰지 않는다.
  * - 돌려주는 응답에 CORS 헤더를 붙인다(페이지는 가짜 출처 `https://appassets.androidplatform.net` 에서 연다).
@@ -31,10 +32,8 @@ enum class TileHost { OSM, TERRAIN }
 class TileProxy(
     private val cacheDir: File,
     private val userAgent: String,
-    private val bases: Map<TileHost, String> = mapOf(
-        TileHost.OSM to "https://${MapConfig.OSM_HOST}",
-        TileHost.TERRAIN to "https://${MapConfig.TERRAIN_HOST}",
-    ),
+    /** 제공자별 주소(스킴+호스트). 배포 앱은 기본값 — **둘 다 `https://` 의 정해진 호스트** — 을 쓴다. 시험만 로컬 서버 주소를 넣는다. */
+    internal val bases: Map<TileHost, String> = DEFAULT_BASES,
 ) {
     private val lock = Any()
     private var consecutiveFailures = 0
@@ -69,7 +68,14 @@ class TileProxy(
         conn.setRequestProperty("User-Agent", userAgent)
         conn.setRequestProperty("Accept", "image/png,image/*;q=0.8")
         val code = conn.responseCode
+        // 서버가 답했으니 연결은 된 것이다 — 3xx 도 HTTP 오류(429 등)와 같이 「오프라인」 세기에 넣지 않는다(decisions.md 9절 「리다이렉트」).
         recordResult(connected = true)
+        if (code in 300..399) {
+            // 따라가지 않는다: 타일 서버의 정상 응답에 리다이렉트는 없고, 따라가면 앱이 정한 헤더(User-Agent)를 들고 모르는 호스트로 나가게 된다.
+            // WebResourceResponse 는 3xx 상태를 거부하므로(생성자가 던진다) 우연히 502 가 되던 것을 여기서 일부러 502 로 답한다. Location 값은 보지도 로그에 남기지도 않는다.
+            conn.disconnect()
+            return empty(502, "Bad Gateway")
+        }
         if (code != HttpURLConnection.HTTP_OK) {
             val reason = conn.responseMessage?.takeIf { it.isNotBlank() } ?: "Error"
             conn.disconnect()
@@ -138,6 +144,11 @@ class TileProxy(
     )
 
     companion object {
+        internal val DEFAULT_BASES: Map<TileHost, String> = mapOf(
+            TileHost.OSM to "https://${MapConfig.OSM_HOST}",
+            TileHost.TERRAIN to "https://${MapConfig.TERRAIN_HOST}",
+        )
+
         /** 두 제공자 합계(OSM 배경 + 지형). 지형 타일이 PNG 한 장 수십~백 KB 라 OSM 쪽만 50MB 로 잡으면 지형이 밀어낸다. */
         const val CACHE_MAX_BYTES = 100L * 1024 * 1024
         const val FAILING_AFTER = 3
