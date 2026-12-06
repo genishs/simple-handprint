@@ -22,6 +22,18 @@ interface ImportSource {
     val sizeBytes: Long?
 
     fun open(): InputStream
+
+    /**
+     * 사용자가 직접 고르거나 다른 앱이 보낸 것이 아니라, **이 앱을 저장 위치로 골라 저장된** 파일인가(받은 파일함, [com.sgshs.simple.handprint.inbox.Inbox]).
+     * 확인 화면의 안내 문구만 달라진다. 확인 단계 자체는 똑같이 거친다.
+     */
+    val savedInApp: Boolean get() = false
+
+    /**
+     * 이 소스를 쓸 일이 **끝났을 때 한 번** 불린다(가져오기가 끝났거나, 확인 화면에서 버려졌거나, 다른 파일로 대체됐을 때 — 성공·실패·취소 모두).
+     * 앱이 맡아 둔 파일이면 여기서 지운다. 기본은 아무것도 안 한다. IO 스레드에서 불린다.
+     */
+    fun release() {}
 }
 
 /**
