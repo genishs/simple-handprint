@@ -108,4 +108,14 @@ class DisplayFormatDeviceTest {
         val fa = DisplayFormat.fullDate(20261203, Locale.forLanguageTag("fa-IR"))
         assertTrue("페르시아어는 페르시아 숫자: $fa", fa.contains("۲۰۲۶") && !fa.contains("2026"))
     }
+
+    @Test
+    fun theLegacyThaiVariantShowsAGregorianYearInThaiDigits() {
+        // 자바의 옛 변형 th_TH_TH 는 태국 숫자를 부른다. 숫자는 언어가 주는 대로(๒๐๒๖), 연도는 양력이다(불기 ๒๕๖๙ 가 아니다).
+        val th = Locale("th", "TH", "TH")
+        val text = DisplayFormat.fullDate(20261203, th)
+        assertTrue(text, text.endsWith("๒๐๒๖"))
+        assertFalse(text, text.contains("๒๕๖๙"))
+        assertTrue(DisplayFormat.monthYear(2026, 12, th).endsWith("๒๐๒๖"))
+    }
 }
