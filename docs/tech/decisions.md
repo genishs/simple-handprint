@@ -661,14 +661,21 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - 거절하는 대신 「성공한 척」(같은 폴더를 돌려줌)하는 길은 쓰지 않는다. 사용자가 이름을 적은 폴더가 실제로는 없는데 만든 것처럼 보이면 오히려 혼란이다.
 
 ### 알려진 한계
-- **다른 앱의 「파일 열기」 화면에도 이 위치가 (빈 채로) 보인다.** 위치 목록은 호출한 화면의 종류(저장·열기)를 알려 주지 않아 만들기 전용으로 숨길 수 없다. 열어 보면 「항목 없음」이다. 노출은 없다.
+- **다른 앱의 「파일 열기」 화면에도 이 위치가 (빈 채로) 보인다.** 위치 목록은 호출한 화면의 종류(저장·열기)를 알려 주지 않아 만들기 전용으로 숨길 수 없다. 에뮬레이터에서 확인: 열기 화면의 「다른 앱의 파일 찾아보기」 아래에 이 앱 이름으로 보인다. 열어 보면 비어 있다(목록이 언제나 빈다). 노출은 없다.
 - 위치 이름은 앱 이름과 같다(자원). 구글 화면의 저장 위치 목록은 폰 제조사 화면마다 ☰ 메뉴 안에 있을 수 있다(안내 화면이 말한다).
 - 저장 위치로 받은 파일은 앱이 열려 있을 때만 확인 화면에 오른다(백그라운드에서 화면을 띄울 수 없다).
 - `closeWithError`·쓰는 앱 사망 경로는 JVM(Robolectric)에서는 시험하지 못한다(진짜 `ParcelFileDescriptor` 통신 채널이 필요하다). 에뮬레이터 시험이 맡는다.
 
 ### 시험
 - JVM: `InboxTest`(상한·개수·ID·`.part` 정리·맡김), `HandprintDocumentsProviderTest`(목록 비어 보임·ID·읽기·다시 열기·manifest 권한), `InboxHandoffTest`(확인 화면 멈춤·가져온 뒤 지움·취소·JSON 아님·전부 지우기).
-- 에뮬레이터: `SaveIntoAppDeviceTest` — 시험 APK 의 다른 프로세스(`WriterActivity`, 구글 지도 역할)가 시스템 저장 화면을 열고 UiAutomator 가 위치 고르기·저장·앱 열기·「가져오기」를 누른다. 취소·두 번째 저장 시 위치 기억·새 폴더·쓰기 오류·쓰는 앱 사망·셸 거절·로그·(옵션) 2GiB. 변이로 각 안전장치가 시험을 깨뜨리는 것을 확인했다(PR 본문 표).
+- 에뮬레이터: `SaveIntoAppDeviceTest` — 시험 APK 의 다른 프로세스(`WriterActivity`, 구글 지도 역할)가 시스템 저장 화면을 열고 UiAutomator 가 위치 고르기·저장·앱 열기·「가져오기」를 누른다. 취소·두 번째 저장 시 위치 기억·새 폴더·쓰기 오류(`closeWithError`)·쓰는 앱 사망(프로세스를 죽임)·셸 거절·우리 프로세스 logcat·(옵션 `-e heavy true`) 실제 2GiB 쓰기. 변이로 각 안전장치가 시험을 깨뜨리는 것을 확인했다(PR 본문 표). 돌리는 법:
+
+  ```sh
+  ANDROID_SERIAL=emulator-<포트> ./gradlew :app:connectedDebugAndroidTest     -Pandroid.testInstrumentationRunnerArguments.class=com.sgshs.simple.handprint.inbox.SaveIntoAppDeviceTest     [-Pandroid.testInstrumentationRunnerArguments.heavy=true]
+  ```
+  - 쓰는 앱(`WriterActivity`)은 **자바**다 — 별도 프로세스(`:writer`)는 앱의 Kotlin 표준 라이브러리를 싣지 않아 Kotlin 으로 쓰면 그 프로세스에서 죽는다. 계측 시험 코드는 앱의 uid 로 돌아 시험 APK 의 액티비티를 시작하려면 `exported` 여야 한다(시험 APK 에만 있다).
+  - 시스템 저장 화면의 **자원 이름**(`container_save`·`roots_list`·`option_menu_create_dir`)과 앱 이름으로 찾고 화면 글자에는 기대지 않는다. 저장 화면이 아예 안 뜨면 실패한다(건너뛰지 않는다). 위치 목록 단추를 못 알아보면 건너뛰고 수동 확인으로 대신한다.
+  - 한계: 구글 지도 자체가 아니라 시험 APK 의 쓰는 앱이다(같은 길 — 다른 패키지·다른 프로세스·URI 권한 — 이지만 구글 앱의 쓰는 방식이 `rw`·청크 크기 등에서 다를 수 있다). 실제 구글 지도로 하는 확인은 소유자의 폰이다.
 
 ---
 
