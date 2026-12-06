@@ -34,7 +34,7 @@ internal const val EXPORT_HELP_URL = "https://support.google.com/gmm/answer/6235
 
 /**
  * 내보내기 안내(0.1-plan.md T9b): 구글 지도 타임라인에서 파일을 내보내 이 앱으로 가져오는 길을 **글로만** 안내한다(구글 화면 캡처·로고 없음).
- * 메뉴 이름은 폰·안드로이드 판마다 다를 수 있다는 말과 함께 두 길(A·B)을 적고, 함께 해 두면 좋은 구글 쪽 설정과
+ * 메뉴 이름은 폰·안드로이드 판마다 다를 수 있다는 말과 함께 두 길(A·B)을 적고, 가져오는 법은 두 방법(1: 저장 위치로 이 앱 고르기, 2: 다른 곳에 저장한 뒤 고르기·공유)으로 적고(T9c), 함께 해 두면 좋은 구글 쪽 설정과
  * 「이 앱의 백업은 구글 지도로 되돌려 넣을 수 없다」를 알린다. 자동 삭제·구글 백업 설정의 정확한 메뉴 경로는 확인하지 못해 적지 않았다.
  * 「위치 설정 열기」는 [SettingsLauncher] 가 공식 설정 화면만 연다.
  */
@@ -84,8 +84,23 @@ internal fun ExportGuideContent(
             HorizontalDivider()
 
             Heading(R.string.guide_step2_title)
-            Text(stringResource(R.string.guide_step2_save))
-            Text(stringResource(R.string.guide_step2_share))
+            val appName = stringResource(R.string.app_name)
+            // 방법 1: 이 앱을 저장 위치로 고른다(T9c). 방법 2: 다른 곳에 저장한 뒤 고르거나 공유.
+            Card(modifier = Modifier.fillMaxWidth().testTag("guide-method-1")) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.guide_method1_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.guide_method1_steps, appName))
+                    Text(stringResource(R.string.guide_method1_next_time))
+                    Text(stringResource(R.string.guide_method1_note), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth().testTag("guide-method-2")) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.guide_method2_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.guide_step2_save))
+                    Text(stringResource(R.string.guide_step2_share, appName))
+                }
+            }
             HorizontalDivider()
 
             Heading(R.string.guide_step3_title)

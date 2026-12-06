@@ -68,5 +68,21 @@
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+
+        <!--
+            저장 위치 제공자(spike): 시스템 저장 화면(ACTION_CREATE_DOCUMENT)의 위치 목록에 이 앱이 오른다.
+            권한: 이 제공자를 부를 수 있는 것은 MANAGE_DOCUMENTS 를 가진 시스템 문서 화면뿐이다(서명 권한 — 우리가 uses-permission 으로 받지 않는다. 일반 앱은 직접 못 부른다).
+            밖에 보이는 것은 「받은 파일」 폴더 하나(항상 빈 것처럼 보임)이고 기록·원본·DB 는 닿지 않는다. 자세한 규칙은 HandprintDocumentsProvider.
+        -->
+        <provider
+            android:name=".inbox.HandprintDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>
