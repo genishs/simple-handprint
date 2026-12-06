@@ -140,9 +140,10 @@ class MapPanelUiTest {
     }
 
     @Test
-    fun theAttributionTextsAreTheOnesInMapConfig() {
-        assertEquals("© OpenStreetMap contributors", MapConfig.ATTRIBUTION_OSM)
-        assertEquals("지형: Mapzen, USGS 외", MapConfig.ATTRIBUTION_TERRAIN)
+    fun theAttributionTextsAreResourcesAndTheLinksAreFixedAddresses() {
+        // 출처 문구는 화면 문구라 자원이다(코드에 둘 수 없다 — HardcodedUiStringsTest). 저작권 표시 문구 자체는 그대로여야 한다.
+        assertEquals("© OpenStreetMap contributors", context.getString(R.string.map_attribution_osm))
+        assertEquals("지형: Mapzen, USGS 외", context.getString(R.string.map_attribution_terrain))
         assertEquals("https://www.openstreetmap.org/copyright", MapConfig.OSM_COPYRIGHT_URL)
         assertEquals("https://www.openstreetmap.org/fixthemap", MapConfig.OSM_FIXTHEMAP_URL)
         assertEquals("simple-handprint/0.1.1 (+https://github.com/genishs/simple-handprint)", MapConfig.userAgent("0.1.1"))

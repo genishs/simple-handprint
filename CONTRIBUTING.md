@@ -59,6 +59,7 @@
 - `:app` 은 안드로이드 SDK(platform 36)가 필요하다(`ANDROID_HOME` 또는 `local.properties` 의 `sdk.dir`, 후자는 커밋 금지). CI 와 같은 검사: `./gradlew :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions`. `:app:testDebugUnitTest` 는 Room DB 시험을 Robolectric 으로 JVM 에서 돌린다(시험용 안드로이드 jar 를 `~/.m2` 로 내려받는다).
 - `:app:checkPermissions` 는 병합 manifest 에 허용 목록(`INTERNET`, 앱 내부 서명 권한) 밖의 권한이나 `required=true` 인 `uses-feature` 가 없는지 본다. (지도 엔진을 바꾸며 `ACCESS_NETWORK_STATE` 를 목록에서 뺐고, 코드의 목록 `app/build.gradle.kts` 의 `allowedPermissions` 에서도 지도를 넣은 T9 에서 뺐다. 목록과 같은지는 `aapt2 dump permissions` 로도 본다.) `:app:checkDependencyDenylist` 는 통계·오류 수집·광고 라이브러리와 GPL 계열 의존성을 막는다. 근거는 [decisions.md](docs/tech/decisions.md) 10·11절이다.
 - 지도 엔진 CesiumJS 는 Gradle 의존성이 아니라 `app/src/main/assets/map/cesium/` 에 받은 그대로 들어 있다(판 고정). 판·출처·SHA-256 은 그 폴더의 `BUNDLE.md` 에 있고, 공식 배포본과 바이트까지 같은지는 `sh scripts/verify-cesium-bundle.sh` 로 대조한다. 이 폴더의 파일을 고치거나 판을 올리는 PR 은 그 결과를 PR 본문의 「시험 방법」에 적는다(근거는 [decisions.md](docs/tech/decisions.md) 9절 「번들」).
+- **화면 문구는 코드에 직접 쓰지 않는다.** `res/values/strings.xml` 에 두고 `stringResource`·`getString` 으로 쓴다(`Text("…")` 처럼 문구를 박으면 `HardcodedUiStringsTest` 가 실패한다). 날짜·시각·숫자는 `DisplayFormat`·`count()` 로 만들어 기기 언어를 따르게 하고, 건수 문구는 `plurals` 로 둔다(번역은 0.4~0.5 에 더한다, [decisions.md](docs/tech/decisions.md) 13절).
 - CI 는 느린 `:core:largeFileTest`(합성 150MB, 힙 64MB 메모리 시험)를 돌리지 않는다. **파서(`:core` 의 `parse` 패키지)를 바꾸는 PR 은 `./gradlew :core:largeFileTest` 를 손으로 돌려 그 결과(통과 여부)를 PR 본문의 「시험 방법」에 적는다.**
 
 ## 버전

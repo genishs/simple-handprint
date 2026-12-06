@@ -96,7 +96,7 @@ private fun Running(p: ImportProgress, onCancel: () -> Unit) {
     val label = when {
         p.phase == ImportProgress.Phase.STARTING -> stringResource(R.string.import_running)
         fraction != null -> stringResource(R.string.import_running_percent, (fraction * 100).toInt())
-        else -> stringResource(R.string.import_running_segments, p.segmentsRead.toInt())
+        else -> LocalContext.current.resources.plural(R.plurals.import_running_segments, p.segmentsRead, p.segmentsRead.toInt())
     }
     val progressDesc = stringResource(R.string.import_progress_desc)
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -155,7 +155,7 @@ private fun EndedContent(end: ImportEnd, onDismiss: () -> Unit, onOpenCalendar: 
             val r = end.report
             Text(
                 if (r.clean) stringResource(R.string.wipe_done_clean)
-                else stringResource(R.string.wipe_left_body, count(r.rowsLeft), r.copiesLeft.toString(), r.otherFilesLeft.toString()),
+                else stringResource(R.string.wipe_left_body, count(r.rowsLeft), count(r.copiesLeft.toLong()), count(r.otherFilesLeft.toLong())),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -189,11 +189,11 @@ private fun problemText(end: ImportEnd): String = when (end) {
  */
 @Composable
 fun DoneContent(summary: ImportDoneSummary) {
-    val res = LocalContext.current.resources
+    val context = LocalContext.current
     val c = summary.counts
     Column(modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val range = summary.range
-        if (range != null) Text(periodLabel(res, range, R.string.result_period)) else Text(stringResource(R.string.result_no_period))
+        if (range != null) Text(periodLabel(context, range, R.string.result_period)) else Text(stringResource(R.string.result_no_period))
         CountsLines(c)
     }
     if (summary.alreadyImported) {
@@ -204,7 +204,7 @@ fun DoneContent(summary: ImportDoneSummary) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.result_shrunk_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.result_shrunk_body))
-                summary.previousRange?.let { Text(periodLabel(res, it, R.string.result_shrunk_previous)) }
+                summary.previousRange?.let { Text(periodLabel(context, it, R.string.result_shrunk_previous)) }
             }
         }
     }
@@ -216,9 +216,10 @@ fun CountsLines(c: ImportCounts) {
     Text(stringResource(R.string.result_row_new, count(c.visits.new), count(c.activities.new), count(c.pathPoints.new)))
     Text(stringResource(R.string.result_row_updated, count(c.visits.updated), count(c.activities.updated), count(c.pathPoints.updated)))
     Text(stringResource(R.string.result_row_unchanged, count(c.visits.unchanged), count(c.activities.unchanged), count(c.pathPoints.unchanged)))
-    if (c.inFileDup > 0) Text(stringResource(R.string.result_in_file_dup, count(c.inFileDup)))
-    if (c.keyConflict > 0) Text(stringResource(R.string.result_key_conflict, count(c.keyConflict)))
-    if (c.visitsNoLevel > 0) Text(stringResource(R.string.result_no_level, count(c.visitsNoLevel)))
-    if (c.skippedSegments > 0) Text(stringResource(R.string.result_skipped, count(c.skippedSegments)))
-    if (c.unknownKinds > 0) Text(stringResource(R.string.result_unknown_kinds, count(c.unknownKinds)))
+    val res = LocalContext.current.resources
+    if (c.inFileDup > 0) Text(res.plural(R.plurals.result_in_file_dup, c.inFileDup, count(c.inFileDup)))
+    if (c.keyConflict > 0) Text(res.plural(R.plurals.result_key_conflict, c.keyConflict, count(c.keyConflict)))
+    if (c.visitsNoLevel > 0) Text(res.plural(R.plurals.result_no_level, c.visitsNoLevel, count(c.visitsNoLevel)))
+    if (c.skippedSegments > 0) Text(res.plural(R.plurals.result_skipped, c.skippedSegments, count(c.skippedSegments)))
+    if (c.unknownKinds > 0) Text(res.plural(R.plurals.result_unknown_kinds, c.unknownKinds, count(c.unknownKinds)))
 }

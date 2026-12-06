@@ -206,13 +206,13 @@ private fun Attribution(onOpenTerrainCredits: () -> Unit, modifier: Modifier = M
     Surface(color = Color(0xB3FFFFFF), shape = RoundedCornerShape(topStart = 8.dp), modifier = modifier.testTag("map-attribution")) {
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
             Text(
-                MapConfig.ATTRIBUTION_OSM,
+                stringResource(R.string.map_attribution_osm),
                 color = Color(0xFF0B3D91),
                 fontSize = 11.sp,
                 modifier = Modifier.clickable(role = Role.Button) { openInBrowser(context, MapConfig.OSM_COPYRIGHT_URL) }.padding(vertical = 3.dp).testTag("map-attribution-osm"),
             )
             Text(
-                MapConfig.ATTRIBUTION_TERRAIN,
+                stringResource(R.string.map_attribution_terrain),
                 color = Color(0xFF0B3D91),
                 fontSize = 11.sp,
                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenTerrainCredits).padding(vertical = 3.dp).testTag("map-attribution-terrain"),

@@ -1,6 +1,8 @@
 package com.sgshs.simple.handprint.ui
 
+import android.content.Context
 import android.content.res.Resources
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,6 +27,7 @@ import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.importer.UtcRange
 import kotlinx.coroutines.CancellationException
 import java.text.NumberFormat
+import java.util.Locale
 
 /** 읽어 오는 중인 값. 화면은 [Loading]·[Failed]·[Ready] 셋을 모두 그린다(로딩·오류 상태를 빼먹지 않는다). */
 sealed interface Load<out T> {
@@ -81,18 +84,21 @@ fun ScreenScaffold(
 /** 세로로 쌓는 간격. */
 val ContentSpacing = Arrangement.spacedBy(12.dp)
 
-/** 천 단위 쉼표를 넣은 건수 문자열. */
-fun count(n: Long): String = NumberFormat.getIntegerInstance().format(n)
+/** 천 단위 구분을 넣은 건수 문자열(기기 언어의 숫자 표기). */
+fun count(n: Long, locale: Locale = Locale.getDefault()): String = NumberFormat.getIntegerInstance(locale).format(n)
 
-fun dateLabel(res: Resources, date: Int): String =
-    res.getString(R.string.date_ymd, DisplayFormat.year(date), DisplayFormat.month(date), DisplayFormat.day(date))
+/** 복수형이 필요한 건수 문구. 수가 `Int` 를 넘으면 가장 큰 `Int` 로 본다(복수형 규칙에는 차이가 없다). */
+fun Resources.plural(@PluralsRes id: Int, n: Long, vararg args: Any): String =
+    getQuantityString(id, n.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(), *args)
+
+fun dateLabel(context: Context, date: Int): String = DisplayFormat.fullDate(date, context.displayStyle().locale)
 
 /** UTC 시각 둘로 이루어진 기간을 폰의 시간대 날짜로 보인다(가져오기 기간 표시, [DisplayFormat]). */
-fun periodLabel(res: Resources, range: UtcRange, template: Int): String =
-    res.getString(template, dateLabel(res, DisplayFormat.deviceDate(range.startUtcMs)), dateLabel(res, DisplayFormat.deviceDate(range.endUtcMs)))
+fun periodLabel(context: Context, range: UtcRange, template: Int): String =
+    context.getString(template, dateLabel(context, DisplayFormat.deviceDate(range.startUtcMs)), dateLabel(context, DisplayFormat.deviceDate(range.endUtcMs)))
 
-/** 폰의 시간대로 본 「2026년 12월 3일 10:20」 꼴. */
-fun deviceDateTimeLabel(res: Resources, utcMs: Long): String {
-    val date = DisplayFormat.deviceDate(utcMs)
-    return res.getString(R.string.date_ymd_time, DisplayFormat.year(date), DisplayFormat.month(date), DisplayFormat.day(date), DisplayFormat.deviceClock(utcMs))
+/** 폰의 시간대로 본 「2026년 12월 3일 10:20」 꼴(기기 언어·12/24시간제를 따른다). */
+fun deviceDateTimeLabel(context: Context, utcMs: Long): String {
+    val style = context.displayStyle()
+    return DisplayFormat.deviceDateTime(utcMs, style.locale, style.is24Hour)
 }

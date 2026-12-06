@@ -21,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -108,8 +107,8 @@ fun DayContent(
     onItemClick: ((Int) -> Unit)? = null,
     mapSlot: @Composable () -> Unit = {},
 ) {
-    val weekday = stringArrayResource(R.array.weekday_short)[DisplayFormat.weekday(date)]
-    val title = stringResource(R.string.day_title, DisplayFormat.year(date), DisplayFormat.month(date), DisplayFormat.day(date), weekday)
+    val context = LocalContext.current
+    val title = DisplayFormat.dayTitle(date, context.displayStyle().locale)
     ScreenScaffold(title = title, onBack = onBack) {
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.weight(1f).testTag("day-prev")) { Text(stringResource(R.string.day_prev), textAlign = TextAlign.Center) }
@@ -128,7 +127,7 @@ fun DayContent(
 private fun DayList(date: Int, data: DayData, onItemClick: ((Int) -> Unit)?) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = stringResource(R.string.day_summary, data.visitCount, data.activityCount, count(data.pathPointCount)),
+            text = Labels.counts(LocalContext.current.resources, data.visitCount.toLong(), data.activityCount.toLong(), data.pathPointCount.toLong()),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).testTag("day-summary"),
         )
@@ -148,9 +147,10 @@ private fun DayList(date: Int, data: DayData, onItemClick: ((Int) -> Unit)?) {
 
 @Composable
 private fun DayItemCard(shownDate: Int, item: DayItem, onClick: (() -> Unit)?) {
-    val res = LocalContext.current.resources
-    val start = Labels.time(res, shownDate, item.startUtcMs, item.startOffsetMin, item.startLocalDate)
-    val end = Labels.time(res, shownDate, item.endUtcMs, item.endOffsetMin, item.endLocalDate)
+    val context = LocalContext.current
+    val res = context.resources
+    val start = Labels.time(context, shownDate, item.startUtcMs, item.startOffsetMin, item.startLocalDate)
+    val end = Labels.time(context, shownDate, item.endUtcMs, item.endOffsetMin, item.endLocalDate)
     val range = stringResource(R.string.day_time_range, start, end)
     val duration = Labels.duration(res, item.endUtcMs - item.startUtcMs)
     val cardModifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }

@@ -59,7 +59,6 @@ fun HistoryContent(records: Load<List<ImportRecordEntity>>, onBack: () -> Unit) 
 
 @Composable
 private fun HistoryItem(r: ImportRecordEntity) {
-    val res = LocalContext.current.resources
     val context = LocalContext.current
     val kind = historyKindOf(r)
     val status = stringResource(
@@ -74,7 +73,7 @@ private fun HistoryItem(r: ImportRecordEntity) {
         HistoryKind.DONE -> CardDefaults.cardColors()
         else -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     }
-    val whenText = deviceDateTimeLabel(res, r.finishedAt ?: r.startedAt)
+    val whenText = deviceDateTimeLabel(context, r.finishedAt ?: r.startedAt)
     val size = r.sizeBytes?.let { Formatter.formatShortFileSize(context, it) }
     Card(colors = colors, modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -89,7 +88,7 @@ private fun HistoryItem(r: ImportRecordEntity) {
                 Text(stringResource(R.string.history_counts, count(c.added), count(c.updated), count(c.unchanged)))
                 val start = r.rangeStartUtcMs
                 val end = r.rangeEndUtcMs
-                if (start != null && end != null) Text(periodLabel(res, UtcRange(start, end), R.string.history_period), style = MaterialTheme.typography.bodySmall)
+                if (start != null && end != null) Text(periodLabel(context, UtcRange(start, end), R.string.history_period), style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(stringResource(R.string.history_nothing_changed), style = MaterialTheme.typography.bodySmall)
             }

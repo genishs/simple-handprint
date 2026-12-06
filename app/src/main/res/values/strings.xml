@@ -12,7 +12,9 @@
     <string name="import_opening">파일을 확인하는 중…</string>
     <string name="import_running">가져오는 중…</string>
     <string name="import_running_percent">가져오는 중 %1$d%%</string>
-    <string name="import_running_segments">가져오는 중 · %1$d개 항목 읽음</string>
+    <plurals name="import_running_segments">
+        <item quantity="other">가져오는 중 · %1$d개 항목 읽음</item>
+    </plurals>
     <string name="import_progress_desc">가져오기 진행률</string>
     <string name="import_cancel">취소</string>
     <string name="import_cancel_desc">가져오기 취소</string>
@@ -33,13 +35,12 @@
     <string name="loading">불러오는 중…</string>
     <string name="load_failed">불러오지 못했습니다.</string>
 
-    <string name="date_ymd">%1$d년 %2$d월 %3$d일</string>
-    <string name="date_ymd_time">%1$d년 %2$d월 %3$d일 %4$s</string>
+    <!-- 날짜·시각은 문자열 자원이 아니라 기기 언어(locale)로 만든다(DisplayFormat, decisions.md 13절). -->
 
     <!-- 홈(T8) -->
     <string name="home_summary_title">가진 기록</string>
     <string name="home_period">기간: %1$s ~ %2$s</string>
-    <string name="home_counts">방문 %1$s건 · 이동 %2$s건 · 경로 점 %3$s개</string>
+    <string name="counts_summary">%1$s · %2$s · %3$s</string>
     <string name="home_last_import">마지막 가져오기: %1$s · 새로 %2$s건, 바뀐 것 %3$s건</string>
     <string name="home_open_calendar">날짜별로 보기</string>
     <string name="home_open_history">가져오기 기록</string>
@@ -68,11 +69,21 @@
     <string name="result_row_new">새로 추가: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
     <string name="result_row_updated">내용이 바뀐 것: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
     <string name="result_row_unchanged">변화 없음(이미 있던 것): 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
-    <string name="result_in_file_dup">파일 안에서 같은 기록이 겹쳐 한 번만 넣은 것: %1$s건</string>
-    <string name="result_key_conflict">파일 안에서 시각이 같고 내용이 달라, 먼저 나온 것만 넣은 것: %1$s건</string>
-    <string name="result_no_level">계층 정보가 없어 「모름」으로 넣은 방문: %1$s건</string>
-    <string name="result_skipped">필수 값이 빠져 건너뛴 항목: %1$s건</string>
-    <string name="result_unknown_kinds">알 수 없는 종류라 건너뛴 항목: %1$s건</string>
+    <plurals name="result_in_file_dup">
+        <item quantity="other">파일 안에서 같은 기록이 겹쳐 한 번만 넣은 것: %1$s건</item>
+    </plurals>
+    <plurals name="result_key_conflict">
+        <item quantity="other">파일 안에서 시각이 같고 내용이 달라, 먼저 나온 것만 넣은 것: %1$s건</item>
+    </plurals>
+    <plurals name="result_no_level">
+        <item quantity="other">계층 정보가 없어 「모름」으로 넣은 방문: %1$s건</item>
+    </plurals>
+    <plurals name="result_skipped">
+        <item quantity="other">필수 값이 빠져 건너뛴 항목: %1$s건</item>
+    </plurals>
+    <plurals name="result_unknown_kinds">
+        <item quantity="other">알 수 없는 종류라 건너뛴 항목: %1$s건</item>
+    </plurals>
     <string name="result_shrunk_title">지난번보다 기간이 줄었습니다</string>
     <string name="result_shrunk_body">이번 파일은 지난번에 가져온 파일보다 기간이 짧습니다. 구글이 오래된 기록을 지운 뒤에 내보낸 파일일 수 있습니다. 이 앱은 이미 가져온 기록을 지우지 않으니, 기존 기록은 그대로 남아 있습니다.</string>
     <string name="result_shrunk_previous">지난번 파일의 기간: %1$s ~ %2$s</string>
@@ -87,30 +98,28 @@
 
     <!-- 달력(T8) -->
     <string name="calendar_title">날짜별 보기</string>
-    <string name="calendar_month">%1$d년 %2$d월</string>
-    <string name="calendar_prev">이전 달</string>
+        <string name="calendar_prev">이전 달</string>
     <string name="calendar_next">다음 달</string>
     <string name="calendar_first">첫 기록 달</string>
     <string name="calendar_last">마지막 기록 달</string>
     <string name="calendar_hint">점이 있는 날은 기록이 있습니다. 눌러서 그날의 방문과 이동을 봅니다.</string>
     <string name="calendar_empty">아직 가져온 기록이 없습니다. 홈에서 타임라인 파일을 가져오세요.</string>
-    <string name="calendar_day_with_records">%1$d월 %2$d일, 기록 있음</string>
-    <string name="calendar_day_without_records">%1$d월 %2$d일, 기록 없음</string>
-    <string-array name="weekday_short">
-        <item>일</item>
-        <item>월</item>
-        <item>화</item>
-        <item>수</item>
-        <item>목</item>
-        <item>금</item>
-        <item>토</item>
-    </string-array>
+    <string name="calendar_day_with_records">%1$s, 기록 있음</string>
+    <string name="calendar_day_without_records">%1$s, 기록 없음</string>
 
     <!-- 하루(T8) -->
-    <string name="day_title">%1$d년 %2$d월 %3$d일 (%4$s)</string>
     <string name="day_prev">전날</string>
     <string name="day_next">다음 날</string>
-    <string name="day_summary">방문 %1$d건 · 이동 %2$d건 · 경로 점 %3$s개</string>
+    <!-- 건수 문구: 셀 수 있는 이름 앞의 수는 plurals 로 둔다(언어마다 복수형 규칙이 다르다). 한국어는 other 하나뿐이다. -->
+    <plurals name="count_visits">
+        <item quantity="other">방문 %1$s건</item>
+    </plurals>
+    <plurals name="count_activities">
+        <item quantity="other">이동 %1$s건</item>
+    </plurals>
+    <plurals name="count_path_points">
+        <item quantity="other">경로 점 %1$s개</item>
+    </plurals>
     <string name="day_empty">이 날의 방문·이동 기록이 없습니다.</string>
     <string name="day_visit">방문 · %1$s</string>
     <string name="day_activity">이동 · %1$s</string>
@@ -118,11 +127,14 @@
     <string name="day_level_unknown">계층 모름</string>
     <string name="day_time_range">%1$s – %2$s</string>
     <string name="day_time_with_date">%1$s %2$s</string>
-    <string name="day_date_short">%1$d/%2$d</string>
     <string name="day_utc_offset">UTC%1$s</string>
-    <string name="day_duration_hm">%1$d시간 %2$d분</string>
-    <string name="day_duration_h">%1$d시간</string>
-    <string name="day_duration_m">%1$d분</string>
+    <string name="day_duration_hm">%1$s %2$s</string>
+    <plurals name="day_duration_h">
+        <item quantity="other">%1$d시간</item>
+    </plurals>
+    <plurals name="day_duration_m">
+        <item quantity="other">%1$d분</item>
+    </plurals>
     <string name="day_duration_short">1분 미만</string>
     <string name="day_distance_m">%1$s m</string>
     <string name="day_distance_km">%1$s km</string>
@@ -214,4 +226,51 @@
     <string name="map_offline">오프라인이라 지도 배경을 받지 못했습니다</string>
     <string name="map_loading">지도를 불러오는 중…</string>
     <string name="map_no_location">이 날은 지도에 그릴 위치가 없습니다</string>
+
+    <!-- 지도 출처 문구(T9 → T9b 에서 자원으로). 지도 오른쪽 아래에 늘 보인다. 앞의 것은 저작권 표시라 번역하지 않는다. -->
+    <string name="map_attribution_osm" translatable="false">© OpenStreetMap contributors</string>
+    <string name="map_attribution_terrain">지형: Mapzen, USGS 외</string>
+
+    <!-- 정보 화면의 오픈소스·지도 자료 목록(T9b 에서 자원으로). 이름의 고유명사는 그대로 두고 설명만 번역 대상이다. -->
+    <string name="about_oss_kotlin">Kotlin 표준 라이브러리 · kotlinx-coroutines</string>
+    <string name="about_oss_androidx" translatable="false">AndroidX (core, activity, lifecycle, navigation, webkit)</string>
+    <string name="about_oss_compose" translatable="false">Jetpack Compose · Material 3</string>
+    <string name="about_oss_room" translatable="false">Room</string>
+    <string name="about_oss_moshi" translatable="false">Moshi · okio</string>
+    <string name="about_oss_cesium">CesiumJS (지도 엔진, 앱에 포함)</string>
+    <string name="about_data_osm">OpenStreetMap 데이터(배경 타일)</string>
+    <string name="about_data_license_osm" translatable="false">ODbL</string>
+    <string name="about_data_terrain">Mapzen 지형 타일(지형 높이)</string>
+    <string name="about_data_license_terrain">출처별 — 위 지형 자료 출처 목록</string>
+
+    <!-- 홈의 내보내기 안내 입구(T9b) -->
+    <string name="home_export_guide_link">파일이 아직 없나요? 내보내는 법</string>
+    <string name="home_empty_guide_hint">먼저 구글 지도에서 타임라인 파일을 내보내야 합니다. 어떻게 하는지 차례대로 안내해 드립니다.</string>
+    <string name="home_empty_guide_button">내보내는 법 보기</string>
+
+    <!-- 내보내기 안내 화면(T9b). 구글 화면 캡처·로고는 쓰지 않고 글로만 안내한다. 메뉴 이름은 폰·안드로이드 판마다 다를 수 있다. -->
+    <string name="guide_title">타임라인 파일 내보내는 법</string>
+    <string name="guide_intro">이 앱은 구글 지도 타임라인에서 내보낸 파일(JSON)을 가져와 보관하고 보여 줍니다. 앱이 구글에서 직접 읽어 올 수는 없어서, 먼저 폰에서 파일로 내보내야 합니다.</string>
+    <string name="guide_menu_note">메뉴 이름과 위치는 폰 제조사·안드로이드 판·구글 앱 판에 따라 다를 수 있습니다. 아래와 똑같지 않으면 비슷한 이름을 찾아 보세요.</string>
+    <string name="guide_step1_title">1. 폰에서 내보내기</string>
+    <string name="guide_open_settings_desc">먼저 폰의 위치 설정 화면을 엽니다. 앱은 이 화면을 열기만 하고, 위치 권한을 요청하거나 위치를 읽지 않습니다.</string>
+    <string name="guide_open_settings_button">위치 설정 열기</string>
+    <string name="guide_open_settings_failed">이 폰에서 설정 화면을 열 수 없습니다. 폰의 설정 앱을 직접 열어 주세요.</string>
+    <string name="guide_path_a_title">방법 A (구글 공식 도움말의 길)</string>
+    <string name="guide_path_a_steps">설정 → 위치 → 위치 서비스 → 타임라인 → 「타임라인 데이터 내보내기」</string>
+    <string name="guide_path_a_english">영어 메뉴에서는 「Export Timeline data」 입니다.</string>
+    <string name="guide_path_b_title">방법 B (일부 폰, 옛 안드로이드 판)</string>
+    <string name="guide_path_b_steps">설정 → 위치 정보 → (맨 아래) 타임라인 → 「타임라인 데이터 내보내기」</string>
+    <string name="guide_help_button">구글 도움말 열기 (브라우저)</string>
+    <string name="guide_step2_title">2. 파일을 이 앱으로 가져오기</string>
+    <string name="guide_step2_save">「타임라인 데이터 내보내기」를 누르면 저장할 위치를 고르는 화면이 나옵니다. 위치를 고르고 저장하세요. 그다음 이 앱의 홈에서 「파일 고르기」를 눌러 방금 저장한 파일을 고르면 가져옵니다.</string>
+    <string name="guide_step2_share">저장 대신 공유 목록이 나오면 이 앱(simple-handprint)을 골라 바로 보낼 수도 있습니다. 다른 앱이 보낸 파일은 가져오기 전에 파일 이름과 크기를 한 번 보여 드리니, 맞는지 보고 「가져오기」를 누르세요.</string>
+    <string name="guide_step3_title">3. 함께 해 두면 좋은 것</string>
+    <string name="guide_tip_autodelete_title">구글의 자동 삭제 끄기</string>
+    <!-- 마지막 문장(자동 삭제가 켜져 있으면 구글 백업도 켤 수 없을 수 있다)의 근거: docs/planning/03-revision-backup-first.md 1절 표 「백업을 켜려면 자동 삭제를 먼저 꺼야 한다 [확인]」. 정확한 화면은 폰·앱 판마다 달라 「없을 수 있습니다」로 적는다. -->
+    <string name="guide_tip_autodelete_body">타임라인 설정에서 오래된 기록을 자동으로 지우는 기능이 켜져 있으면 구글에서 기록이 사라지고, 사라진 기록은 구글에서 되살릴 수 없습니다. 이 앱에 이미 가져온 기록은 구글에서 지워져도 남습니다. 자동 삭제가 켜져 있으면 구글의 백업도 켤 수 없을 수 있습니다.</string>
+    <string name="guide_tip_backup_title">구글의 타임라인 백업 켜기</string>
+    <string name="guide_tip_backup_body">타임라인 설정에서 구글 자체 백업을 켜 두세요. 폰을 바꾼 뒤 구글 지도 안에서 기록을 이어 보려면 그 방법뿐입니다.</string>
+    <string name="guide_tip_menu_note">두 설정은 구글 지도의 타임라인 설정 화면 안에 있습니다. 메뉴 이름과 위치는 폰마다 다를 수 있어 정확한 경로는 적지 않았습니다.</string>
+    <string name="guide_no_restore">이 앱의 백업은 구글 지도 타임라인으로 되돌려 넣을 수 없습니다. 이 앱에서는 언제든 다시 볼 수 있습니다. 구글 지도 안에서도 이어 보려면 위의 구글 자체 백업을 함께 켜 두세요.</string>
 </resources>

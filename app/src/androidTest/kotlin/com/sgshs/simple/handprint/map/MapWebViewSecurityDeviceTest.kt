@@ -216,14 +216,18 @@ class MapWebViewSecurityDeviceTest {
                 loadDataWithBaseURL("https://appassets.androidplatform.net/", "<html><script>console.error('$control')</script></html>", "text/html", "utf-8", null)
             }
         }
-        withLoadedMapPage { page ->
-            js(page, "console.error('$marker'); console.log('$marker'); 'ok'")
-            Thread.sleep(2_000)
-            val log = logcat()
-            assertTrue("대조군이 logcat 에 보이지 않아 이 검사를 믿을 수 없다(logcat 크기·필터 확인)", log.contains(control))
-            assertFalse("페이지의 콘솔 메시지가 logcat 에 남았다", log.contains(marker))
+        try {
+            withLoadedMapPage { page ->
+                js(page, "console.error('$marker'); console.log('$marker'); 'ok'")
+                Thread.sleep(2_000)
+                val log = logcat()
+                assertTrue("대조군이 logcat 에 보이지 않아 이 검사를 믿을 수 없다(logcat 크기·필터 확인)", log.contains(control))
+                assertFalse("페이지의 콘솔 메시지가 logcat 에 남았다", log.contains(marker))
+            }
+        } finally {
+            // 단언이 실패해도 대조군 WebView 를 남기지 않는다(다음 시험에 끌고 가지 않는다).
+            onMain { plain.destroy() }
         }
-        onMain { plain.destroy() }
     }
 
     /** 이 앱 프로세스가 남긴 logcat 전부(앱은 자기 로그만 읽을 수 있다). */
