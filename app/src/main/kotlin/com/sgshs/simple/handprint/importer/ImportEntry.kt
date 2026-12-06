@@ -118,7 +118,7 @@ class ImportEntry(
     fun submit(source: ImportSource): Boolean {
         synchronized(lock) {
             if (busy(_state.value)) return false
-            pending = null // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
+            replacePending() // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
             _state.value = ImportUiState.Opening
         }
@@ -133,7 +133,7 @@ class ImportEntry(
     fun propose(source: ImportSource): Boolean {
         synchronized(lock) {
             if (busy(_state.value)) return false
-            pending = null // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
+            replacePending() // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
             _state.value = ImportUiState.Opening
         }
@@ -170,7 +170,11 @@ class ImportEntry(
             false
         }
         synchronized(lock) {
-            if (_state.value !is ImportUiState.Opening) return // 대체됐다 — 받아 둔 파일은 지우지 않는다(다음에 다시 올라온다).
+            if (_state.value !is ImportUiState.Opening) {
+                // 대체됐다 — 받아 둔 파일은 지우지 않는다(다음에 다시 올라온다).
+                try { source.abandon() } catch (_: Exception) {}
+                return
+            }
             if (cancelWhileOpening.getAndSet(false)) {
                 // 사용자가 아직 확인하기 전에 취소했다. 시작한 일이 없으니 끝 안내 없이 처음으로 돌아간다.
                 _state.value = ImportUiState.Idle
@@ -307,6 +311,12 @@ class ImportEntry(
             is ImportOutcome.Failed -> if (outcome.kind == FailureKind.TOO_LARGE) ImportEnd.TooLarge else ImportEnd.Failed(outcome.kind)
             is ImportOutcome.Cancelled -> ImportEnd.Cancelled
         }
+    }
+
+    /** 확인을 기다리던 소스를 다른 파일에 자리를 내주고 놓는다(지우지 않는다). 잠금 안에서 부른다. */
+    private fun replacePending() {
+        pending?.let { try { it.abandon() } catch (_: Exception) {} }
+        pending = null
     }
 
     /** 사용자가 확인 화면에서 취소해 소스를 버린다 — 받아 둔 파일이면 지운다. 잠금 안에서 부른다. */
