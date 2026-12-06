@@ -6,3 +6,6 @@ gradlew text eol=lf
 
 # 고정 표본은 바이트까지 같아야 한다(생성기 출력과 대조하는 시험이 있다). 줄끝 변환을 하지 않는다.
 core/src/test/resources/fixtures/** -text
+
+# CesiumJS 번들은 받은 바이트 그대로여야 한다(SHA-256 을 BUNDLE.md 에 적어 대조한다). 줄끝 변환을 하지 않는다.
+app/src/main/assets/map/cesium/** -text

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.R
@@ -246,8 +247,8 @@ class ScreensUiTest {
 
     // ---- 홈 ----
 
-    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onAbout: () -> Unit = {}) {
-        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onAbout) } }
+    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}) {
+        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout) } }
     }
 
     private fun record(id: String = "r1", status: String = "DONE", format: String? = "DEVICE_EXPORT", name: String? = "my-export.json") = ImportRecordEntity(
@@ -260,14 +261,16 @@ class ScreensUiTest {
         var picked = 0
         var cal = 0
         var hist = 0
+        var settings = 0
         var about = 0
-        home(Load.Ready(Overview(0, 0, 0, null, null, null)), { picked++ }, { cal++ }, { hist++ }, { about++ })
+        home(Load.Ready(Overview(0, 0, 0, null, null, null)), { picked++ }, { cal++ }, { hist++ }, { settings++ }, { about++ })
         rule.onNodeWithText(s(R.string.home_empty)).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.import_pick_file)).performClick()
         rule.onNodeWithText(s(R.string.home_open_calendar)).performClick()
         rule.onNodeWithText(s(R.string.home_open_history)).performClick()
+        rule.onNodeWithText(s(R.string.home_open_settings)).performClick()
         rule.onNodeWithText(s(R.string.home_open_about)).performClick()
-        assertEquals(listOf(1, 1, 1, 1), listOf(picked, cal, hist, about))
+        assertEquals(listOf(1, 1, 1, 1, 1), listOf(picked, cal, hist, settings, about))
     }
 
     @Test
@@ -445,6 +448,27 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theSizeOfAFailedOrCancelledImportIsMarkedAsReadWhileTheOthersShowTheFileSize() {
+        // T8 검증 nit #13-8: 끝내지 못한 가져오기의 크기는 파일 크기가 아니라 거기까지 읽은 양일 수 있다 → 「읽음」. 끝낸 것·지원하지 않는 형식(파일을 다 본 것)에는 붙이지 않는다.
+        val records = listOf(
+            record("a", "DONE", "DEVICE_EXPORT", "done.json"),
+            record("b", "FAILED", "DEVICE_EXPORT", "failed.json"),
+            record("c", "CANCELLED", "DEVICE_EXPORT", "cancelled.json"),
+            record("d", "FAILED", "IPHONE", "unsupported.json"),
+            record("e", "FAILED", null, "early-failure.json"),
+        )
+        rule.setContent { AppTheme { HistoryContent(Load.Ready(records), {}) } }
+        fun card(name: String) = hasText(name)
+        val read = hasText("읽음", substring = true)
+        rule.onNode(card("failed.json") and read).assertExists()
+        rule.onNode(card("cancelled.json") and read).assertExists()
+        rule.onNode(card("early-failure.json") and read).assertExists()
+        rule.onNode(card("done.json") and read).assertDoesNotExist()
+        rule.onNode(card("unsupported.json") and read).assertDoesNotExist()
+        rule.onAllNodes(read).assertCountEquals(3)
+    }
+
+    @Test
     fun theHistoryCopesWithEmptyLoadingAndFailure() {
         rule.setContent { AppTheme { HistoryContent(Load.Ready(emptyList()), {}) } }
         rule.onNodeWithText(s(R.string.history_empty)).assertIsDisplayed()
@@ -501,14 +525,50 @@ class ScreensUiTest {
     }
 
     @Test
-    fun theAboutScreenListsOnlyWhatIsReallyInThisBuild() {
+    fun theAboutScreenListsWhatIsReallyInThisBuildIncludingTheMapProvidersAndTheirCredits() {
         rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}) } }
         rule.onNodeWithText(s(R.string.about_version, "0.1.1", "1")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_data_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_licenses_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_license_item, "Room", "Apache-2.0")).assertIsDisplayed()
-        // 지도는 아직 이 빌드에 없다 — 지도 제공자나 지도 라이선스를 적으면 사실과 다르다(T9 에서 더한다)
-        rule.onAllNodesWithText("OpenStreetMap", substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText("Cesium", substring = true).assertCountEquals(0)
+        rule.onNodeWithText(s(R.string.about_data_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_licenses_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_license_item, "Room", "Apache-2.0")).performScrollTo().assertIsDisplayed()
+        // 지도(T9): 두 제공자와 그곳에 가는 것, 엔진·데이터 라이선스, 지형 출처 전문, OSM 링크, 타일 캐시 지우기
+        rule.onNodeWithText(s(R.string.about_map_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("about-map-body").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_license_item, "CesiumJS (지도 엔진, 앱에 포함)", "Apache-2.0")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_license_item, "OpenStreetMap 데이터(배경 타일)", "ODbL")).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("about-osm-copyright").performScrollTo().assertHasClickAction()
+        rule.onNodeWithTag("about-osm-fixthemap").performScrollTo().assertHasClickAction()
+        rule.onNodeWithTag("about-clear-tiles").performScrollTo().assertHasClickAction()
+    }
+
+    @Test
+    fun theTerrainCreditListIsTheFullEnglishTextFromTheTilezenAttributionDocument() {
+        rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}) } }
+        for (line in com.sgshs.simple.handprint.map.MapConfig.TERRAIN_ATTRIBUTIONS) {
+            rule.onNodeWithText("• $line").performScrollTo().assertIsDisplayed()
+        }
+        assertEquals(12, com.sgshs.simple.handprint.map.MapConfig.TERRAIN_ATTRIBUTIONS.size)
+        rule.onNodeWithText("• United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.", substring = false).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun clearingTheMapCacheRunsTheCallbackAndSaysSo() {
+        var cleared = 0
+        rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}, onClearTileCache = { cleared++ }) } }
+        rule.onAllNodesWithTag("about-clear-tiles-done").assertCountEquals(0)
+        rule.onNodeWithTag("about-clear-tiles").performScrollTo().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("about-clear-tiles-done").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, cleared)
+    }
+
+    @Test
+    fun theSettingsScreenHasOneMapSwitchThatReportsTheNewValue() {
+        var value = true
+        var changes = 0
+        rule.setContent { AppTheme { SettingsContent(mapEnabled = value, onMapEnabledChange = { value = it; changes++ }, onBack = {}) } }
+        rule.onNodeWithText(s(R.string.settings_map_title)).assertIsDisplayed()
+        rule.onNodeWithTag("settings-map-row").performClick()
+        assertEquals(1, changes)
+        assertEquals(false, value)
     }
 }

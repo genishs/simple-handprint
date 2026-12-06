@@ -15,6 +15,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.importer.ImportUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 화면 경로. 하루는 날짜(`yyyyMMdd`)를 인자로 받는다. */
 internal object Routes {
@@ -22,7 +24,12 @@ internal object Routes {
     const val CALENDAR = "calendar"
     const val DAY = "day/{date}"
     const val HISTORY = "history"
-    const val ABOUT = "about"
+    const val SETTINGS = "settings"
+
+    /** 정보. 인자 `terrain=1` 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 스크롤한다. */
+    const val ABOUT = "about?terrain={terrain}"
+    const val ABOUT_PLAIN = "about?terrain=0"
+    const val ABOUT_TERRAIN = "about?terrain=1"
 
     /** 가져오기 화면(확인·진행·결과·지우기). 입구 상태가 [ImportUiState.Idle] 이 아닐 때 홈 위에 열린다. */
     const val IMPORT = "import"
@@ -52,7 +59,8 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
                 onPickFile = onPickFile,
                 onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
-                onOpenAbout = { nav.navigate(Routes.ABOUT) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
             )
         }
         composable(Routes.CALENDAR) {
@@ -69,14 +77,23 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
                 dataVersion = dataVersion,
                 initialDate = backStack.arguments?.getInt("date") ?: 0,
                 onBack = { nav.popBackStack() },
+                map = app.mapEnv,
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenTerrainCredits = { nav.navigate(Routes.ABOUT_TERRAIN) },
             )
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }
-        composable(Routes.ABOUT) {
+        composable(Routes.SETTINGS) { SettingsScreen(settings = app.mapSettings, onBack = { nav.popBackStack() }) }
+        composable(
+            Routes.ABOUT,
+            arguments = listOf(navArgument("terrain") { type = NavType.IntType; defaultValue = 0 }),
+        ) { backStack ->
             AboutScreen(
                 wipeAllowed = state is ImportUiState.Idle,
                 onWipe = { entry.startWipe { app.dataWiper.wipe() } },
                 onBack = { nav.popBackStack() },
+                onClearTileCache = { withContext(Dispatchers.IO) { app.mapCaches.clearMapCaches() } },
+                scrollToTerrain = backStack.arguments?.getInt("terrain") == 1,
             )
         }
         composable(Routes.IMPORT) {

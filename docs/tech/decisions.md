@@ -73,6 +73,7 @@ JSON 라이브러리는 **Moshi 하나만** 쓴다. 0.2 에서 드라이브에 �
 - **오류 메시지에 값을 싣지 않는다.** 라이브러리 예외를 그대로 보여 주거나 로그에 남기지 않는다. 우리 오류 타입으로 감싸 JSON 경로(`$.semanticSegments[123].visit`)와 바이트 위치만 남긴다. 라이브러리 메시지에 문제가 된 값이 섞일 수 있어서다.
 - 진행률은 입력 스트림이 읽은 바이트 수 ÷ 파일 크기로 낸다. 크기를 모르면 진행률 대신 처리한 구간 수를 보여 준다.
 - **알려진 한계(메모리):** 문자열 길이 상한(원문 4096바이트)과 구간당 점 상한은 **우리가 읽는 필드**에만 닿는다. 모르는 필드를 건너뛰는 Moshi `skipValue()` 는 값 하나(거대한 문자열)·키 이름·숫자 토큰을 통째로 버퍼에 올리므로, 힙이 좁을 때 그런 값이 100MB 급이면 OutOfMemoryError 가 난다(`:core:largeFileTest` 의 힙 64MB 기준). 확인한 파일 구조(4절)에는 그런 값이 없어 받아들인다. 가져오기에서 메모리 부족은 「실패(그 밖의 오류)」로 끝나고 기록 테이블은 되돌아간다(8절).
+  - **공백도 같다**(T8 검증 nit #13-7). 값 사이의 공백·줄바꿈이 수백 MB 이어지는 JSON 도 Moshi 가 다음 토큰을 찾을 때까지 그 공백을 통째로 버퍼에 쥔다(예: 600MB 공백). **2GiB 상한은 저장공간을 지키는 것이지 메모리를 지키는 것이 아니다** — 상한 안에서도 힙이 모자라 가져오기가 실패할 수 있다. 공백 상한(연속 공백 길이를 세는 래퍼)은 넣지 않는다: 문자열 값 속의 공백과 구분하지 못하는 글자 단위 검사라 정상 파일을 잘못 막을 위험이 있고, 확인한 파일 구조에서는 값 사이 공백이 줄바꿈·들여쓰기 수십 바이트를 넘지 않는다. **받아들이는 근거(악의적인 외부 앱을 전제로도 성립하는 것만):** ① 외부 앱이 보낸 파일은 사용자가 이름·크기를 보고 「가져오기」를 눌러야 시작한다(확인 단계, 8절) ② 최악은 가져오기가 「실패(그 밖의 오류)」로 끝나고 기록은 하나도 바뀌지 않는 것이다(트랜잭션 되돌림, 사본 임시 파일 삭제) ③ 앱은 죽지 않는다(`ImportEntry` 가 실패로 받는다) ④ 기존 기록·설정은 건드리지 못한다.
 
 ### 형식 판별
 첫 값과 최상위 키로 판별한다. 0.1 이 가져오는 형식은 하나다.
@@ -345,22 +346,28 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 ### 엔진: 앱 안 WebView + CesiumJS [확정 — D7]
 - 지도 영역은 WebView 하나다. 그 안에서 CesiumJS(Apache-2.0)가 지구와 지형을 그린다. 배경은 OpenStreetMap 래스터 타일, 지형 높이는 Mapzen terrarium 타일이다. **Cesium ion 은 쓰지 않는다**(토큰 없음).
 - **바꾼 이유.** 처음 정한 MapLibre Native Android 는 3D 지형을 그리지 못한다. [MapLibre 스타일 명세의 `terrain` 지원 표](https://maplibre.org/maplibre-style-spec/terrain/)에서 Android 가 ❌ 이고, 네이티브 쪽 작업은 [maplibre-native #252](https://github.com/maplibre/maplibre-native/issues/252) 로 열려 있다. 그날 다닌 길을 지형 위에서 보이는 것이 이 지도의 핵심이라 엔진을 바꾼다. MapLibre Native + OpenFreeMap 안(D3 의 처음 안, D5)은 이것으로 대체한다.
-- **CesiumJS 는 앱 assets 에 넣는다. 실행 중에 CDN 에서 받지 않는다.** 판 번호를 고정하고, 받은 배포본의 판·내려받은 곳·SHA-256 을 assets 옆 파일에 적는다. 판을 올릴 때는 아래 「번들」 목록과 트래픽 확인을 다시 한다.
-  - 지금 문서의 판 표기는 둘로 갈려 있다: 실현성 시험은 1.147, 라이선스 확인(10절)은 1.148 이다. **T9 에서 고정할 판 하나를 정해 이 문서의 두 표기를 그 판으로 바꾸고**, 그 판으로 번들 목록·트래픽·`LICENSE.md` 확인을 다시 한다.
+- **CesiumJS 는 앱 assets 에 넣는다. 실행 중에 CDN 에서 받지 않는다.** 판은 **1.147.0 으로 고정**했다. 판·내려받은 곳·배포본과 각 파일의 SHA-256 은 `app/src/main/assets/map/cesium/BUNDLE.md` 에 있고, `sh scripts/verify-cesium-bundle.sh` 가 npm 의 공식 배포본과 바이트까지 같은지 대조한다. 판을 올릴 때는 아래 「번들」 목록과 트래픽 확인을 다시 한다.
+  - **1.147.0 으로 정한 까닭.** 실현성 시험(실기기 Android 12 의 Chrome)이 1.147 이고, T9 의 에뮬레이터 확인도 이 판으로 했다. 1.148(10절에서 라이선스를 본 판)은 이 문서를 쓸 때 나온 지 이틀이라 실기기 시험을 거치지 않았다. 10절의 판 표기도 1.147.0 으로 맞췄고, 1.147.0 의 `LICENSE.md`·`ThirdParty.json` 에도 GPL 계열이 없음을 확인했다(MIT·BSD-3-Clause·Apache-2.0·ISC).
+  - **레포에 넣고 빌드 때 받지 않는다.** 근거: ① 빌드·CI 가 npm 레지스트리에 기대지 않는다(오프라인·레지스트리 장애에도 같은 APK) ② 약 6.3MB(압축 약 1.9MB)로 레포에 부담이 안 된다 ③ 받은 바이트 그대로이고(`.gitattributes` 에서 줄끝 변환 끔) 검증 스크립트로 공식 배포본과 대조할 수 있다 ④ Git LFS 는 쓰지 않는다 — 공개 레포를 클론·CI 가 LFS 없이 받아도 빌드가 되어야 한다. 판을 올릴 때마다 약 6MB 가 늘지만 판 올림은 드물다.
 - 페이지는 `androidx.webkit` 의 `WebViewAssetLoader` 로 `https://appassets.androidplatform.net/` 아래에서 연다. `file://` 로 열지 않는다(파일 접근 설정을 켜야 하고, 출처(origin)가 없어 CORS 가 꼬인다).
-- WebView 설정: JavaScript 켬, `allowFileAccess`·`allowContentAccess` 끔, `addJavascriptInterface` 안 씀. 다른 주소로의 이동(`shouldOverrideUrlLoading`)은 모두 막는다. 출처 링크는 WebView 밖(기기 브라우저)에서 연다.
-- 그날의 선·점은 앱이 DB 에서 읽어 페이지에 메시지로 넘긴다(`WebViewCompat.postWebMessage` 또는 `evaluateJavascript`, T9 에서 고른다). 좌표는 WebView 렌더러 안에서만 쓰이고, 페이지가 내보내는 요청에는 타일 번호(z/x/y)만 실린다.
-- 페이지에 CSP 를 건다. 스크립트·스타일은 `'self'` 만, 이미지·`fetch` 는 `'self'` 와 아래 두 호스트만 허용한다. 코드가 실수로 다른 곳을 부르면 WebView 가 막는다. Cesium 이 쓰는 `blob:`·`data:`(작업자·이미지 해석)는 T9 에서 필요한 만큼만 더한다.
+- WebView 설정: JavaScript 켬, `allowFileAccess`·`allowContentAccess` 끔, DOM 저장소·데이터베이스·위치 끔, 혼합 콘텐츠 막음, `addJavascriptInterface` 안 씀. 다른 주소로의 이동(`shouldOverrideUrlLoading`)은 모두 막는다. 출처 링크는 WebView 밖(기기 브라우저)에서 연다. 디버그 빌드만 원격 디버깅을 켠다(트래픽·렌더링 확인용).
+- **앱과 페이지는 `WebMessageListener` 하나로만 주고받는다**(구현 `MapBridge`). 객체 이름 `handprint`, 허용 출처는 `https://appassets.androidplatform.net` 하나이고 최상위 페이지가 보낸 것만 받는다. 페이지가 `ready` 를 알리면 앱이 타일 주소 꼴(`init`)과 그날 선·점(`day`)·날아갈 곳(`fly`)을 답한다. 좌표는 **도 × 10⁷ 정수 배열**로 이 메시지에만 실린다 — URL·로그에는 싣지 않는다. 형식의 정본은 `MapMessages.kt` 이고 이 기능(`WEB_MESSAGE_LISTENER`)이 없는 기기는 지도 영역에 「이 기기에서는 지도를 그릴 수 없습니다」를 보인다.
+- **요청은 허용 목록으로 가른다**(`MapRequestPolicy`, `shouldInterceptRequest`): https 의 우리 assets 지도 폴더만 `WebViewAssetLoader`, OSM·지형 타일 주소 꼴(정확히 `/z/x/y.png`)은 앱이 대신 받고, 그 밖의 호스트(ion·`cesium.com` 포함)는 요청이 나가기 전에 403 이다. **WebView 자신이 네트워크로 나가는 요청은 없다**(아래 「WebView 요청의 다른 헤더」).
+- 페이지에 CSP 를 건다(HTTP 응답 헤더, `MapConfig.contentSecurityPolicy`): 스크립트·스타일은 `'self'` 만 기본으로, 이미지·`fetch` 는 `'self'` 와 아래 두 호스트만 허용한다. 코드가 실수로 다른 곳을 부르면 WebView 가 막는다. **T9 에서 CSP 위반 기록(CDP)으로 확인해 연 것:**
+  - `script-src 'unsafe-eval'`: CesiumJS 에 묶인 Knockout 이 시작할 때 `(0,eval)("this")` 를 부른다(엄격 모드라 `this` 가 비어 있다). 막히면 Cesium.js 전체가 로드되지 않는다. 번들을 고쳐 쓰지 않으므로 이것만 연다. 페이지는 우리 assets 의 스크립트만 불러오고 어떤 입력도 코드로 해석하지 않는다. 호스트 제한(`img-src`·`connect-src`)은 그대로다.
+  - `script-src blob:`·`worker-src blob:`: Cesium 의 작업자(`TaskProcessor`)가 `blob:` 래퍼 스크립트로 시작한다.
+  - `style-src 'unsafe-inline'`: Cesium 이 요소에 인라인 스타일을 단다.
+  - `img-src data: blob:`·`connect-src data: blob:`: 이미지 해석.
 
 ### 지도 데이터와 요청 호스트 [확정]
 
 | 무엇 | 주소 | 누가 요청하나 |
 |---|---|---|
-| 배경 | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (OSM 표준 래스터 타일) | 앱 HTTP 클라이언트 — WebView 요청을 가로채 대신 받는다(아래 「OSM 타일 정책 대응」) |
-| 지형 높이 | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` ([Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/), AWS 공개 데이터) | WebView |
+| 배경 | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` (OSM 표준 래스터 타일) | 앱 HTTP 클라이언트(`TileProxy`) — WebView 요청을 가로채 대신 받는다(아래 「OSM 타일 정책 대응」) |
+| 지형 높이 | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` ([Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/), AWS 공개 데이터) | 앱 HTTP 클라이언트 — OSM 과 같이 WebView 요청을 가로채 대신 받는다(아래 「WebView 요청의 다른 헤더」) |
 | 페이지·CesiumJS | `https://appassets.androidplatform.net/…` | 앱 assets(네트워크로 나가지 않는다) |
 
-- 실현성 시험(실기기 Android 12 의 Chrome, 합성 경로, Cesium 1.147)에서 요청 호스트는 `s3.amazonaws.com` 과 `tile.openstreetmap.org` 뿐이었고, ion·`cesium.com` 요청은 0건이었다. WebView 에서도 같은지는 T9 의 트래픽 확인으로 다시 본다.
+- 실현성 시험(실기기 Android 12 의 Chrome, 합성 경로, Cesium 1.147)에서 요청 호스트는 `s3.amazonaws.com` 과 `tile.openstreetmap.org` 뿐이었고, ion·`cesium.com` 요청은 0건이었다. **WebView 에서도 같다**(T9 트래픽 확인: 에뮬레이터 패킷의 DNS·접속 주소와 페이지의 요청 기록 — 결과는 0.1-plan.md T9).
 - 두 호스트 모두 CORS 를 허용한다(`Access-Control-Allow-Origin: *`). 가로챈 OSM 응답을 WebView 에 돌려줄 때는 앱이 CORS 헤더를 붙인다.
 - 호스트·주소 꼴은 코드 한 곳(`MapConfig`)에만 둔다. 제공자를 바꿀 때 그 한 곳만 고친다.
 
@@ -385,18 +392,37 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 ### OSM 타일 정책 대응 [확정]
 근거: [OSM 타일 이용 정책](https://operations.osmfoundation.org/policies/tiles/)(T9 착수 때 원문을 다시 읽는다).
 - **User-Agent.** 정책은 앱에 「앱을 밝히는 고유하고 안정된 User-Agent」를 요구하고("Apps must configure a distinct, stable User-Agent naming your app and optionally a contact URL or email"), 라이브러리 기본값이나 다른 앱 흉내를 금한다("Masquerade as another app’s User-Agent, or rely on a library’s default User-Agent"). WebView 기본 UA 는 브라우저 UA 라 앱 요청에 맞지 않다. 그래서 OSM 요청의 UA 는 `simple-handprint/<versionName> (+https://github.com/genishs/simple-handprint)` 로 보낸다. 기기 모델·안드로이드 판·식별자는 넣지 않는다.
-- **OSM 요청은 앱이 대신 받는다.** `WebViewClient.shouldInterceptRequest` 에서 **`tile.openstreetmap.org` 요청만** 가로채 앱 HTTP 클라이언트로 받는다. UA 만이 이유는 아니다 — WebView 의 UA 도 아래처럼 같은 값으로 바꾸므로 UA 하나로는 가로챌 까닭이 되지 않는다. 가로채는 까닭은 다음이다.
+- **OSM 요청은 앱이 대신 받는다.** `WebViewClient.shouldInterceptRequest` 에서 **`tile.openstreetmap.org` 요청**(과 T9 에서 정한 대로 지형 타일 요청)을 가로채 앱 HTTP 클라이언트(`TileProxy`)로 받는다. UA 만이 이유는 아니다 — WebView 의 UA 도 아래처럼 같은 값으로 바꾸므로 UA 하나로는 가로챌 까닭이 되지 않는다. 가로채는 까닭은 다음이다.
   - **Referer.** WebView 에서 바로 요청하면 Referer 로 우리 페이지의 주소(`https://appassets.androidplatform.net/…`)가 붙는다. 이것은 실제 웹사이트가 아니라 assets 를 열려고 쓰는 가짜 출처다. 정책의 Referer 요구는 웹 페이지 몫이고("From web pages, ensure a valid HTTP Referer header is sent"), 앱은 Referer 가 없어도 된다("Native apps usually do not have a referer, this is ok"). 앱이 대신 받으면 Referer 없는 앱 요청으로 정직하게 나간다. 반대로 페이지에서 `Referrer-Policy` 로 Referer 를 지우는 것은 정책이 웹에 금하는 일이다("Do not set a restrictive Referrer-Policy …").
   - **WebView 가 붙이는 다른 헤더를 피한다.** WebView 요청에는 UA 말고도 `X-Requested-With`(앱 패키지 이름)·User-Agent Client Hints(`Sec-CH-UA*`)·`Accept-Language` 등이 실린다(아래 「WebView 요청의 다른 헤더」). 앱이 대신 받으면 OSM 쪽 헤더는 우리가 정한 것만 나간다.
-  - **캐시를 우리가 쥔다.** 디스크 캐시(상한 50MB, 앱 캐시 폴더)의 크기와 삭제(「기기 안 데이터 전부 지우기」)를 앱이 직접 다루고, 정책이 요구하는 캐시 헤더 존중과 조건부 요청(`If-None-Match`·`If-Modified-Since`)을 플랫폼 캐시가 확실히 한다(아래 「캐시」).
-- **지형 요청의 UA.** 지형(S3) 요청은 WebView 가 직접 보낸다. WebView 기본 UA 에는 기기 모델·안드로이드 판이 실리므로, WebView 의 UA(`WebSettings.setUserAgentString`)도 위와 같은 값으로 바꾼다. 두 제공자 모두에 「앱 이름·버전」만 가게 하려는 것이다(README 「데이터 처리 방식」). [T9 확인: 가로채지 않는 요청에 이 UA 가 실리는지]
-- **WebView 요청의 다른 헤더 [T9 확인].** UA 를 바꿔도 WebView 는 다른 헤더를 따로 붙인다. 지형(S3) 요청에 실제로 무엇이 실리는지 T9 트래픽 확인에서 **헤더 전체를** 기록하고, README 「데이터 처리 방식」의 「앱 이름·버전」 문구와 맞는지 본다. 공식 문서로 확인한 것은 다음이다.
-  - `X-Requested-With`(앱 패키지 이름 `com.sgshs.simple.handprint`): **끌 수 없다.** 이 헤더를 없애려던 계획은 취소돼 모든 요청에 다시 붙는다("the removal of the `X-Requested-With` header in `WebView` has been canceled, and the header will again be sent on all requests" — [androidx.webkit 1.15.0 릴리스 노트](https://developer.android.com/jetpack/androidx/releases/webkit)). 출처별로 이 헤더를 고르던 `WebSettingsCompat.setRequestedWithHeaderOriginAllowList` 는 1.15.0 에서 폐기돼 "no longer does anything" 이다([WebSettingsCompat](https://developer.android.com/reference/androidx/webkit/WebSettingsCompat)). 패키지 이름은 스토어에 공개된 앱 식별자라 「앱 이름」과 같은 정보로 보고 받아들인다.
-  - User-Agent Client Hints(`Sec-CH-UA`·`Sec-CH-UA-Mobile`·`Sec-CH-UA-Platform`): [`WebSettingsCompat.setUserAgentMetadata`](https://developer.android.com/reference/androidx/webkit/WebSettingsCompat)(기능 `WebViewFeature.USER_AGENT_METADATA`) 문서에 따르면, 메타데이터를 따로 주지 않고 UA 문자열을 기본 UA 가 들어 있지 않은 값으로 바꾸면 **낮은 엔트로피 힌트만** 만든다("only the low-entry user-agent client hints will be generated"). 낮은 엔트로피 힌트는 위 셋과 `Save-Data` 다([Client Hints Infrastructure 7.3](https://wicg.github.io/client-hints-infrastructure/#low-entropy-hint-table)). 기기 모델·OS 판 같은 높은 엔트로피 힌트는 서버가 응답 헤더 `Accept-CH` 로 따로 요청할 때만 간다(T9 에서 S3 응답에 `Accept-CH` 가 없는지도 본다). 그래도 `Sec-CH-UA` 에는 WebView 의 브랜드·주 판이, `Sec-CH-UA-Platform` 에는 `"Android"` 가 실릴 수 있다. 같은 API 로 메타데이터(브랜드·판 목록 등)를 앱 값으로 덮어쓸 수 있으므로, T9 에서 실린 값을 보고 덮어쓸지 정한다.
-  - `Accept-Language`: 브라우저처럼 기기 언어 설정이 실릴 것으로 본다(공식 문서로는 확인하지 못했다 — T9 기록으로 확인). 끄는 공개 API 는 찾지 못했다.
-  - **판단 규칙.** 위 헤더가 README 의 약속(「앱 이름·버전」)을 넘는 정보를 싣는다면, ① 지형 요청도 OSM 처럼 앱이 대신 받아 헤더를 우리가 정하거나 ② README·처리방침·첫 안내 문구에 그 헤더를 적는다. 어느 쪽인지 T9 PR 에서 정하고 이 절을 고친다. 약속과 실제가 다른 채로 두지 않는다.
+  - **캐시를 우리가 쥔다.** 디스크 캐시(상한 100MB — 두 제공자 합계, 앱 캐시 폴더)의 크기와 삭제(「기기 안 데이터 전부 지우기」)를 앱이 직접 다루고, 정책이 요구하는 캐시 헤더 존중과 조건부 요청(`If-None-Match`·`If-Modified-Since`)을 플랫폼 캐시가 확실히 한다(아래 「캐시」).
+- **지형 요청도 앱이 대신 받는다 [T9 에서 정함].** WebView 가 직접 보내는 S3 요청의 헤더를 T9 트래픽 확인에서 **네트워크에서 실제로 나간 헤더 전체**(WebView 의 net-log, 캡처 모드 Everything)로 기록했다(에뮬레이터 API 36, WebView 133, 합성 데이터). UA 를 앱 값으로 바꿔도 이만큼이 나갔다:
+
+  ```
+  Host: s3.amazonaws.com
+  Connection: keep-alive
+  sec-ch-ua-platform: "Android"
+  User-Agent: simple-handprint/0.1.1 (+https://github.com/genishs/simple-handprint)
+  sec-ch-ua: "Not(A:Brand";v="99", "Android WebView";v="133", "Chromium";v="133"
+  sec-ch-ua-mobile: ?1
+  Accept: */*
+  Origin: https://appassets.androidplatform.net
+  X-Requested-With: com.sgshs.simple.handprint
+  Sec-Fetch-Site: cross-site
+  Sec-Fetch-Mode: cors
+  Sec-Fetch-Dest: empty
+  Accept-Encoding: gzip, deflate, br, zstd
+  Accept-Language: en-US,en;q=0.9
+  ```
+
+  S3 응답에는 `Accept-CH` 가 없었다(그래서 높은 엔트로피 Client Hints 는 가지 않는다). Referer 는 페이지가 `referrerPolicy: 'no-referrer'` 로 요청해 붙지 않았다.
+  - **「앱 이름·버전」(README)을 넘는 것.** `Origin`(우리 가짜 출처 — CORS 때문에 빼지 못한다), `X-Requested-With`(앱 패키지 이름), `sec-ch-ua*`(WebView 브랜드·**엔진 판 133**·모바일 여부·플랫폼 Android), `Accept-Language`(**기기 언어** — 에뮬레이터는 en-US 였고 실제 폰에서는 그 폰의 언어가 실린다). 아래 판단 규칙의 ①·② 중 **①을 택했다.**
+  - **① 선택 근거.** README 의 약속(「앱 이름·버전」)을 헤더 문구로 늘리는 것보다, 약속대로 **나가는 헤더를 우리가 정하는 쪽**이 정직하고 단순하다. 앱이 대신 받으면 OSM 과 같은 길이라 코드가 한 갈래이고, WebView 구현이 바뀌어도(`X-Requested-With` 제거 계획이 취소된 것처럼 WebView 가 붙이는 헤더는 우리 통제 밖이다) 약속이 깨지지 않는다. `setUserAgentMetadata` 로 Client Hints 를 덮어쓰는 길은 `X-Requested-With`·`Accept-Language`·`Origin` 을 못 지워서 택하지 않았다. 대가: WebView 의 HTTP 캐시를 못 쓰고 앱의 디스크 캐시 하나(두 제공자 합계 100MB)가 맡는다 — 서버 캐시 헤더를 따르는 점은 같다.
+  - **결과.** 두 제공자에게 가는 헤더는 `User-Agent`·`Accept`(우리가 정한 것)와 `Host`·`Connection`·`Accept-Encoding: gzip`(플랫폼 HTTP 클라이언트의 연결용 헤더)뿐이다. `Referer`·`Origin`·`X-Requested-With`·`Sec-CH-UA*`·`Accept-Language`·쿠키는 가지 않는다(`TileProxyTest` 가 실제 소켓으로 로컬 서버가 받은 헤더 이름 전체를 단언한다). WebView 의 UA(`WebSettings.setUserAgentString`)도 같은 값으로 두지만 WebView 는 네트워크로 나가지 않으므로 지금은 쓰이지 않는다. README 의 「앱 이름·버전」 문구가 그대로 맞고, 처음 안내·정보 화면에 「타일은 앱이 직접 받는다」를 더했다.
+  - T9 이전의 공식 문서 조사(`X-Requested-With` 는 끌 수 없음, `setRequestedWithHeaderOriginAllowList` 폐기, 낮은 엔트로피 Client Hints 만 기본 전송)는 위 기록과 맞는다 — 앞으로 WebView 가 직접 나가는 요청을 하나라도 더하면 이 판단을 다시 한다.
+  - **판단 규칙(이 규칙은 그대로 둔다).** 위 헤더가 README 의 약속(「앱 이름·버전」)을 넘는 정보를 싣는다면, ① 지형 요청도 OSM 처럼 앱이 대신 받아 헤더를 우리가 정하거나 ② README·처리방침·첫 안내 문구에 그 헤더를 적는다. 약속과 실제가 다른 채로 두지 않는다.
 - **Referer.** 가로챈 OSM 요청에는 Referer 를 싣지 않는다. 정책은 앱에 Referer 가 없어도 된다고 한다("Native apps usually do not have a referer, this is ok").
-- **캐시.** 서버 캐시 헤더(`Cache-Control`·`Expires`·`ETag`)를 따르고 `no-cache` 류 헤더를 보내지 않는다(정책 3.2). 앱 HTTP 클라이언트에 디스크 캐시(상한 50MB, 앱 캐시 폴더)를 붙여 다시 본 지역은 다시 받지 않고, 만료된 타일은 조건부 요청(`If-None-Match`)으로 확인한다. 지형 타일은 WebView 의 HTTP 캐시가 맡는다(S3 응답에는 `Cache-Control` 이 없어 `Last-Modified` 로 짐작해 캐시한다).
+- **캐시.** 서버 캐시 헤더(`Cache-Control`·`Expires`·`ETag`)를 따르고 `no-cache` 류 헤더를 보내지 않는다(정책 3.2). 앱 HTTP 클라이언트에 디스크 캐시(상한 50MB, 앱 캐시 폴더)를 붙여 다시 본 지역은 다시 받지 않고, 만료된 타일은 조건부 요청(`If-None-Match`)으로 확인한다. 지형 타일도 같은 앱 캐시가 맡는다(S3 응답에는 `Cache-Control` 이 없어 `ETag`·`Last-Modified` 로 짐작해 캐시한다). 상한은 두 제공자 합계 100MB 다(지형 PNG 가 한 장 수십~백 KB 라 50MB 로 합치면 지형이 OSM 을 밀어낸다).
 - **미리 받기·오프라인 저장 없음.** 정책은 미리 받기를 금하고("Bulk download (“scrape”) tiles or offer prefetch features") 오프라인 사용을 허용하지 않는다("Offline use is not permitted on tile.openstreetmap.org"). 화면에 보이는 타일만 받는다. 지역 미리 받기·「나중을 위해 저장」을 넣지 않고, 만료를 무시하고 캐시를 붙잡는 설정(`max-stale`·`only-if-cached` 등)도 쓰지 않는다.
 - **사용량.** 정책상 서비스는 보장이 없고 예고 없이 막힐 수 있다. 0.1 은 사용량을 따로 제한하지 않는다. 막히면 그때 정한다(제공자를 바꾸면 `MapConfig` 한 곳과 출처 문구를 고친다).
 
@@ -429,14 +455,15 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - 첫 프레임 약 0.6초. 캐시 없이 타일을 다 받기까지 약 12초, 캐시가 있으면 약 2.5초. 회전·기울기 평균 약 30fps — 부드럽지는 않지만 쓸 만하다.
 - 소프트웨어 GPU 에뮬레이터에서도 열리지만 느리다(타일 받기 약 41초). 그래서 **그리기·성능 확인은 실기기**, 트래픽 확인은 에뮬레이터로 한다.
 - WebGL 을 쓸 수 없는 기기에서는 지도 영역에 「이 기기에서는 지도를 그릴 수 없습니다」를 보이고 목록은 그대로 둔다.
+- **T9 에뮬레이터 측정(소프트웨어 GPU — 그려지는지·요청 수만 본다, 성능은 실기기 몫):** 지역 하루를 처음 열 때(그날 위쪽에서 시작해 내려오는 `flyToBoundingSphere`) OSM 27장·지형 PNG 169장, 세계 시야에서 한 지점으로 원거리 `flyTo` 한 번에 OSM 38~46장·지형 PNG 172~211장(Cesium 메모리 캐시가 비어 있을 때, 페이지가 낸 요청 수 — 앱 디스크 캐시가 서버 헤더에 따라 일부를 대신한다). 정책이 경계로 본 60~110장 아래다. 지형 PNG 가 많은 것은 이음새용 이웃 타일 때문이다(위 「지형」) — 데이터 사용량이 문제가 되면 `globe.maximumScreenSpaceError` 를 올려 줄일 수 있다(실기기 확인 뒤 결정).
 
 ### 번들 (assets)
-- 최소 구성 약 6.5MB(gzip 약 1.9MB): `Cesium.js`, `Widgets/widgets.css`, `Assets/approximateTerrainHeights.json`, `Assets/IAU2006_XYS/IAU2006_XYS_18.json`. `Assets/Images/ion-credit.png` 는 위 「Cesium ion 로고」의 방법이면 읽히지 않아 뺀다.
+- **확정(T9, 판 1.147.0): `Cesium.js`(6.1MB), `Widgets/widgets.css`, `Assets/approximateTerrainHeights.json`, `Assets/IAU2006_XYS/IAU2006_XYS_18.json`, `LICENSE.md`** — 합계 약 6.3MB(압축 약 1.9MB). 각 파일의 SHA-256 은 `BUNDLE.md`. 지형 메시를 만드는 `Workers/` 는 필요 없었다 — 에뮬레이터에서 하루 화면 여러 날(전 세계 합성 경로·지역 경로·방문만 있는 날·경로 점 없는 날)을 돌려도 `WebViewAssetLoader` 의 404 가 0건이다. `Assets/Images/ion-credit.png` 는 `CreditDisplay.cesiumCredit = undefined` 로 읽히지 않아 뺐다(로고도 보이지 않는다).
 - 3D Tiles·glTF 는 쓰지 않으므로 그 디코더(Draco·KTX2 등)를 넣지 않는다.
-- 빠진 파일은 `WebViewAssetLoader` 의 404 로 드러난다. T9 에서 실기기로 하루 화면 여러 날을 돌려 404 가 0건인 목록으로 확정한다(지형 메시를 만드는 작업자 스크립트 `Workers/` 가 필요한지 포함).
+- 판을 올리면 위 목록·404·트래픽·`LICENSE.md` 를 다시 확인한다.
   - **세는 법.** `WebViewAssetLoader.AssetsPathHandler` 는 assets 에서 못 연 경로를 태그 `WebViewAssetLoader`, 메시지 `Error opening asset path: <assets 안 경로>` 로 `Log.e` 에 남기고 빈 응답(404)을 돌려준다(androidx.webkit 1.18.0 의 클래스를 열어 확인). 그래서 **디버그 빌드**에서 `adb logcat -s WebViewAssetLoader:E` 로 이 줄을 세면 된다. 이 줄은 라이브러리가 남기는 것이고 assets 안 경로(예: `Workers/…`)만 담아 좌표·타일 주소(`/z/x/y`)·호스트 이름이 없으므로 인수 기준 11 의 검색과 겹치지 않는다. `Log.e` 라 R8 규칙(`Log.v/d/i` 제거)에 지워지지 않고 배포 빌드에도 남는데, 내용이 assets 경로뿐이라 그대로 둔다.
-  - ion·`cesium.com` 요청은 이 로그가 아니라 트래픽 확인(0.1-plan.md 인수 기준 6-1)의 프록시 기록으로 센다. logcat 으로는 셀 수 없다 — WebView 의 네트워크 요청은 logcat 에 남지 않고, 페이지 CSP 가 막은 요청도 콘솔 메시지로만 나오는데 그 메시지는 logcat 에 넘기지 않는다(아래 「로그」).
-- 앱 크기: assets 가 약 6.5MB 늘고 APK 안에서는 압축된다. ABI 와 무관하다(MapLibre 네이티브는 ABI 마다 10MB 안팎이었다).
+  - ion·`cesium.com` 요청은 이 로그가 아니라 트래픽 확인(0.1-plan.md 인수 기준 6-1)의 패킷 기록으로 센다. logcat 으로는 셀 수 없다 — WebView 의 네트워크 요청은 logcat 에 남지 않고, 페이지 CSP 가 막은 요청도 콘솔 메시지로만 나오는데 그 메시지는 logcat 에 넘기지 않는다(아래 「로그」).
+- 앱 크기: assets 가 약 6.3MB 늘고 APK 안에서는 압축된다. ABI 와 무관하다(MapLibre 네이티브는 ABI 마다 10MB 안팎이었다).
 
 ### 로그 — 값·타일 주소를 남기지 않는다 [확정]
 - WebView 의 콘솔 메시지는 따로 처리하지 않으면 logcat 에 찍힌다(네트워크 실패 메시지에는 타일 주소가 실릴 수 있다). `WebChromeClient.onConsoleMessage` 에서 `true` 를 돌려 logcat 으로 넘기지 않는다(디버그·배포 모두).
@@ -444,7 +471,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - 배포 빌드는 WebView 원격 디버깅을 켜지 않는다(`WebView.setWebContentsDebuggingEnabled` 를 배포 빌드에서 부르지 않는다).
 
 ### 타일 요청이 드러내는 것
-타일 요청에는 좌표·장소 ID·기록 내용이 없다. 그러나 **타일 번호(z/x/y)가 곧 지도로 본 지역**이고, 하루 화면은 그날 다닌 곳을 보여 주므로 **사용자가 그날 있던 대략의 지역, 접속 IP, User-Agent(앱 이름·버전)가 두 제공자에게 간다** — 배경은 OpenStreetMap(타일 서버와 그 CDN, 현재 Fastly), 지형은 AWS(Mapzen 지형 타일이 있는 S3). 이 사실을 README 「데이터 처리 방식」과 처리방침에 적고, 앱 안에서도 알린다.
+타일 요청에는 좌표·장소 ID·기록 내용이 없다. 그러나 **타일 번호(z/x/y)가 곧 지도로 본 지역**이고, 하루 화면은 그날 다닌 곳을 보여 주므로 **사용자가 그날 있던 대략의 지역, 접속 IP, User-Agent(앱 이름·버전과 이 레포 주소)가 두 제공자에게 간다** — 배경은 OpenStreetMap(타일 서버와 그 CDN, 현재 Fastly), 지형은 AWS(Mapzen 지형 타일이 있는 S3). 이 사실을 README 「데이터 처리 방식」과 처리방침에 적고, 앱 안에서도 알린다.
 - **처음 지도를 띄우기 전에 한 번 안내한다.** 사용자가 확인하기 전에는 WebView 를 만들지 않으므로 타일을 하나도 요청하지 않는다.
   - 안내의 버튼은 「지도 보기」와 「지도 없이 보기」 둘이다. 「지도 없이 보기」는 설정의 「지도 표시」를 끈 것과 같다(안내 문구에 그렇게 적는다). 다시 묻지 않는다. 나중에 설정에서 켜면 그때 안내를 한 번 더 보인다.
 - 설정에 「지도 표시」 스위치를 둔다. 끄면 지도 영역(WebView) 자체를 만들지 않으며, **지도 관련 통신이 0이 된다.** 0.1 에는 지도 말고 통신이 없으므로 0.1 에서는 앱 통신 전체가 0이다. 0.2 부터는 드라이브 통신이 따로 있다.
@@ -453,11 +480,13 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - 목록은 언제나 열린다(지도와 무관하게 로컬 DB 에서 읽는다).
 - 배경·지형을 받지 못하면 지도 영역은 배경 없는 지구 위에 선·점만 그리고(지형은 평지) 「오프라인이라 지도 배경을 받지 못했습니다」를 보인다. 오류 대화상자를 띄우지 않는다. 오프라인 판단은 타일 요청 실패로 한다(연결 상태 API 를 쓰지 않는다, 11절 「권한」).
 - 캐시에 아직 유효한 타일(서버 헤더가 허용한 기간 안)이 있으면 그것은 보일 수 있다. 오프라인을 위해 일부러 남겨 두지는 않는다.
+- **리다이렉트(3xx)는 따라가지 않는다 [확정 — T9 검증 N2].** `TileProxy` 는 `instanceFollowRedirects = false` 로 받고, 3xx 가 오면 **명시적으로 502 로 답한다**(이전에는 `WebResourceResponse` 생성자가 3xx 를 거부해 던지는 예외가 우연히 502 가 됐다). 이유: 타일 서버의 정상 응답에는 리다이렉트가 없고, 따라가면 앱이 정한 헤더(User-Agent)를 들고 시험·정책이 확인하지 않은 호스트로 나가게 된다 — 허용 목록(`MapRequestPolicy`)이 막으려는 바로 그 일이다. `Location` 값은 읽지도 로그에 남기지도 않는다.
+  - **「오프라인」 세기(연속 3번 못 받으면 오프라인)에는 3xx 를 넣지 않는다.** 서버가 답했으니 연결은 되는 것이고(HTTP 오류 429 등과 같은 처리), 「오프라인이라 지도 배경을 받지 못했습니다」는 거짓이 된다. 반대로 넣으면 한 호스트의 설정 오류가 연결 문제처럼 보인다. 이전 동작은 매번 「연결됨」을 먼저 기록한 뒤 예외로 「실패」를 기록해 연속 횟수가 1 을 넘지 못했으니, 실제로도 오프라인이 되지 않았다 — 이번에 그것을 의도로 못 박았다. 시험: `TileProxyTest` 의 리다이렉트 시험(서버 A 가 B 로 보내도 B 는 요청 0건).
 
 ### 타일 캐시 [확정]
-- OSM 배경: 앱 HTTP 클라이언트의 디스크 캐시(상한 50MB). 지형: WebView 의 HTTP 캐시. Cesium 의 메모리 캐시는 화면을 닫으면 사라진다.
+- OSM 배경과 지형: 앱 HTTP 클라이언트의 디스크 캐시 하나(`HttpResponseCache`, 상한 100MB, `cache/map-tiles`). WebView 의 HTTP 캐시는 타일을 받지 않으므로 비어 있다. Cesium 의 메모리 캐시는 화면을 닫으면 사라진다.
 - **미리 내려받기(오프라인 지역 팩)는 넣지 않는다**(위 「OSM 타일 정책 대응」).
-- 캐시도 「본 지역」 기록이다. **「기기 안 데이터 전부 지우기」는 두 캐시를 다 지운다**(앱 HTTP 캐시 삭제, `WebView.clearCache(true)`, `WebStorage.deleteAllData()`).
+- 캐시도 「본 지역」 기록이다. **「기기 안 데이터 전부 지우기」와 정보 화면의 「지도 캐시 지우기」는 두 캐시를 다 지운다**(앱 HTTP 캐시 닫고 삭제, `WebView.clearCache(true)`, `WebStorage.deleteAllData()`, 쿠키). 전부 지우기는 이어서 앱 캐시 폴더를 비운다. 지운 뒤 `run-as` 로 보면 앱 캐시 폴더는 비었고 앱 데이터 어디에도 두 제공자의 이름이 든 파일이 없다. `app_webview/` 에는 Chromium 이 스스로 쓰는 뼈대 파일(저널·LevelDB 로그 등, 타일 주소·좌표 없음)이 남는다 — 실행 중인 WebView 가 쥔 폴더라 지우지 않는다. 설정(「지도 표시」·안내 확인 여부)은 기록이 아니라서 지우지 않는다.
 
 ---
 
@@ -472,7 +501,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 | Jetpack Compose (BOM), Material 3 | UI | Apache-2.0 | 예 |
 | Room (runtime, ktx, compiler via KSP) | 로컬 DB | Apache-2.0 | 예(compiler 는 빌드 전용) |
 | Moshi (core만, 리플렉션·codegen 없음), okio | JSON 스트리밍 | Apache-2.0 | 예 |
-| CesiumJS (앱 assets 에 넣음, 판 고정 — Gradle 의존성 아님) | 하루 화면 3D 지도(WebView 안) | Apache-2.0. 안에 묶인 제3자 코드는 CesiumJS `LICENSE.md` 의 허용형 라이선스들(MIT·BSD·Apache 등) | 예(assets) |
+| CesiumJS 1.147.0 (앱 assets 에 넣음, 판 고정 — Gradle 의존성 아님) | 하루 화면 3D 지도(WebView 안) | Apache-2.0. 안에 묶인 제3자 코드는 CesiumJS `LICENSE.md` 의 허용형 라이선스들(MIT·BSD·Apache 등) | 예(assets) |
 | AndroidX webkit (`androidx.webkit:webkit`) | `WebViewAssetLoader`(assets 페이지를 https 출처로 열기), `WebViewCompat` | Apache-2.0 | 예 |
 | (데이터) OpenStreetMap 표준 타일 | 지도 배경 | ODbL | 지도 위에 출처 표시(9절) |
 | (데이터) Mapzen terrain tiles(terrarium) | 지형 높이 | 출처별(USGS 공공 데이터 등, tilezen 출처 목록) | 지도 위 줄인 문구 + 정보 화면에 전체 목록(9절) |
@@ -490,7 +519,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 **지도 엔진을 바꾸며 정리한 것(D7).**
 - MapLibre Native 와 그를 따라 들어올 예정이던 `android-sdk-geojson`·`android-sdk-turf`·`maplibre-android-gestures`·OkHttp·Timber·AndroidX fragment 는 넣지 않는다. 지금 `main` 에는 아무것도 들어와 있지 않다(MapLibre 는 T9 에서 넣을 예정이었다).
 - **OSM 타일 대리 요청에는 HTTP 라이브러리를 새로 넣지 않는다.** 플랫폼 `HttpURLConnection` 으로 충분하다. 하는 일이 본문 없는 `GET` 하나, User-Agent 지정, 받은 바이트를 WebView 에 그대로 넘기기뿐이고, 정책이 요구하는 캐시 헤더 존중과 조건부 요청은 플랫폼의 `android.net.http.HttpResponseCache`(디스크 캐시) 가 처리한다. 이 캐시는 설치하면 프로세스 전체의 `HttpURLConnection` 기본 캐시가 되므로, 0.2 에서 드라이브 통신을 넣을 때 그 요청이 이 캐시를 타지 않는지 확인한다.
-- **assets 로 넣는 JS 는 Gradle 검사에 걸리지 않는다.** `checkDependencyDenylist` 는 Gradle 의존성만 본다. 그래서 CesiumJS 판을 올릴 때는 그 `LICENSE.md` 의 제3자 목록에 GPL 계열이 없는지 사람이 보고 PR 에 적는다(1.148 기준 없음). 오픈소스 라이선스 화면(0.5)에는 CesiumJS 의 `LICENSE.md` 를 통째로 싣는다.
+- **assets 로 넣는 JS 는 Gradle 검사에 걸리지 않는다.** `checkDependencyDenylist` 는 Gradle 의존성만 본다. 그래서 CesiumJS 판을 올릴 때는 그 `LICENSE.md` 의 제3자 목록에 GPL 계열이 없는지 사람이 보고 PR 에 적는다(1.147.0 기준 없음 — `ThirdParty.json` 의 23개가 MIT·BSD-3-Clause·Apache-2.0·ISC). 오픈소스 라이선스 화면(0.5)에는 CesiumJS 의 `LICENSE.md` 를 통째로 싣는다.
 
 ---
 
@@ -502,7 +531,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - **로그에 값을 남기지 않는다.** 좌표·장소 ID·시각을 `Log` 로 찍지 않는다. 배포 빌드는 R8 규칙으로 `Log.v/d/i` 호출을 지운다. 오류는 종류·JSON 경로·건수만 남긴다. 지도(WebView)의 콘솔 메시지는 9절 「로그」대로 logcat 에 넘기지 않는다.
   - 값이 담긴 객체(`Visit`·`Activity`·`PathPoint`·`ExportSummary`·`ImportResult` 등)는 `toString` 이 값·기간을 싣지 않는다. 그래서 무심코 `"$summary"` 를 찍어도 새지 않는다.
   - 지금 배포 소스에는 로그 호출이 **하나도 없다.** `ImportLogTest` 가 `:app`·`:core` 소스에 `Log.`·`println`·`printStackTrace` 등이 생기면 실패한다(허용 목록은 비어 있다 — 로그가 정말 필요해지면 이유와 함께 거기에 적는다). 가져오기를 돌려 로그 줄에 합성 좌표·장소 ID·시각이 없음도 본다(Robolectric `ShadowLog`).
-  - **이 소스 검사는 글자로 훑는 방어선이지 파서가 아니다**(T7 검증 nit 1). 문자열 템플릿 `${…}` 안은 코드로 읽고(안에서 따옴표를 또 열어 뒤를 주석으로 가리는 우회를 막는다), `Log .d(`(점 앞 공백·줄바꿈)와 `Log::d` 도 잡는다. **한계:** 리플렉션·`Class.forName` 같은 간접 호출, 문자열을 이어 붙여 만든 이름, 새 로깅 라이브러리는 못 막는다(`import … as` 로 이름을 바꿔도 import 줄의 `android.util.Log` 는 잡힌다). 그런 것은 코드 검토가 막고, 실제로 값이 새는지는 `ShadowLog` 시험과 T10 의 `adb logcat` 검색이 마지막으로 본다.
+  - **이 소스 검사는 글자로 훑는 방어선이지 파서가 아니다**(T7 검증 nit 1). 문자열 템플릿 `${…}` 안은 코드로 읽고(안에서 따옴표를 또 열어 뒤를 주석으로 가리는 우회를 막는다), `Log .d(`(점 앞 공백·줄바꿈)와 `Log::d` 도 잡는다. **한계:** 리플렉션·`Class.forName` 같은 간접 호출, 문자열을 이어 붙여 만든 이름, 새 로깅 라이브러리는 못 막는다(`import … as` 로 이름을 바꿔도 import 줄의 `android.util.Log` 는 잡힌다). **메서드 참조**(`::println`·`::print`), `Thread.dumpStack`, slf4j 같은 다른 로깅 라이브러리도 못 잡는다(T8 검증 nit #13-9 — 한계로 적어 둔다). 그런 것은 코드 검토가 막고, 실제로 값이 새는지는 `ShadowLog` 시험과 T10 의 `adb logcat` 검색이 마지막으로 본다.
 - **평문 통신 금지** 설정(`usesCleartextTraffic=false`). 배포 빌드의 `network_security_config` 는 시스템 인증서만 믿는다. 디버그 빌드만 `debug-overrides` 로 사용자 인증서를 믿게 해 트래픽 확인 프록시를 쓸 수 있게 한다.
 - **권한:** 병합된 manifest 의 권한은 **아래 둘 안에 있어야 한다**(`:app:checkPermissions` 의 허용 목록). 목록 밖의 권한이 하나라도 있으면 실패한다. 둘이 모두 있는지는 이 검사가 보지 않고, 지도를 넣는 T9 의 완료 기준에서 「정확히 이 둘」로 확인한다.
 
@@ -515,7 +544,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
     - `androidx.webkit`(1.18.0)의 AAR manifest 에는 권한도 `uses-feature` 도 없다(직접 열어 확인). 플랫폼 WebView 는 앱 manifest 에 아무것도 넣지 않는다.
     - 오프라인 판단은 타일 요청 실패로 한다(9절). 연결 상태 API(`ConnectivityManager`)를 쓰지 않는다.
     - WebView 안의 연결 변화 알림(Network Information API 등)은 이 권한이 없으면 꺼질 뿐 오류를 내지 않는다. 우리 페이지는 이것을 쓰지 않는다. [T9 확인: 권한 없이 지도가 정상으로 뜨고, 비행기 모드 전환에도 죽지 않는다]
-    - CONTRIBUTING 의 목록은 이 결정과 함께 고쳤다. 코드의 허용 목록(`app/build.gradle.kts` 의 `allowedPermissions`)에서 빼는 것은 T9 PR 에서 한다(코드 변경이라 이 문서 PR 에 넣지 않는다). 그 전까지 코드 목록에 남아 있어도 넣는 의존성이 없어 병합 manifest 에는 나타나지 않는다. 앞으로 어떤 라이브러리가 이 권한을 끌고 오면 검사가 실패하고, 그때 넣을지 지울지를 따로 정한다.
+    - CONTRIBUTING 의 목록은 이 결정과 함께 고쳤고, 코드의 허용 목록(`app/build.gradle.kts` 의 `allowedPermissions`)에서도 T9 PR 에서 뺐다. 앞으로 어떤 라이브러리가 이 권한을 끌고 오면 검사가 실패하고, 그때 넣을지 지울지를 따로 정한다.
   - **위치 둘과 Wi-Fi 상태 권한**(`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_WIFI_STATE`)은 `:app` 의 manifest 에서 `tools:node="remove"` 로 **명시해 지운다.** 처음에는 MapLibre 가 넣는 것을 막으려고 골격(T1)부터 두었다(D5). 지도 엔진이 바뀐 지금은 넣는 의존성이 없지만 줄은 그대로 둔다. 어떤 라이브러리를 넣든 위치 권한이 한 번도 병합 manifest 에 들어가지 않게 하는 안전망이다(없는 것을 지우는 줄은 해가 없고, 빌드 때 「지울 선언이 없다」는 경고만 나온다).
 
     ```xml

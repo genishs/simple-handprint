@@ -1,9 +1,12 @@
 package com.sgshs.simple.handprint.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -11,12 +14,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,22 +34,38 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.pm.PackageInfoCompat
 import com.sgshs.simple.handprint.R
+import com.sgshs.simple.handprint.map.MapConfig
+import kotlinx.coroutines.launch
 
-/** 이 앱이 쓰는 오픈소스(0.1 에 실제로 들어 있는 것만, decisions.md 10절 표). 지도가 들어오는 T9 에서 지도 관련 항목을 더한다. */
+/** 이 앱이 쓰는 오픈소스(0.1 에 실제로 들어 있는 것만, decisions.md 10절 표). */
 internal val OPEN_SOURCE_LIST: List<Pair<String, String>> = listOf(
     "Kotlin 표준 라이브러리 · kotlinx-coroutines" to "Apache-2.0",
-    "AndroidX (core, activity, lifecycle, navigation)" to "Apache-2.0",
+    "AndroidX (core, activity, lifecycle, navigation, webkit)" to "Apache-2.0",
     "Jetpack Compose · Material 3" to "Apache-2.0",
     "Room" to "Apache-2.0",
     "Moshi · okio" to "Apache-2.0",
+    "CesiumJS (지도 엔진, 앱에 포함)" to "Apache-2.0",
+)
+
+/** 지도 데이터의 라이선스(코드가 아니라 자료). */
+internal val MAP_DATA_LICENSES: List<Pair<String, String>> = listOf(
+    "OpenStreetMap 데이터(배경 타일)" to "ODbL",
+    "Mapzen 지형 타일(지형 높이)" to "출처별 — 위 지형 자료 출처 목록",
 )
 
 /**
- * 정보 화면(0.1-plan.md T8): 버전, 데이터 처리 방식, 오픈소스 라이선스 목록, 「기기 안 데이터 전부 지우기」(확인 2단계).
- * 지도 제공자 고지·지도 자료 출처·타일 캐시 지우기는 지도가 들어오는 T9 에서 더한다 — 이 버전은 통신을 하지 않으므로 지금 그것을 적으면 사실과 다르다.
+ * 정보 화면(0.1-plan.md T8·T9): 버전, 데이터 처리 방식, **지도 고지(두 제공자와 그곳에 가는 것)**, 지도 자료 출처와 라이선스(지형 출처 전문·OSM 링크),
+ * 타일 캐시 지우기, 오픈소스 라이선스 목록, 「기기 안 데이터 전부 지우기」(확인 2단계).
+ * [scrollToTerrain] 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 바로 스크롤한다.
  */
 @Composable
-fun AboutScreen(wipeAllowed: Boolean, onWipe: () -> Unit, onBack: () -> Unit) {
+fun AboutScreen(
+    wipeAllowed: Boolean,
+    onWipe: () -> Unit,
+    onBack: () -> Unit,
+    onClearTileCache: suspend () -> Unit = {},
+    scrollToTerrain: Boolean = false,
+) {
     val context = LocalContext.current
     val info = remember(context) {
         try {
@@ -58,13 +80,29 @@ fun AboutScreen(wipeAllowed: Boolean, onWipe: () -> Unit, onBack: () -> Unit) {
         wipeAllowed = wipeAllowed,
         onWipe = onWipe,
         onBack = onBack,
+        onClearTileCache = onClearTileCache,
+        scrollToTerrain = scrollToTerrain,
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun AboutContent(versionName: String, versionCode: Long?, wipeAllowed: Boolean, onWipe: () -> Unit, onBack: () -> Unit) {
+fun AboutContent(
+    versionName: String,
+    versionCode: Long?,
+    wipeAllowed: Boolean,
+    onWipe: () -> Unit,
+    onBack: () -> Unit,
+    onClearTileCache: suspend () -> Unit = {},
+    scrollToTerrain: Boolean = false,
+) {
     // 지우기 확인 단계: 0 = 닫힘, 1 = 첫 확인, 2 = 마지막 확인. 회전해도 남는다.
     var step by rememberSaveable { mutableIntStateOf(0) }
+    // 타일 캐시 지우기: 0 = 아직, 1 = 지우는 중, 2 = 지웠음.
+    var cacheStep by rememberSaveable { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val terrainSection = remember { BringIntoViewRequester() }
+    LaunchedEffect(scrollToTerrain) { if (scrollToTerrain) terrainSection.bringIntoView() }
     ScreenScaffold(title = stringResource(R.string.about_title), onBack = onBack) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
@@ -75,8 +113,46 @@ fun AboutContent(versionName: String, versionCode: Long?, wipeAllowed: Boolean, 
             Text(stringResource(R.string.about_data_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.about_data_body))
             HorizontalDivider()
+            Text(stringResource(R.string.about_map_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.about_map_body), modifier = Modifier.testTag("about-map-body"))
+            HorizontalDivider()
+            Text(
+                stringResource(R.string.about_map_data_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.bringIntoViewRequester(terrainSection).semantics { heading() }.testTag("about-terrain-title"),
+            )
+            Text(stringResource(R.string.about_map_osm_credit))
+            val context = LocalContext.current
+            TextButton(onClick = { openInBrowser(context, MapConfig.OSM_COPYRIGHT_URL) }, modifier = Modifier.testTag("about-osm-copyright")) {
+                Text(stringResource(R.string.about_map_osm_copyright_link))
+            }
+            TextButton(onClick = { openInBrowser(context, MapConfig.OSM_FIXTHEMAP_URL) }, modifier = Modifier.testTag("about-osm-fixthemap")) {
+                Text(stringResource(R.string.about_map_osm_fixthemap_link))
+            }
+            Text(stringResource(R.string.about_map_terrain_intro))
+            Column(modifier = Modifier.testTag("about-terrain-list"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // 영어 원문 그대로(tilezen 의 출처 문서, Mapzen 호스팅 서비스를 쓸 때 필요한 출처 목록).
+                for (line in MapConfig.TERRAIN_ATTRIBUTIONS) Text("• $line", style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider()
+            Text(stringResource(R.string.about_map_cache_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.about_map_cache_desc))
+            OutlinedButton(
+                onClick = {
+                    cacheStep = 1
+                    scope.launch {
+                        onClearTileCache()
+                        cacheStep = 2
+                    }
+                },
+                enabled = cacheStep != 1,
+                modifier = Modifier.fillMaxWidth().testTag("about-clear-tiles"),
+            ) { Text(stringResource(R.string.about_map_cache_button)) }
+            if (cacheStep == 2) Text(stringResource(R.string.about_map_cache_done), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("about-clear-tiles-done"))
+            HorizontalDivider()
             Text(stringResource(R.string.about_licenses_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             for ((name, license) in OPEN_SOURCE_LIST) Text(stringResource(R.string.about_license_item, name, license))
+            for ((name, license) in MAP_DATA_LICENSES) Text(stringResource(R.string.about_license_item, name, license))
             HorizontalDivider()
             Text(stringResource(R.string.about_wipe_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.about_wipe_desc))

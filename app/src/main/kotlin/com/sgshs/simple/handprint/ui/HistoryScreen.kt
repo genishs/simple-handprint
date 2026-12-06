@@ -81,7 +81,9 @@ private fun HistoryItem(r: ImportRecordEntity) {
             Text(status, style = MaterialTheme.typography.titleMedium)
             // 파일 이름은 제공자가 준 값이다(정리해 저장했다). 화면에만 보이고 로그에는 가지 않는다.
             Text(r.sourceName ?: stringResource(R.string.history_no_name))
-            Text(if (size != null) stringResource(R.string.history_when_size, whenText, size) else whenText, style = MaterialTheme.typography.bodySmall)
+            // 끝내지 못한 가져오기의 크기는 파일의 크기가 아니라 거기까지 읽은 양일 수 있다(T8 검증 nit #13-8) — 「읽음」을 붙여 구분한다.
+            val sizeRes = if (kind == HistoryKind.FAILED || kind == HistoryKind.CANCELLED) R.string.history_when_read else R.string.history_when_size
+            Text(if (size != null) stringResource(sizeRes, whenText, size) else whenText, style = MaterialTheme.typography.bodySmall)
             if (kind == HistoryKind.DONE) {
                 val c = ImportCounts.of(r)
                 Text(stringResource(R.string.history_counts, count(c.added), count(c.updated), count(c.unchanged)))
