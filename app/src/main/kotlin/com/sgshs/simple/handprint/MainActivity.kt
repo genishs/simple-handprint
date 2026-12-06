@@ -9,6 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.sgshs.simple.handprint.importer.ImportUiState
+import com.sgshs.simple.handprint.inbox.InboxImportSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.importer.IncomingIntent
 import com.sgshs.simple.handprint.importer.UriImportSource
@@ -32,6 +39,7 @@ class MainActivity : ComponentActivity() {
         // 인텐트는 처음 만들어질 때 한 번만 처리한다. 화면 회전·프로세스 복원으로 다시 만들어질 때(savedInstanceState != null)
         // 같은 인텐트를 또 처리하면 같은 파일이 두 번 들어간다. 「최근 앱」에서 되살린 경우도 처리하지 않는다.
         if (savedInstanceState == null && !launchedFromHistory(intent)) handleIncoming(intent)
+        offerInboxWhenIdle()
 
         setContent {
             AppTheme {
@@ -62,6 +70,26 @@ class MainActivity : ComponentActivity() {
     private fun handleIncoming(intent: Intent?) {
         val uri = IncomingIntent.uriOf(intent) ?: return
         accept(entry.propose(UriImportSource(contentResolver, uri)))
+    }
+
+    /**
+     * 시스템 저장 화면에서 이 앱을 저장 위치로 골라 저장된 파일(받은 파일함)을 **확인 화면에 올린다**(spike). 화면이 보이는 동안
+     * 입구가 한가해질 때마다(앱을 열었을 때·앞선 가져오기 안내를 닫았을 때) 가장 오래된 한 개를 [ImportEntry.propose] 한다 —
+     * 외부 앱이 보낸 파일과 같은 확인 단계다(사용자가 이름·크기를 보고 「가져오기」를 눌러야 시작한다). 이 길은 백그라운드에서 화면을 띄우지 않는다.
+     * 다 쓰이지 않은 파일은 올리지 않는다([com.sgshs.simple.handprint.inbox.Inbox.nextReady] 는 `.ready` 만 본다).
+     */
+    private fun offerInboxWhenIdle() {
+        val app = application as HandprintApp
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                entry.state.collect { s ->
+                    if (s is ImportUiState.Idle) launch(Dispatchers.IO) {
+                        val next = app.inbox.nextReady() ?: return@launch
+                        entry.propose(InboxImportSource(app.inbox, next)) // 바쁘면 false — 파일은 그대로 남는다.
+                    }
+                }
+            }
+        }
     }
 
     /**

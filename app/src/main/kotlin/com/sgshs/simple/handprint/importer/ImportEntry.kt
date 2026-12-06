@@ -26,8 +26,8 @@ sealed interface ImportUiState {
      * 확인([ImportEntry.confirm]) 전에는 파일을 열지도 않는다. [overLimit] 면 가져올 수 없고 닫기만 된다.
      * 이름은 제공자가 준 값(정리한 것)이라 `toString` 에 싣지 않는다.
      */
-    data class Confirm(val name: String?, val sizeBytes: Long?, val overLimit: Boolean) : ImportUiState {
-        override fun toString() = "Confirm(<redacted>, overLimit=$overLimit)"
+    data class Confirm(val name: String?, val sizeBytes: Long?, val overLimit: Boolean, val savedInApp: Boolean = false) : ImportUiState {
+        override fun toString() = "Confirm(<redacted>, overLimit=$overLimit, savedInApp=$savedInApp)"
     }
 
     /** 가져오는 중. */
@@ -118,7 +118,7 @@ class ImportEntry(
     fun submit(source: ImportSource): Boolean {
         synchronized(lock) {
             if (busy(_state.value)) return false
-            pending = null
+            pending = null // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
             _state.value = ImportUiState.Opening
         }
@@ -133,7 +133,7 @@ class ImportEntry(
     fun propose(source: ImportSource): Boolean {
         synchronized(lock) {
             if (busy(_state.value)) return false
-            pending = null
+            pending = null // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
             _state.value = ImportUiState.Opening
         }
@@ -164,15 +164,21 @@ class ImportEntry(
                 null to null
             }
         }
+        val saved = try {
+            source.savedInApp
+        } catch (_: Exception) {
+            false
+        }
         synchronized(lock) {
-            if (_state.value !is ImportUiState.Opening) return
+            if (_state.value !is ImportUiState.Opening) return // 대체됐다 — 받아 둔 파일은 지우지 않는다(다음에 다시 올라온다).
             if (cancelWhileOpening.getAndSet(false)) {
                 // 사용자가 아직 확인하기 전에 취소했다. 시작한 일이 없으니 끝 안내 없이 처음으로 돌아간다.
                 _state.value = ImportUiState.Idle
+                releaseAsync(source)
                 return
             }
             pending = source
-            _state.value = ImportUiState.Confirm(name, size, overLimit = size != null && size > maxBytes)
+            _state.value = ImportUiState.Confirm(name, size, overLimit = size != null && size > maxBytes, savedInApp = saved)
         }
     }
 
@@ -211,7 +217,7 @@ class ImportEntry(
                 is ImportUiState.Opening -> cancelWhileOpening.set(true)
                 is ImportUiState.Running -> job?.cancel()
                 is ImportUiState.Confirm -> {
-                    pending = null
+                    dropPending()
                     _state.value = ImportUiState.Idle
                 }
                 else -> {}
@@ -228,7 +234,14 @@ class ImportEntry(
 
     private suspend fun run(source: ImportSource) {
         val end: ImportEnd = try {
-            withContext(io) { openAndImport(source) }
+            withContext(io) {
+                try {
+                    openAndImport(source)
+                } finally {
+                    // 받아 둔 파일(저장 위치로 골라 저장된 것)은 끝나면 지운다 — 성공·실패·취소 모두. 기본 소스는 아무것도 안 한다.
+                    releaseQuietly(source)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -296,6 +309,24 @@ class ImportEntry(
         }
     }
 
+    /** 사용자가 확인 화면에서 취소해 소스를 버린다 — 받아 둔 파일이면 지운다. 잠금 안에서 부른다. */
+    private fun dropPending() {
+        pending?.let { releaseAsync(it) }
+        pending = null
+    }
+
+    /** 메인 스레드·잠금 안에서 디스크를 만지지 않도록 IO 에서 소스를 놓아 준다. */
+    private fun releaseAsync(source: ImportSource) {
+        scope.launch(io) { releaseQuietly(source) }
+    }
+
+    private fun releaseQuietly(source: ImportSource) {
+        try {
+            source.release()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun closeQuietly(s: InputStream) {
         try {
             s.close()
@@ -307,6 +338,7 @@ class ImportEntry(
     private class PreOpened(private val base: ImportSource, private var stream: InputStream?) : ImportSource {
         override val displayName: String? get() = base.displayName
         override val sizeBytes: Long? get() = base.sizeBytes
+        override val savedInApp: Boolean get() = base.savedInApp
 
         @Synchronized
         override fun open(): InputStream {

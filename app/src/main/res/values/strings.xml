@@ -49,6 +49,9 @@
     <!-- 외부 앱이 보낸 파일 확인(T8) -->
     <string name="confirm_title">이 파일을 가져올까요?</string>
     <string name="confirm_from_other_app">다른 앱이 이 파일을 보냈습니다. 직접 고른 파일이 아니라서 가져오기 전에 한 번 확인합니다. 원하지 않으면 취소하세요.</string>
+    <string name="confirm_from_saved">이 앱을 저장 위치로 골라 방금 저장된 파일입니다. 가져오려면 「가져오기」를 누르세요. 원하지 않으면 취소하세요(받은 파일은 지워집니다).</string>
+    <string name="docs_root_summary">타임라인 내보내기를 여기에 저장</string>
+    <string name="docs_dir_name">받은 파일</string>
     <string name="confirm_name">파일 이름: %1$s</string>
     <string name="confirm_name_unknown">파일 이름을 알 수 없습니다</string>
     <string name="confirm_size">크기: %1$s</string>
