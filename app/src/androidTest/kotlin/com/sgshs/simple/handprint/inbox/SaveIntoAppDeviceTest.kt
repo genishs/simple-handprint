@@ -250,12 +250,11 @@ class SaveIntoAppDeviceTest {
         awaitUntil("올라옴") { app.inbox.nextReady() != null }
         val id = app.inbox.nextReady()!!.id
         val auth = "${inst.targetContext.packageName}.documents"
-        // 셸(권한 없는 호출자)이 문서 화면 없이 제공자를 부른다: 목록·내용 읽기 모두 거절돼야 한다.
+        // 셸(권한 없는 호출자)이 문서 화면 없이 제공자를 부른다: 목록·문서 조회가 거절돼야 한다(읽기 자체는 제공자가 열어 주지 않는다 — JVM 시험).
         for (cmd in listOf(
             "content query --uri content://$auth/root",
             "content query --uri content://$auth/document/$id",
             "content query --uri content://$auth/document/inbox/children",
-            "content read --uri content://$auth/document/$id",
         )) {
             val (out, err) = shell(cmd)
             val all = out + err
@@ -296,11 +295,20 @@ class SaveIntoAppDeviceTest {
 
     // ---- 셸 ---------------------------------------------------------------------------------------------------------
 
-    private fun shell(cmd: String): Pair<String, String> {
+    /** 셸 명령의 (표준 출력, 표준 오류). 두 흐름을 동시에 읽고 [timeoutMs] 가 지나면 읽은 데까지만 돌려준다(끝나지 않는 명령이 시험을 붙잡지 않게). */
+    private fun shell(cmd: String, timeoutMs: Long = 30_000): Pair<String, String> {
         val pfds: Array<ParcelFileDescriptor> = inst.uiAutomation.executeShellCommandRwe(cmd)
-        val out = FileInputStream(pfds[0].fileDescriptor).use { it.readBytes().toString(Charsets.UTF_8) }
-        val err = FileInputStream(pfds[1].fileDescriptor).use { it.readBytes().toString(Charsets.UTF_8) }
-        pfds.forEach { runCatching { it.close() } }
-        return out to err
+        runCatching { pfds[2].close() } // 표준 입력은 바로 닫는다
+        fun reader(pfd: ParcelFileDescriptor, sink: StringBuilder) = Thread {
+            runCatching { FileInputStream(pfd.fileDescriptor).bufferedReader(Charsets.UTF_8).forEachLine { synchronized(sink) { sink.appendLine(it) } } }
+        }.apply { isDaemon = true; start() }
+        val out = StringBuilder()
+        val err = StringBuilder()
+        val t1 = reader(pfds[0], out)
+        val t2 = reader(pfds[1], err)
+        t1.join(timeoutMs)
+        t2.join(1_000)
+        runCatching { pfds[0].close(); pfds[1].close() }
+        return synchronized(out) { out.toString() } to synchronized(err) { err.toString() }
     }
 }
