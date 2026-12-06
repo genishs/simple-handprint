@@ -111,7 +111,7 @@ class HandprintDocumentsProvider : DocumentsProvider() {
         val box = inbox
         // 확인·통로 세기·열기를 [Inbox] 의 잠금 안에서 한꺼번에 하고, 파일을 **새로 만들지 않는다**(MODE_CREATE 를 뺀다).
         // 다른 통로가 닫히며 `.ready` 로 바뀌는 순간에 끼어도 빈 `.part` 가 새로 생겨 `.ready` 를 덮어쓰지 못한다.
-        val open = flags and ParcelFileDescriptor.MODE_CREATE.inv()
+        val open = withoutCreate(flags)
         val pfd = box.openStaged(documentId) { file ->
             ParcelFileDescriptor.open(file, open, closeHandler) { error -> onClosed(box, documentId, error == null) }
         }
@@ -141,6 +141,9 @@ class HandprintDocumentsProvider : DocumentsProvider() {
         const val MIME_JSON = "application/json"
         private const val DEFAULT_NAME = "Timeline.json"
         private const val CAP_CHECK_MS = 2_000L
+
+        /** 열기 방식에서 「없으면 만든다」(`MODE_CREATE`)만 뺀다. 쓰기·덧붙이기·비우기 비트는 그대로. */
+        internal fun withoutCreate(flags: Int): Int = flags and ParcelFileDescriptor.MODE_CREATE.inv()
 
         private val DEFAULT_ROOT_PROJECTION = arrayOf(
             Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,

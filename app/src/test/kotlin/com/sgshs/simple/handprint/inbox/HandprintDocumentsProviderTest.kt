@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint.inbox
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import androidx.test.core.app.ApplicationProvider
@@ -222,22 +223,15 @@ class HandprintDocumentsProviderTest {
     }
 
     @Test
-    fun openingNeverCreatesAFreshPartWhenTheFileIsFinishedBetweenTheCheckAndTheOpen() {
-        val id = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "Timeline.json")
-        val box = app.inbox
-        box.writeOpened(id)
-        box.stagedFile(id)!!.writeText("first")
-        val dir = box.dir
-        try {
-            withCheckHook(hook = {
-                // 같은 스레드에서 확인 직후 파일을 `.ready` 로 바꿔 놓는다(잠금과 상관없이 그 틈이 생기는 경우를 흉내).
-                assertTrue(File(dir, "$id.part").renameTo(File(dir, "$id.ready")))
-            }) { provider.openDocument(id, "wt", null) }
-            fail("완성된 문서가 다시 열렸다")
-        } catch (_: FileNotFoundException) {
+    fun openingNeverAsksTheSystemToCreateTheFile() {
+        // Robolectric 의 가짜 ParcelFileDescriptor 는 MODE_CREATE 가 없어도 파일을 만든다 — 실제 열기는 에뮬레이터 시험(SaveIntoAppDeviceTest)이 본다.
+        for (mode in listOf("w", "wt", "wa", "rw", "rwt")) {
+            val flags = ParcelFileDescriptor.parseMode(mode)
+            val open = HandprintDocumentsProvider.withoutCreate(flags)
+            assertEquals("$mode: 만들기 비트가 빠진다", 0, open and ParcelFileDescriptor.MODE_CREATE)
+            assertEquals("$mode: 나머지 비트는 그대로", flags and ParcelFileDescriptor.MODE_CREATE.inv(), open)
+            assertTrue("$mode: 쓰기는 남는다", open and ParcelFileDescriptor.MODE_WRITE_ONLY != 0)
         }
-        assertFalse("빈 .part 가 새로 생기면 나중에 .ready 를 덮어쓴다", File(dir, "$id.part").exists())
-        assertEquals("first", File(dir, "$id.ready").readText())
     }
 
     @Test

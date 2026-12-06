@@ -73,7 +73,7 @@ class Inbox(
      * 쓰기 통로를 **원자적으로** 연다: 「아직 `.part` 다」 확인·통로 세기·[opener] 의 열기를 한 번의 [lock] 안에서 한다.
      * 다른 통로가 닫히며 `.part` 가 `.ready` 로 바뀌는 일은 이 사이에 끼어들 수 없다 — 그래서 한 번 다 쓰고 닫힌 문서는 다시 열리지 않는다.
      * [opener] 는 **새 파일을 만들지 않는 방식**으로 열어야 한다(`MODE_CREATE` 없음): 그래도 확인 뒤에 파일이 사라졌다면 빈 `.part` 가 새로 생기는 대신 실패한다.
-     * 없거나 ID 가 잘못이거나 [opener] 가 실패하면 [FileNotFoundException](통로 수는 되돌린다).
+     * 없거나 ID 가 잘못이거나 [opener] 가 실패하면 [FileNotFoundException] — 이 통로가 센 수는 되돌리고 파일은 그대로 둔다(아무것도 쓰지 않은 통로다).
      */
     fun <T> openStaged(id: String?, opener: (File) -> T): T {
         if (!isValidId(id)) throw FileNotFoundException("열 수 없는 문서입니다")
@@ -85,7 +85,8 @@ class Inbox(
             try {
                 return opener(p)
             } catch (e: Exception) {
-                writeClosed(id, ok = false) // [lock] 은 다시 들어올 수 있다.
+                val left = (openCounts[id] ?: 1) - 1
+                if (left > 0) openCounts[id] = left else openCounts.remove(id)
                 throw if (e is FileNotFoundException) e else FileNotFoundException("열 수 없는 문서입니다")
             }
         }

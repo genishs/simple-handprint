@@ -17,8 +17,8 @@ class InboxTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun inbox(maxBytes: Long = 100, maxItems: Int = 4, idleGraceMs: Long = 60_000, clock: () -> Long = System::currentTimeMillis) =
-        Inbox(File(tmp.root, "inbox"), maxBytes = maxBytes, maxItems = maxItems, staleMs = 1000, idleGraceMs = idleGraceMs, clock = clock)
+    private fun inbox(maxBytes: Long = 100, maxItems: Int = 4, idleGraceMs: Long = 60_000, staleMs: Long = 1000, clock: () -> Long = System::currentTimeMillis) =
+        Inbox(File(tmp.root, "inbox"), maxBytes = maxBytes, maxItems = maxItems, staleMs = staleMs, idleGraceMs = idleGraceMs, clock = clock)
 
     private fun write(box: Inbox, id: String, bytes: Int) {
         box.writeOpened(id)
@@ -263,6 +263,7 @@ class InboxTest {
             fail()
         } catch (_: FileNotFoundException) {
         }
+        assertNotNull("실패한 열기가 파일을 지우지 않는다(쓴 것이 없다)", box.stagedFile(id))
         // 실패한 통로가 세어져 남았다면 아래 닫기가 「아직 열린 통로가 있다」로 끝나 이 파일은 영영 완성되지 못한다.
         box.openStaged(id) { it }.writeBytes(ByteArray(3))
         assertTrue(box.writeClosed(id, ok = true))
@@ -277,7 +278,7 @@ class InboxTest {
     @Test
     fun abandonedPartsWithNoOpenHandleMakeRoomForANewSaveOldestFirst() {
         var now = 1_000_000L
-        val box = inbox(maxItems = 3, idleGraceMs = 5_000, clock = { now })
+        val box = inbox(maxItems = 3, idleGraceMs = 5_000, staleMs = 3_600_000, clock = { now })
         val a = box.createStaged("a.json")
         val b = box.createStaged("b.json")
         val c = box.createStaged("c.json") // 가득 참
@@ -305,7 +306,7 @@ class InboxTest {
     @Test
     fun partsWithAnOpenHandleReadyFilesAndFreshPartsAreNeverEvicted() {
         var now = 1_000_000L
-        val box = inbox(maxItems = 3, idleGraceMs = 5_000, clock = { now })
+        val box = inbox(maxItems = 3, idleGraceMs = 5_000, staleMs = 3_600_000, clock = { now })
         val writing = box.createStaged("w.json")
         box.writeOpened(writing) // 열린 통로 — 아무 것도 안 써도(멈춘 앱) 지금처럼 보호한다
         val ready = box.createStaged("r.json")
