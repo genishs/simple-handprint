@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint.ui
 import android.content.Context
 import android.icu.text.DateTimePatternGenerator
 import android.icu.text.SimpleDateFormat
+import android.icu.util.GregorianCalendar as IcuGregorianCalendar
 import android.icu.util.TimeZone as IcuTimeZone
 import android.text.format.DateFormat
 import com.sgshs.simple.handprint.core.time.LocalDates
@@ -47,15 +48,30 @@ object DisplayFormat {
 
     // ---- 기기 언어로 만드는 표기 ----
 
-    /** 뼈대 → 그 언어의 패턴. 패턴 생성기를 매번 만들면 느려서(하루 목록은 시각을 수십 번 만든다) (뼈대, 언어)별로 한 번만 얻는다. */
+    /**
+     * 언어 태그의 달력 확장(`-u-ca-islamic`·`-u-ca-buddhist` 등)을 뺀 언어. 앱의 달력·기록은 **언제나 양력(그레고리력)** 이다(decisions.md 13절).
+     * 확장이 남으면 ICU 가 그 달력의 연·월·일(예: 「Jumada II 24, 1448 AH」·「불기 2569년」)로 읽어, 양력 달력 격자와 어긋난다.
+     * 숫자 체계(`-u-nu-`·아랍 숫자)는 일부러 건드리지 않는다 — 언어가 주는 대로 보인다.
+     */
+    private fun gregorianLocale(locale: Locale): Locale =
+        if (locale.getUnicodeLocaleType("ca") == null) locale
+        else runCatching { Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("ca", null).build() }.getOrDefault(locale)
+
+    /** 뼈대 → 그 언어의 패턴. 패턴 생성기를 매번 만들면 느려서(하루 목록은 시각을 수십 번 만든다) (뼈대, 언어)별로 한 번만 얻는다. [locale] 은 [gregorianLocale] 을 거친 것이다. */
     private val patterns = ConcurrentHashMap<Pair<String, Locale>, String>()
 
     private fun pattern(skeleton: String, locale: Locale): String =
         patterns.getOrPut(skeleton to locale) { DateTimePatternGenerator.getInstance(locale).getBestPattern(skeleton) }
 
-    /** [skeleton] 을 [locale] 로 [instantMs] 에 대해 만든다. [zone] 은 순간을 어느 시간대의 달력으로 읽을지다(문서의 날짜는 `GMT` 로 읽는다). */
-    private fun format(skeleton: String, locale: Locale, instantMs: Long, zone: String = "GMT"): String =
-        SimpleDateFormat(pattern(skeleton, locale), locale).apply { timeZone = IcuTimeZone.getTimeZone(zone) }.format(Date(instantMs))
+    /**
+     * [skeleton] 을 [locale] 로 [instantMs] 에 대해 만든다. [zone] 은 순간을 어느 시간대의 달력으로 읽을지다(문서의 날짜는 `GMT` 로 읽는다).
+     * 달력은 **그레고리력으로 못박는다**: 언어의 기본 달력(태국어의 불기 등)이나 `-u-ca-` 확장을 따르지 않는다.
+     */
+    private fun format(skeleton: String, locale: Locale, instantMs: Long, zone: String = "GMT"): String {
+        val gregorian = gregorianLocale(locale)
+        val calendar = IcuGregorianCalendar(IcuTimeZone.getTimeZone(zone), gregorian).apply { gregorianChange = Date(Long.MIN_VALUE) } // 먼 과거도 날짜 산수(LocalDates)처럼 양력
+        return SimpleDateFormat(pattern(skeleton, gregorian), gregorian).apply { this.calendar = calendar }.format(Date(instantMs))
+    }
 
     /** 달력 날짜 `yyyyMMdd` 의 한낮이 아니라 자정(GMT)의 순간. 날짜만 읽으므로 시간대에 영향받지 않게 GMT 로 읽는다. */
     private fun civilMs(date: Int): Long = epochDay(date) * 86_400_000L
@@ -72,8 +88,14 @@ object DisplayFormat {
     /** 「12. 3.」·「12/3」. 하루 목록에서 보는 날과 다른 날의 시각 앞에 붙는 짧은 날짜. */
     fun shortDate(date: Int, locale: Locale): String = format("Md", locale, civilMs(date))
 
-    /** 하루 화면 제목: 날짜와 요일(「2026년 12월 3일 (목)」·「Thu, December 3, 2026」). */
-    fun dayTitle(date: Int, locale: Locale): String = format("yMMMMEd", locale, civilMs(date))
+    /**
+     * 하루 화면 제목: 날짜와 요일(「2026년 12월 3일 (목)」·「Thu, December 3, 2026」).
+     * **한국어는 ICU 에 맡기지 않고 T9 의 꼴 「날짜 (요일)」을 직접 만든다.** ICU 데이터(CLDR)가 새 판에서 괄호를 뺀 「2026년 12월 3일 목」을 주기 때문이다
+     * (실기기 판에서 확인, decisions.md 13절). 다른 언어는 ICU 의 패턴을 따른다.
+     */
+    fun dayTitle(date: Int, locale: Locale): String =
+        if (locale.language == "ko") fullDate(date, locale) + " (" + weekdayName(weekday(date), locale) + ")"
+        else format("yMMMMEd", locale, civilMs(date))
 
     /** [weekday] 0 = 일요일 … 6 = 토요일 의 짧은 이름(「일」·「Sun」). 달력 머리줄. */
     fun weekdayName(weekday: Int, locale: Locale): String = format("EEE", locale, civilMs(19700104) + weekday * 86_400_000L) // 1970-01-04 는 일요일

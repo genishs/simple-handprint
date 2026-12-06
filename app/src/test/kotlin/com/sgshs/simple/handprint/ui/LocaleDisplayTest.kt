@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.ui
 
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +11,7 @@ import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.data.DayData
 import com.sgshs.simple.handprint.data.VisitItem
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +84,67 @@ class LocaleDisplayTest {
         assertEquals("2025년 3월 5일 09:20", norm(DisplayFormat.deviceDateTime(utc, ko, true, seoul)))
         assertEquals("March 5, 2025 at 09:20", norm(DisplayFormat.deviceDateTime(utc, en, true, seoul)))
         assertEquals("March 4, 2025 at 19:20", norm(DisplayFormat.deviceDateTime(utc, en, true, TimeZone.getTimeZone("America/New_York"))))
+    }
+
+    @Test
+    fun theCalendarIsGregorianWhateverTheLanguageTagSays() {
+        // 언어 태그의 달력 확장(-u-ca-)이나 언어의 기본 달력(태국어 불기 등)을 따르면 양력 달력 격자와 어긋난다(decisions.md 13절).
+        val islamic = Locale.forLanguageTag("en-US-u-ca-islamic")
+        assertEquals("December 3, 2026", DisplayFormat.fullDate(20261203, islamic))
+        assertEquals("December 2026", DisplayFormat.monthYear(2026, 12, islamic))
+        assertEquals("December 3", DisplayFormat.monthDay(20261203, islamic))
+        assertEquals("12/3", DisplayFormat.shortDate(20261203, islamic))
+        assertEquals("Thu, December 3, 2026", DisplayFormat.dayTitle(20261203, islamic))
+        val seoul = TimeZone.getTimeZone("Asia/Seoul")
+        assertEquals("March 5, 2025 at 09:20", norm(DisplayFormat.deviceDateTime(1_741_132_800_000L + 20 * 60_000L, islamic, true, seoul)))
+
+        val buddhist = Locale.forLanguageTag("ko-KR-u-ca-buddhist")
+        assertEquals("2026년 12월 3일", DisplayFormat.fullDate(20261203, buddhist))
+        assertEquals("2026년 12월", DisplayFormat.monthYear(2026, 12, buddhist))
+        assertEquals("2026년 12월 3일 (목)", norm(DisplayFormat.dayTitle(20261203, buddhist)))
+        assertEquals("2026년 12월 3일", DisplayFormat.fullDate(20261203, Locale.forLanguageTag("ko-KR-u-ca-japanese")))
+
+        for (tag in listOf("th-TH", "th-TH-u-ca-buddhist")) {
+            val th = Locale.forLanguageTag(tag)
+            assertTrue("$tag: ${DisplayFormat.fullDate(20261203, th)}", DisplayFormat.fullDate(20261203, th).endsWith("2026"))
+            assertTrue(DisplayFormat.monthYear(2026, 12, th).endsWith("2026"))
+        }
+    }
+
+    @Test
+    fun theLanguageTagsOtherExtensionsAreKept() {
+        // 달력 확장만 뺀다. 같은 태그의 다른 확장(숫자 체계 등)은 그대로 둔다.
+        val en = Locale.forLanguageTag("en-US-u-ca-islamic-nu-arab")
+        assertTrue(DisplayFormat.fullDate(20261203, en).contains("٢٠٢٦"))
+        assertEquals("December", DisplayFormat.monthYear(2026, 12, en).substringBefore(' '))
+    }
+
+    // ---- 12/24시간제는 폰 설정에서 온다 ----
+
+    private fun setClockSetting(value: String) {
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, value)
+    }
+
+    @Test
+    @Config(qualifiers = "ko")
+    fun thePhonesTwelveOrTwentyFourHourSettingReachesTheDisplayStyle() {
+        setClockSetting("12")
+        assertFalse("폰이 12시간제면 is24Hour 는 거짓", context.displayStyle().is24Hour)
+        setClockSetting("24")
+        assertTrue("폰이 24시간제면 is24Hour 는 참", context.displayStyle().is24Hour)
+        assertEquals(ko.language, context.displayStyle().locale.language)
+    }
+
+    @Test
+    @Config(qualifiers = "ko")
+    fun thePhonesClockSettingChangesWhatTheScreensShow() {
+        val utc = 1_741_132_800_000L // 2025-03-05T00:00Z = 기록 현지(+9) 09:00
+        setClockSetting("12")
+        assertTrue(Labels.time(context, 20250305, utc, 540, 20250305).startsWith("오전 9:00"))
+        assertTrue(deviceDateTimeLabel(context, utc).let { it.contains("오전") || it.contains("오후") })
+        setClockSetting("24")
+        assertTrue(Labels.time(context, 20250305, utc, 540, 20250305).startsWith("09:00"))
+        assertFalse(deviceDateTimeLabel(context, utc).let { it.contains("오전") || it.contains("오후") })
     }
 
     @Test
