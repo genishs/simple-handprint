@@ -112,8 +112,6 @@ class SaveIntoAppDeviceTest {
         var closed = dev.wait(Until.gone(By.pkg(docsPkg)), 4_000)
         if (!closed) {
             // 눌림이 먹히지 않은 경우(예: 「새 폴더」 실패 안내가 막 사라지는 중): 한 번 더 누른다. 어느 쪽이었는지 적어 둔다.
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("stream", "clickSave: 첫 눌림이 먹히지 않아 다시 누름 bounds=${save.visibleBounds}
-") })
             checkNotNull(saveButton()).click()
             closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
         }
