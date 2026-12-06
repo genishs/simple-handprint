@@ -110,7 +110,7 @@ class SaveIntoAppDeviceTest {
         assertTrue("저장 단추가 눌릴 수 있어야 한다", save.isEnabled)
         save.click()
         val closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
-        assertTrue("저장 화면이 닫혀야 한다. 화면의 글자: " + visibleTexts(), closed)
+        assertTrue("저장 화면이 닫혀야 한다. 화면의 글자: " + visibleTexts() + " / 창: " + shell("dumpsys window windows").first.lines().filter { it.contains("documentsui") }.take(6), closed)
     }
 
     private fun visibleTexts(): String = try {
