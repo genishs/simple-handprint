@@ -20,7 +20,8 @@ import java.io.FileNotFoundException
  * **밖에 보이는 것은 「받은 파일」 폴더 하나뿐이고 그 안은 언제나 비어 보인다.** 이미 가져온 기록·원본 사본·DB 는 이 제공자에 닿지 않는다.
  * - 이 제공자를 부를 수 있는 것은 시스템 문서 화면과 그것이 권한을 넘겨준 쓰는 앱뿐이다(`MANAGE_DOCUMENTS`, 서명 권한 — manifest).
  * - 문서 ID 는 폴더([DIR_ID]) 아니면 [Inbox] 가 만든 무작위 32자 16진 ID 뿐이다. 그 밖의 값(`..`·경로·다른 ID)은 [FileNotFoundException].
- * - **읽기는 열어 주지 않는다**: `r` 만 요청하면 거절한다. 쓰기 통로로는 방금 만든 `.part` 하나만 열린다. 다 쓰고 닫힌 파일은 다시 열 수 없다.
+ * - **읽기는 열어 주지 않는다**: `r` 만 요청하면 거절한다. 쓰기 통로로는 방금 만든 `.part` 하나만 열린다. 다 쓰고 닫힌 파일은 다시 열 수 없다 —
+ *   확인과 열기가 [Inbox.openStaged] 의 한 번의 잠금 안이고 열 때 새 파일을 만들지 않아서, 닫히는 순간에 끼어도 빈 `.part` 가 생겨 `.ready` 를 덮어쓰지 못한다.
  * - 크기 상한은 [Inbox] 가 지킨다(쓰는 중 주기 점검 + 닫을 때 최종 확인). 상한을 넘으면 파일을 지운다.
  * - 다 쓰고 닫혀도 **가져오기를 시작하지 않는다.** 앱이 열릴 때 확인 화면에 올라가고 사용자가 「가져오기」를 눌러야 시작한다.
  * - 로그를 남기지 않는다. 예외 메시지에도 이름·크기가 없다.
@@ -108,16 +109,14 @@ class HandprintDocumentsProvider : DocumentsProvider() {
             throw SecurityException("읽을 수 없습니다")
         }
         val box = inbox
-        val file = box.stagedFile(documentId) ?: throw FileNotFoundException("열 수 없는 문서입니다")
-        box.writeOpened(documentId)
-        try {
-            val pfd = ParcelFileDescriptor.open(file, flags, closeHandler) { error -> onClosed(box, documentId, error == null) }
-            scheduleCapCheck(box, documentId)
-            return pfd
-        } catch (e: Exception) {
-            box.writeClosed(documentId, ok = false)
-            throw if (e is FileNotFoundException) e else FileNotFoundException("열 수 없는 문서입니다")
+        // 확인·통로 세기·열기를 [Inbox] 의 잠금 안에서 한꺼번에 하고, 파일을 **새로 만들지 않는다**(MODE_CREATE 를 뺀다).
+        // 다른 통로가 닫히며 `.ready` 로 바뀌는 순간에 끼어도 빈 `.part` 가 새로 생겨 `.ready` 를 덮어쓰지 못한다.
+        val open = withoutCreate(flags)
+        val pfd = box.openStaged(documentId) { file ->
+            ParcelFileDescriptor.open(file, open, closeHandler) { error -> onClosed(box, documentId, error == null) }
         }
+        scheduleCapCheck(box, documentId)
+        return pfd
     }
 
     private fun onClosed(box: Inbox, id: String, ok: Boolean) {
@@ -142,6 +141,9 @@ class HandprintDocumentsProvider : DocumentsProvider() {
         const val MIME_JSON = "application/json"
         private const val DEFAULT_NAME = "Timeline.json"
         private const val CAP_CHECK_MS = 2_000L
+
+        /** 열기 방식에서 「없으면 만든다」(`MODE_CREATE`)만 뺀다. 쓰기·덧붙이기·비우기 비트는 그대로. */
+        internal fun withoutCreate(flags: Int): Int = flags and ParcelFileDescriptor.MODE_CREATE.inv()
 
         private val DEFAULT_ROOT_PROJECTION = arrayOf(
             Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,

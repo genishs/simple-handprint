@@ -92,10 +92,16 @@ class HandprintApp : Application() {
         enableStrictModeInDebug()
         // 가져오는 중 프로세스가 죽어 남은 사본 임시 파일을 정리한다(0.1-plan.md T6).
         appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
-        // 오래 방치된 받은 파일함의 쓰다 만 파일을 치운다(쓰는 쪽이 사라진 것).
-        appScope.launch(Dispatchers.IO) { inbox.purgeStale() }
+        // 받은 파일함: 이전 프로세스가 죽으며 끊긴 쓰다 만 파일과 오래 방치된 것을 치운다.
+        appScope.launch(Dispatchers.IO) { tidyInbox() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
+    }
+
+    /** 시작할 때의 받은 파일함 정리: 새 프로세스에는 열린 통로가 없으니 끊긴 `.part` 를 바로 치우고, 오래 방치된 것도 치운다. */
+    internal fun tidyInbox() {
+        inbox.discardInterrupted()
+        inbox.purgeStale()
     }
 
     /**

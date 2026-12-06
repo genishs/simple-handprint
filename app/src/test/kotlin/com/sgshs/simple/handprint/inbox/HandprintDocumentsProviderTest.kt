@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint.inbox
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +19,8 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.atomic.AtomicBoolean
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 
@@ -180,4 +183,69 @@ class HandprintDocumentsProviderTest {
         assertNotNull(app.inbox.dir)
     }
 
+    // ---- 다시 열기 경쟁: 확인과 열기 사이에 다른 통로가 닫혀 `.part` 가 `.ready` 가 되는 순간 ----
+
+    /** [hook] 을 「쓸 수 있다」 확인 직후에 딱 한 번 부른다. 끝나면 풀어 둔다. */
+    private fun <T> withCheckHook(hook: () -> Unit, body: () -> T): T {
+        val once = AtomicBoolean(false)
+        app.inbox.afterStagedCheck = { if (once.compareAndSet(false, true)) hook() }
+        try {
+            return body()
+        } finally {
+            app.inbox.afterStagedCheck = null
+        }
+    }
+
+    @Test
+    fun aSecondOpenThatSawTheFileWritableNeverLosesToAConcurrentCloseAndNoStrayPartAppears() {
+        val id = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "Timeline.json")
+        val box = app.inbox
+        box.writeOpened(id) // 첫째 통로 A
+        box.stagedFile(id)!!.writeText("first")
+        val dir = box.dir
+        var readyAtHookEnd = false
+        var closed: Thread? = null
+        val pfd = withCheckHook(hook = {
+            // B 가 「쓸 수 있다」를 확인한 바로 그 순간에 A 가 닫히려 한다.
+            closed = Thread { box.writeClosed(id, ok = true) }.also { it.start() }
+            // 한 덩어리로 묶였으면 A 는 B 가 끝나기를 기다리며 막힌다(BLOCKED). 안 묶였으면 그대로 끝까지 가서 `.ready` 가 된다(TERMINATED).
+            val end = System.currentTimeMillis() + 10_000
+            while (closed!!.state != Thread.State.BLOCKED && closed!!.state != Thread.State.TERMINATED && System.currentTimeMillis() < end) Thread.sleep(1)
+            readyAtHookEnd = File(dir, "$id.ready").exists()
+        }) { provider.openDocument(id, "w", null) } // B 는 실패하면 안 된다 — 확인할 때 쓸 수 있는 문서였다
+        closed!!.join(10_000)
+        assertFalse("B 가 열리기 전에 파일이 완성돼 있었다 — 확인과 열기가 갈라졌다", readyAtHookEnd)
+        FileOutputStream(pfd.fileDescriptor).use { it.write("second".toByteArray()) }
+        pfd.close()
+        val ready = awaitReady()
+        assertEquals("B 가 마지막으로 쓴 것으로 한 번 완성된다", "second", ready.file.readText())
+        assertEquals(listOf("$id.name", "$id.ready").sorted(), dir.list()!!.toList().sorted())
+    }
+
+    @Test
+    fun openingNeverAsksTheSystemToCreateTheFile() {
+        // Robolectric 의 가짜 ParcelFileDescriptor 는 MODE_CREATE 가 없어도 파일을 만든다 — 실제 열기는 에뮬레이터 시험(SaveIntoAppDeviceTest)이 본다.
+        for (mode in listOf("w", "wt", "wa", "rw", "rwt")) {
+            val flags = ParcelFileDescriptor.parseMode(mode)
+            val open = HandprintDocumentsProvider.withoutCreate(flags)
+            assertEquals("$mode: 만들기 비트가 빠진다", 0, open and ParcelFileDescriptor.MODE_CREATE)
+            assertEquals("$mode: 나머지 비트는 그대로", flags and ParcelFileDescriptor.MODE_CREATE.inv(), open)
+            assertTrue("$mode: 쓰기는 남는다", open and ParcelFileDescriptor.MODE_WRITE_ONLY != 0)
+        }
+    }
+
+    @Test
+    fun fourDocumentsCreatedButNeverOpenedDoNotBlockTheNextSave() {
+        val ids = (1..4).map { provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "$it.json") }
+        try {
+            provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "5.json")
+            fail("막 만든 것들을 밀어냈다")
+        } catch (_: FileNotFoundException) {
+        }
+        val old = System.currentTimeMillis() - 10 * 60_000
+        ids.forEach { assertTrue(File(app.inbox.dir, "$it.part").setLastModified(old)) } // 만들고 방치된 지 10분
+        val fifth = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "5.json")
+        writeThrough("w", fifth, "{}".toByteArray())
+        assertEquals(fifth, awaitReady().id)
+    }
 }
