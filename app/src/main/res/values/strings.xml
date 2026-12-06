@@ -168,7 +168,7 @@
     <!-- 지도(T9). 두 제공자와 그곳에 가는 것은 README 「데이터 처리 방식」과 같은 내용이다. -->
     <string name="about_map_title">지도</string>
     <string name="about_map_body">• 하루 화면의 지도는 두 곳에서 타일을 받아 옵니다. 배경은 OpenStreetMap 의 타일 서버(와 그 CDN), 지형 높이는 AWS 에 있는 Mapzen 지형 타일입니다.
-• 이때 지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전(User-Agent)이 그 두 제공자에게 전달됩니다. 좌표·장소 ID·기록 내용은 보내지 않습니다.
+• 이때 지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전과 이 레포 주소(User-Agent `simple-handprint/&lt;버전&gt; (+https://github.com/genishs/simple-handprint)`)가 그 두 제공자에게 전달됩니다. 좌표·장소 ID·기록 내용은 보내지 않습니다.
 • 타일은 WebView 가 아니라 앱이 직접 받습니다. 그래서 그 두 곳에 가는 헤더는 앱이 정한 것(User-Agent 와 받을 형식)뿐이고, 쿠키·기기 언어·기기 모델은 가지 않습니다.
 • 지도 엔진(CesiumJS)은 앱 안에 들어 있어 따로 받아 오지 않고, Cesium 의 클라우드 서비스(Cesium ion)는 쓰지 않습니다.
 • 설정에서 지도를 끄면 지도 관련 통신은 하지 않습니다.</string>
@@ -204,7 +204,7 @@
 
     <!-- 하루 지도(T9) -->
     <string name="map_notice_title">지도를 보여 드릴까요?</string>
-    <string name="map_notice_body">지도 배경은 OpenStreetMap 에서, 지형은 AWS 에서 받아 옵니다. 지도로 본 지역(타일 번호), 접속 주소(IP), 앱 이름·버전이 그곳에 전달됩니다. 기록 내용·좌표는 보내지 않습니다.</string>
+    <string name="map_notice_body">지도 배경은 OpenStreetMap 에서, 지형은 AWS 에서 받아 옵니다. 지도로 본 지역(타일 번호), 접속 주소(IP), 앱 이름·버전과 이 레포 주소(GitHub)가 그곳에 전달됩니다. 기록 내용·좌표는 보내지 않습니다.</string>
     <string name="map_notice_skip_hint">「지도 없이 보기」를 고르면 설정의 「지도 표시」를 끈 것과 같습니다. 나중에 설정에서 켤 수 있습니다.</string>
     <string name="map_notice_show">지도 보기</string>
     <string name="map_notice_skip">지도 없이 보기</string>

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasNoClickAction
+import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.R
@@ -447,6 +448,27 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theSizeOfAFailedOrCancelledImportIsMarkedAsReadWhileTheOthersShowTheFileSize() {
+        // T8 검증 nit #13-8: 끝내지 못한 가져오기의 크기는 파일 크기가 아니라 거기까지 읽은 양일 수 있다 → 「읽음」. 끝낸 것·지원하지 않는 형식(파일을 다 본 것)에는 붙이지 않는다.
+        val records = listOf(
+            record("a", "DONE", "DEVICE_EXPORT", "done.json"),
+            record("b", "FAILED", "DEVICE_EXPORT", "failed.json"),
+            record("c", "CANCELLED", "DEVICE_EXPORT", "cancelled.json"),
+            record("d", "FAILED", "IPHONE", "unsupported.json"),
+            record("e", "FAILED", null, "early-failure.json"),
+        )
+        rule.setContent { AppTheme { HistoryContent(Load.Ready(records), {}) } }
+        fun card(name: String) = hasText(name)
+        val read = hasText("읽음", substring = true)
+        rule.onNode(card("failed.json") and read).assertExists()
+        rule.onNode(card("cancelled.json") and read).assertExists()
+        rule.onNode(card("early-failure.json") and read).assertExists()
+        rule.onNode(card("done.json") and read).assertDoesNotExist()
+        rule.onNode(card("unsupported.json") and read).assertDoesNotExist()
+        rule.onAllNodes(read).assertCountEquals(3)
+    }
+
+    @Test
     fun theHistoryCopesWithEmptyLoadingAndFailure() {
         rule.setContent { AppTheme { HistoryContent(Load.Ready(emptyList()), {}) } }
         rule.onNodeWithText(s(R.string.history_empty)).assertIsDisplayed()
@@ -506,9 +528,9 @@ class ScreensUiTest {
     fun theAboutScreenListsWhatIsReallyInThisBuildIncludingTheMapProvidersAndTheirCredits() {
         rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}) } }
         rule.onNodeWithText(s(R.string.about_version, "0.1.1", "1")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_data_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_licenses_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_license_item, "Room", "Apache-2.0")).assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_data_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_licenses_title)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_license_item, "Room", "Apache-2.0")).performScrollTo().assertIsDisplayed()
         // 지도(T9): 두 제공자와 그곳에 가는 것, 엔진·데이터 라이선스, 지형 출처 전문, OSM 링크, 타일 캐시 지우기
         rule.onNodeWithText(s(R.string.about_map_title)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("about-map-body").performScrollTo().assertIsDisplayed()
