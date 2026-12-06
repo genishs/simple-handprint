@@ -24,6 +24,10 @@ import java.io.FileNotFoundException
  * - 크기 상한은 [Inbox] 가 지킨다(쓰는 중 주기 점검 + 닫을 때 최종 확인). 상한을 넘으면 파일을 지운다.
  * - 다 쓰고 닫혀도 **가져오기를 시작하지 않는다.** 앱이 열릴 때 확인 화면에 올라가고 사용자가 「가져오기」를 눌러야 시작한다.
  * - 로그를 남기지 않는다. 예외 메시지에도 이름·크기가 없다.
+ * - **폴더 만들기는 거절한다**(`MIME_TYPE_DIR` → [FileNotFoundException]). 저장 화면의 「새 폴더」 단추는 가릴 수 없다: 같은 신호([Document.FLAG_DIR_SUPPORTS_CREATE])가
+ *   「이 폴더에 저장할 수 있다」도 뜻해서 빼면 저장 단추도 꺼진다(에뮬레이터 확인, decisions.md 14절). 그래서 단추는 두고 요청을 정중히 거절한다 — 시스템이 한 줄 안내만 보인다.
+ * - `rw`·`rwt` 모드도 받는다(쓰는 앱 중에 그렇게 여는 것이 있다). 그 통로로 읽어도 되돌아오는 것은 **그 앱이 방금 쓴 내용**뿐이다 —
+ *   처음부터 비어 있는 `.part` 하나에만 열리고, 다 쓰고 닫힌 뒤에는 열리지 않는다.
  */
 class HandprintDocumentsProvider : DocumentsProvider() {
     private val inbox: Inbox get() = (context!!.applicationContext as HandprintApp).inbox

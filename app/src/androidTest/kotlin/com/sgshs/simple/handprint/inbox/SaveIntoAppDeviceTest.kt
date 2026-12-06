@@ -208,9 +208,21 @@ class SaveIntoAppDeviceTest {
         val create = dev.findObject(By.pkg(docsPkg).res(docs(), "option_menu_create_dir"))
         assumeTrue("저장 화면에 「새 폴더」 단추가 없다 — 가릴 수 있는 환경이면 더 좋다(이 시험은 단추가 있을 때만 의미가 있다)", create != null)
         create.click()
-        val field = dev.wait(Until.findObject(By.pkg(docsPkg).clazz("android.widget.EditText")), 5_000)
-        assertNotNull("폴더 이름 입력칸", field)
-        field.text = "abc"
+        // 대화상자가 그려지는 동안 객체가 낡을 수 있어 다시 찾아 가며 쓴다.
+        var typed = false
+        repeat(5) {
+            if (!typed) {
+                try {
+                    val field = dev.wait(Until.findObject(By.pkg(docsPkg).clazz("android.widget.EditText")), 5_000)
+                    assertNotNull("폴더 이름 입력칸", field)
+                    field.text = "abc"
+                    typed = true
+                } catch (_: androidx.test.uiautomator.StaleObjectException) {
+                    Thread.sleep(300)
+                }
+            }
+        }
+        assertTrue("폴더 이름을 적었다", typed)
         val ok = dev.wait(Until.findObject(By.pkg(docsPkg).text(Pattern.compile("(?i)ok|확인"))), 5_000)
         assertNotNull("폴더 만들기 확인 단추", ok)
         ok.click()
@@ -258,6 +270,7 @@ class SaveIntoAppDeviceTest {
         )) {
             val (out, err) = shell(cmd)
             val all = out + err
+            assertTrue("셸이 아무 말도 안 했다 — 읽기가 깨졌을 수 있다: $cmd", all.isNotBlank())
             assertTrue("거절돼야 한다: $cmd → $all", all.contains("Permission Denial") || all.contains("SecurityException") || all.contains("MANAGE_DOCUMENTS"))
             assertFalse("내용이 새면 안 된다", all.contains(appName) || all.contains("semanticSegments"))
         }
@@ -275,6 +288,7 @@ class SaveIntoAppDeviceTest {
         dev.findObject(By.text(str(R.string.confirm_go))).click()
         assertTrue(dev.wait(Until.hasObject(By.text(str(R.string.result_title_done))), 60_000))
         val (log, _) = shell("logcat -d --pid=${Process.myPid()}")
+        assertTrue("로그를 읽지 못했다면 아래 검사는 아무것도 보증하지 못한다(길이 ${log.length})", log.length > 200)
         assertFalse("파일 이름이 로그에 있다", log.contains("TL-logcheck-9d2f"))
         assertFalse("합성 값이 로그에 있다", log.contains("SYNTH"))
         assertFalse("받은 파일함 이름이 로그에 있다", log.contains(".ready") || log.contains(".part"))
@@ -298,17 +312,18 @@ class SaveIntoAppDeviceTest {
     /** 셸 명령의 (표준 출력, 표준 오류). 두 흐름을 동시에 읽고 [timeoutMs] 가 지나면 읽은 데까지만 돌려준다(끝나지 않는 명령이 시험을 붙잡지 않게). */
     private fun shell(cmd: String, timeoutMs: Long = 30_000): Pair<String, String> {
         val pfds: Array<ParcelFileDescriptor> = inst.uiAutomation.executeShellCommandRwe(cmd)
-        runCatching { pfds[2].close() } // 표준 입력은 바로 닫는다
+        // executeShellCommandRwe 의 순서: [0] 표준 출력(읽기), [1] 표준 입력(쓰기), [2] 표준 오류(읽기).
+        runCatching { pfds[1].close() } // 표준 입력은 바로 닫는다
         fun reader(pfd: ParcelFileDescriptor, sink: StringBuilder) = Thread {
             runCatching { FileInputStream(pfd.fileDescriptor).bufferedReader(Charsets.UTF_8).forEachLine { synchronized(sink) { sink.appendLine(it) } } }
         }.apply { isDaemon = true; start() }
         val out = StringBuilder()
         val err = StringBuilder()
         val t1 = reader(pfds[0], out)
-        val t2 = reader(pfds[1], err)
+        val t2 = reader(pfds[2], err)
         t1.join(timeoutMs)
         t2.join(1_000)
-        runCatching { pfds[0].close(); pfds[1].close() }
+        runCatching { pfds[0].close(); pfds[2].close() }
         return synchronized(out) { out.toString() } to synchronized(err) { err.toString() }
     }
 }
