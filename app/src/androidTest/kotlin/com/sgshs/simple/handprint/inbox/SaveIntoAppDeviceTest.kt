@@ -32,7 +32,7 @@ import java.util.regex.Pattern
 /**
  * **저장 위치로 이 앱을 고르는 길의 종단 시험**(0.1-plan.md T9c): 진짜 시스템 저장 화면(DocumentsUI)을 사람처럼 누른다.
  *
- * 쓰는 앱은 시험 APK 의 [WriterActivity](다른 패키지·다른 프로세스 `:writer` — 구글 지도와 같은 길)다. 이 시험은 그것을 띄워 저장 화면을 열고,
+ * 쓰는 앱은 시험 APK 의 [WriterActivity](자바, 다른 패키지·다른 프로세스 `:writer` — 구글 지도와 같은 길)다. 이 시험은 그것을 띄워 저장 화면을 열고,
  * 위치 목록에서 이 앱을 골라 저장하고, 이 앱을 열어 확인 화면과 「가져오기」까지 따라간다. 값은 전부 합성이다.
  *
  * - **DocumentsUI 의 화면 구성(자원 이름·메뉴)에 기댄다.** 에뮬레이터 API 36 의 시스템 저장 화면 기준이고, 못 알아보면(`assumeTrue`) 건너뛴다 —
@@ -79,8 +79,8 @@ class SaveIntoAppDeviceTest {
             .putExtra(WriterActivity.EXTRA_PAYLOAD, if (bigMib > 0) ByteArray(0) else payload)
             .putExtra(WriterActivity.EXTRA_BIG_MIB, bigMib)
         inst.context.startActivity(i)
-        val shown = dev.wait(Until.hasObject(By.pkg(docsPkg)), 20_000)
-        assumeTrue("시스템 저장 화면(DocumentsUI)이 뜨지 않았다 — 이 기기에서는 수동 확인으로 대신한다", shown)
+        // 저장 화면이 안 뜨면 시험이 깨진 것이다(쓰는 앱이 죽었거나 이 기기에 저장 화면이 없다). 건너뛰지 않고 실패시킨다.
+        assertTrue("시스템 저장 화면(DocumentsUI)이 떠야 한다", dev.wait(Until.hasObject(By.pkg(docsPkg)), 20_000))
     }
 
     private fun docs(): String = dev.currentPackageName
