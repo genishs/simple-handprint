@@ -84,4 +84,20 @@ class MapMessagesTest {
             assertNull(bad, MapMessages.parse(bad))
         }
     }
+
+    @Test
+    fun aMessageOver512CharactersIsIgnoredEvenWhenItIsValidJson() {
+        // 가장 흔한 실수: 상한 시험이 깨진 JSON(`"x".repeat(600)`)으로만 돌아 상한을 풀어도 통과한다 — 여기서는 **올바른 JSON** 의 길이만 바꾼다.
+        fun padded(total: Int): String {
+            val head = """{"t":"ready","pad":""""
+            val tail = "\"}"
+            return head + "x".repeat(total - head.length - tail.length) + tail
+        }
+        assertEquals(512, padded(512).length)
+        assertEquals(FromPage.Ready, MapMessages.parse(padded(512)))
+        assertEquals(513, padded(513).length)
+        assertNull(MapMessages.parse(padded(513)))
+        assertNull(MapMessages.parse(padded(5000)))
+        assertNull(MapMessages.parse("""{"t":"status","s":"drawn","pad":"""" + "x".repeat(600) + "\"}"))
+    }
 }

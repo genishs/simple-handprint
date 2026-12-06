@@ -13,9 +13,9 @@ import kotlinx.coroutines.withContext
  * 화면이 기록을 읽는 곳(0.1-plan.md T8). DAO 는 일부러 blocking 이라 여기서 IO 로 감싼다(메인 스레드에서 DB 를 읽지 않는다).
  *
  * **화면에 가는 모델에는 좌표·장소 ID 가 없다.** 하루 목록은 장소 종류·시각·머문 시간·이동 수단·거리만 보인다(장소 이름이 없다 — decisions.md 4절).
- * 좌표는 지도(T9)가 [mapDay] 로 따로 읽는다. 모든 모델의 `toString` 은 값을 싣지 않는다(로그·예외 메시지로 새지 않게, decisions.md 11절).
+ * 좌표는 지도(T9)가 [mapDay] 로 따로 읽는다(`open` 인 것은 시험이 「지도가 꺼져 있으면 부르지 않는다」를 세려고 갈아 끼우기 위해서다). 모든 모델의 `toString` 은 값을 싣지 않는다(로그·예외 메시지로 새지 않게, decisions.md 11절).
  */
-class TimelineRepository(private val db: AppDatabase, private val io: CoroutineDispatcher = Dispatchers.IO) {
+open class TimelineRepository(private val db: AppDatabase, private val io: CoroutineDispatcher = Dispatchers.IO) {
 
     suspend fun overview(): Overview = withContext(io) { overviewBlocking() }
 
@@ -78,7 +78,7 @@ class TimelineRepository(private val db: AppDatabase, private val io: CoroutineD
      * 점의 [MapVisit.index]·[MapAct.index] 는 [dayBlocking] 이 돌려주는 목록의 번호와 같다(둘 다 [mergedDay] 의 순서를 쓴다).
      * 선: 그날 경로 점을 시각 순으로 이은 것(30분 넘게 끊기면 끊는다). 경로 점이 하나도 없는 날은 이동마다 시작–끝 직선.
      */
-    suspend fun mapDay(date: Int): MapDay = withContext(io) { mapDayBlocking(date) }
+    open suspend fun mapDay(date: Int): MapDay = withContext(io) { mapDayBlocking(date) }
 
     fun mapDayBlocking(date: Int): MapDay {
         val visits = ArrayList<MapVisit>()

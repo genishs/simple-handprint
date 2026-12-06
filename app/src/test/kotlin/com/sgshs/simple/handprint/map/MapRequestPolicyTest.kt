@@ -70,12 +70,42 @@ class MapRequestPolicyTest {
         assertEquals(MapRoute.BLOCK, MapRequestPolicy.route("file", "x", "/etc/passwd", "GET"))
     }
 
+    // 페이지 CSP 의 정본 문구. 한 글자라도 바뀌면(예: `img-src` 에 `https:` 가 더해지면) 이 시험이 깨진다 — 바꾸려면 이 문구와 decisions.md 9절을 함께 고친다.
+    private val expectedCsp = "default-src 'none'; " +
+        "script-src 'self' 'unsafe-eval' blob:; " +
+        "style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: blob: https://tile.openstreetmap.org; " +
+        "connect-src 'self' data: blob: https://tile.openstreetmap.org https://s3.amazonaws.com; " +
+        "worker-src 'self' blob:; " +
+        "font-src 'self'; " +
+        "base-uri 'none'; " +
+        "form-action 'none'; " +
+        "frame-ancestors 'none'"
+
     @Test
-    fun theCspNamesOnlyOurOriginAndTheTwoTileHosts() {
-        val csp = MapConfig.contentSecurityPolicy()
-        assertEquals(true, csp.contains("default-src 'none'"))
-        for (bad in listOf("cesium", "ion", "*", "http:")) assertEquals(bad, false, csp.contains(" $bad ") || csp.contains(" $bad;"))
-        assertEquals(true, csp.contains("img-src 'self' data: blob: https://tile.openstreetmap.org"))
-        assertEquals(true, csp.contains("connect-src 'self' data: blob: https://tile.openstreetmap.org https://s3.amazonaws.com"))
+    fun theCspIsExactlyTheExpectedPolicy() {
+        assertEquals(expectedCsp, MapConfig.contentSecurityPolicy())
+    }
+
+    @Test
+    fun theCspDirectivesAndTheirSourcesAreExactlyTheExpectedSets() {
+        // 같은 내용을 지시어 → 출처 집합으로도 비교한다(실패 메시지가 어느 지시어가 달라졌는지 보여 준다). 지시어 중복·넓은 출처(`https:`·`*`·`http:`)도 따로 막는다.
+        fun parse(csp: String): Map<String, Set<String>> {
+            val names = csp.split("; ").map { it.substringBefore(' ') }
+            assertEquals("지시어가 중복됐다", names.size, names.toSet().size)
+            return csp.split("; ").associate { d -> d.substringBefore(' ') to d.substringAfter(' ', "").split(' ').filter { it.isNotEmpty() }.toSet() }
+        }
+        val actual = parse(MapConfig.contentSecurityPolicy())
+        assertEquals(parse(expectedCsp), actual)
+        for ((directive, sources) in actual) {
+            for (wide in listOf("*", "https:", "http:", "ws:", "wss:", "'unsafe-hashes'")) {
+                assertEquals("$directive 에 넓은 출처 $wide", false, wide in sources)
+            }
+            assertEquals("$directive 에 외부 호스트", emptySet<String>(), sources.filter { it.startsWith("https://") } .toSet() - setOf("https://tile.openstreetmap.org", "https://s3.amazonaws.com"))
+        }
+        // 외부 호스트가 나올 수 있는 곳은 이미지와 fetch 뿐이다. 스크립트·작업자·스타일·글꼴은 우리 출처와 blob: 만.
+        for (d in listOf("default-src", "script-src", "style-src", "worker-src", "font-src")) {
+            assertEquals(d, emptySet<String>(), actual.getValue(d).filter { it.startsWith("https://") }.toSet())
+        }
     }
 }
