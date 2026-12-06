@@ -17,8 +17,8 @@ class InboxTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun inbox(maxBytes: Long = 100, maxItems: Int = 4, clock: () -> Long = System::currentTimeMillis) =
-        Inbox(File(tmp.root, "inbox"), maxBytes = maxBytes, maxItems = maxItems, staleMs = 1000, clock = clock)
+    private fun inbox(maxBytes: Long = 100, maxItems: Int = 4, idleGraceMs: Long = 60_000, clock: () -> Long = System::currentTimeMillis) =
+        Inbox(File(tmp.root, "inbox"), maxBytes = maxBytes, maxItems = maxItems, staleMs = 1000, idleGraceMs = idleGraceMs, clock = clock)
 
     private fun write(box: Inbox, id: String, bytes: Int) {
         box.writeOpened(id)
@@ -65,6 +65,10 @@ class InboxTest {
         assertNull(box.nextReady())
         assertNotNull("곧 다시 열릴 수 있어 남겨 둔다", box.stagedFile(id))
         assertNull(box.nameOf(id))
+        // 빈 채로 닫혀도 `.ready` 는 없다 — 두 번 열고 닫아도 마찬가지다.
+        box.writeOpened(id)
+        assertFalse(box.writeClosed(id, ok = true))
+        assertEquals(listOf("$id.name", "$id.part").sorted(), File(tmp.root, "inbox").list()!!.toList().sorted())
     }
 
     @Test
@@ -223,5 +227,144 @@ class InboxTest {
         val b = readyFile(box, "b.json")
         assertEquals(b, box.claimNext()!!.id)
         assertFalse(a == b)
+    }
+
+    // ---- 열기: 확인과 열기가 한 덩어리 ----
+
+    @Test
+    fun openStagedChecksCountsAndOpensInOneStepAndTheLastCloseFinishesTheFile() {
+        val box = inbox()
+        val id = box.createStaged("a.json")
+        val f = box.openStaged(id) { it }
+        f.writeBytes(ByteArray(5))
+        assertTrue("통로가 세어졌다 — 닫으면 완성된다", box.writeClosed(id, ok = true))
+        assertNotNull(box.nextReady())
+        try {
+            box.openStaged(id) { it }
+            fail("다 쓴 문서가 다시 열렸다")
+        } catch (_: FileNotFoundException) {
+        }
+        assertEquals("다시 열기가 실패해도 빈 .part 가 생기지 않는다", listOf("$id.name", "$id.ready").sorted(), File(tmp.root, "inbox").list()!!.toList().sorted())
+    }
+
+    @Test
+    fun openStagedRefusesBadIdsAndGivesTheChannelCountBackWhenTheOpenFails() {
+        val box = inbox()
+        for (bad in listOf(null, "", "..", "0".repeat(32))) {
+            try {
+                box.openStaged(bad) { it }
+                fail("열렸다: $bad")
+            } catch (_: FileNotFoundException) {
+            }
+        }
+        val id = box.createStaged("a.json")
+        try {
+            box.openStaged<Unit>(id) { throw FileNotFoundException("x") }
+            fail()
+        } catch (_: FileNotFoundException) {
+        }
+        // 실패한 통로가 세어져 남았다면 아래 닫기가 「아직 열린 통로가 있다」로 끝나 이 파일은 영영 완성되지 못한다.
+        box.openStaged(id) { it }.writeBytes(ByteArray(3))
+        assertTrue(box.writeClosed(id, ok = true))
+    }
+
+    // ---- 열린 통로가 없는 .part 는 자리를 쥐고 있지 못한다 ----
+
+    private fun age(box: Inbox, id: String, mtime: Long) {
+        assertTrue(box.stagedFile(id)!!.setLastModified(mtime))
+    }
+
+    @Test
+    fun abandonedPartsWithNoOpenHandleMakeRoomForANewSaveOldestFirst() {
+        var now = 1_000_000L
+        val box = inbox(maxItems = 3, idleGraceMs = 5_000, clock = { now })
+        val a = box.createStaged("a.json")
+        val b = box.createStaged("b.json")
+        val c = box.createStaged("c.json") // 가득 참
+        age(box, a, now - 10_000)
+        age(box, b, now - 9_000)
+        age(box, c, now - 8_000)
+        val d = box.createStaged("d.json") // 만들기만 하고 안 연 것들 중 가장 오래된 하나만 밀려난다
+        assertNull(box.fileOf(a))
+        assertNull("이름 파일까지 지워진다", box.nameOf(a))
+        assertNotNull(box.fileOf(b))
+        assertNotNull(box.fileOf(c))
+        assertNotNull(box.fileOf(d))
+        // 0 바이트로 닫힌 것(열린 통로 없음)도 같다
+        box.writeOpened(b)
+        assertFalse(box.writeClosed(b, ok = true))
+        age(box, b, now - 9_000)
+        age(box, c, now - 1_000) // 유예 안
+        age(box, d, now - 1_000)
+        val e = box.createStaged("e.json")
+        assertNull("빈 채로 닫힌 .part 도 밀려난다", box.fileOf(b))
+        assertNotNull(box.fileOf(e))
+        assertNull("그래도 .ready 는 한 번도 안 만들어졌다", box.nextReady())
+    }
+
+    @Test
+    fun partsWithAnOpenHandleReadyFilesAndFreshPartsAreNeverEvicted() {
+        var now = 1_000_000L
+        val box = inbox(maxItems = 3, idleGraceMs = 5_000, clock = { now })
+        val writing = box.createStaged("w.json")
+        box.writeOpened(writing) // 열린 통로 — 아무 것도 안 써도(멈춘 앱) 지금처럼 보호한다
+        val ready = box.createStaged("r.json")
+        write(box, ready, 5)
+        assertTrue(box.writeClosed(ready, ok = true))
+        val fresh = box.createStaged("f.json")
+        age(box, writing, now - 100_000)
+        age(box, fresh, now - 100)
+        try {
+            box.createStaged("x.json")
+            fail("보호할 것만 있는데 자리가 났다")
+        } catch (_: FileNotFoundException) {
+        }
+        assertNotNull(box.fileOf(writing))
+        assertNotNull(box.fileOf(ready))
+        assertNotNull(box.fileOf(fresh))
+        now += 10_000 // 유예가 지나면 빈 .part 는 밀려난다
+        age(box, fresh, now - 10_000)
+        box.createStaged("y.json")
+        assertNull(box.fileOf(fresh))
+        assertNotNull("열린 통로가 있는 것은 여전히 안 밀려난다", box.fileOf(writing))
+        assertNotNull(box.fileOf(ready))
+    }
+
+    // ---- 우리 프로세스가 죽은 뒤 ----
+
+    @Test
+    fun discardInterruptedRemovesPartsWhoseChannelsDiedWithTheOldProcess() {
+        val dir = File(tmp.root, "inbox").also { it.mkdirs() }
+        // 이전 프로세스가 남긴 것: 쓰다 끊긴 .part(내용 있음), 아직 안 연 .part(비어 있음), 다 쓴 .ready
+        val old = Inbox(dir, staleMs = 1000, idleGraceMs = 60_000)
+        val torn = old.createStaged("torn.json")
+        old.stagedFile(torn)!!.writeBytes(ByteArray(7))
+        val untouched = old.createStaged("untouched.json")
+        val done = old.createStaged("done.json")
+        old.stagedFile(done)!!.writeBytes(ByteArray(5))
+        old.writeOpened(done)
+        assertTrue(old.writeClosed(done, ok = true))
+
+        val box = Inbox(dir, staleMs = 1000, idleGraceMs = 60_000) // 새 프로세스: 열린 통로가 없다
+        assertEquals(1, box.discardInterrupted())
+        assertNull("쓰다 끊긴 파일", box.fileOf(torn))
+        assertNull("이름 파일까지", box.nameOf(torn))
+        assertNotNull("아직 안 연 것은 곧 열릴 수 있어 남긴다", box.fileOf(untouched))
+        assertNotNull("다 쓴 파일은 그대로", box.fileOf(done))
+        assertEquals(0, box.discardInterrupted()) // 여러 번 불러도 된다
+    }
+
+    @Test
+    fun discardInterruptedSparesChannelsAlreadyOpenedInThisProcessAndStaleEmptyParts() {
+        var now = 1_000_000L
+        val box = inbox(idleGraceMs = 5_000, clock = { now })
+        val live = box.createStaged("live.json")
+        box.openStaged(live) { it }.writeBytes(ByteArray(4)) // 정리가 돌기 전에 새 프로세스에서 벌써 열렸다
+        val empty = box.createStaged("empty.json")
+        age(box, empty, now - 10_000) // 유예를 넘긴 빈 .part 는 같이 치운다
+        assertEquals(1, box.discardInterrupted())
+        assertNotNull(box.fileOf(live))
+        assertNull(box.fileOf(empty))
+        assertTrue(box.writeClosed(live, ok = true))
     }
 }
