@@ -2,6 +2,9 @@ package com.sgshs.simple.handprint.inbox
 
 import com.sgshs.simple.handprint.importer.ImportLimits
 import com.sgshs.simple.handprint.importer.sanitizeDisplayName
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -30,6 +33,11 @@ class Inbox(
 ) {
     /** 다 쓰인 채 가져오기를 기다리는 파일 하나. */
     class Entry(val id: String, val file: File, val displayName: String?)
+
+    private val _version = MutableStateFlow(0)
+
+    /** 받은 파일함이 바뀔 때마다(다 쓰인 파일이 생김·맡김이 풀림·지워짐) 하나씩 오른다. 화면은 이 값이 바뀌면 다음 파일을 다시 올려 본다. */
+    val version: StateFlow<Int> get() = _version
 
     private val lock = Any()
     private val openCounts = HashMap<String, Int>()
@@ -110,7 +118,9 @@ class Inbox(
                 return false
             }
             if (len == 0L) return false
-            return p.renameTo(ready(id)) || run { discardLocked(id); false }
+            val moved = p.renameTo(ready(id))
+            if (moved) _version.update { it + 1 } else discardLocked(id)
+            return moved
         }
     }
 
@@ -158,6 +168,7 @@ class Inbox(
     /** 맡은 파일을 지우지 않고 놓아 준다(확인 화면에 못 올렸거나 다른 파일로 대체됐을 때). 파일은 남아 다시 올라온다. */
     fun unclaim(id: String) {
         synchronized(lock) { claimed.remove(id) }
+        _version.update { it + 1 }
     }
 
     /** 이 ID 의 파일을 모두 지운다(가져오기가 끝났거나 버렸을 때). 여러 번 불러도 된다. */
@@ -174,6 +185,7 @@ class Inbox(
             overflowed.clear()
             claimed.clear()
         }
+        _version.update { it + 1 }
     }
 
     /** 앱이 시작될 때 부른다: 오래 방치된 `.part`(쓰는 쪽이 사라진 것)와 짝 없는 이름 파일을 지운다. */
@@ -205,6 +217,7 @@ class Inbox(
         nameFile(id).delete()
         overflowed.remove(id)
         claimed.remove(id)
+        _version.update { it + 1 }
     }
 
     /** 앞 12자는 만든 시각(밀리초, 16진)이라 이름순이 곧 받은 순서다. 뒤 20자는 무작위(추측 방지). 합쳐 32자 16진. */

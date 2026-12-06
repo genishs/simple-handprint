@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.inbox.InboxImportSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.importer.IncomingIntent
@@ -84,7 +85,8 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // 화면이 보이기 시작할 때: 지난 가져오기의 끝 안내가 남아 있고 새로 받은 파일이 있으면 그 안내를 닫는다(저장하고 돌아왔는데 묵은 결과 화면이 막지 않게).
                 launch(Dispatchers.IO) { if (app.inbox.nextReady() != null) entry.dismiss() }
-                entry.state.collect { s ->
+                // 입구 상태가 바뀔 때뿐 아니라 받은 파일함이 바뀔 때(막 취소한 파일이 다 지워졌을 때 등)도 다시 올려 본다.
+                combine(entry.state, app.inbox.version) { st, _ -> st }.collect { s ->
                     if (s is ImportUiState.Idle) launch(Dispatchers.IO) {
                         val next = app.inbox.claimNext() ?: return@launch
                         val source = InboxImportSource(app.inbox, next)
