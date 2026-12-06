@@ -106,8 +106,7 @@ class SaveIntoAppDeviceTest {
     }
 
     private fun clickSave() {
-        val save = saveButton()
-        assertNotNull("저장 단추", save)
+        val save = checkNotNull(saveButton()) { "저장 단추가 보여야 한다. 화면의 글자: " + visibleTexts() }
         assertTrue("저장 단추가 눌릴 수 있어야 한다", save.isEnabled)
         save.click()
         val closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
