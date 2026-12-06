@@ -82,10 +82,13 @@ class MainActivity : ComponentActivity() {
         val app = application as HandprintApp
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // 화면이 보이기 시작할 때: 지난 가져오기의 끝 안내가 남아 있고 새로 받은 파일이 있으면 그 안내를 닫는다(저장하고 돌아왔는데 묵은 결과 화면이 막지 않게).
+                launch(Dispatchers.IO) { if (app.inbox.nextReady() != null) entry.dismiss() }
                 entry.state.collect { s ->
                     if (s is ImportUiState.Idle) launch(Dispatchers.IO) {
-                        val next = app.inbox.nextReady() ?: return@launch
-                        entry.propose(InboxImportSource(app.inbox, next)) // 바쁘면 false — 파일은 그대로 남는다.
+                        val next = app.inbox.claimNext() ?: return@launch
+                        val source = InboxImportSource(app.inbox, next)
+                        if (!entry.propose(source)) source.abandon() // 바쁘면 못 올렸다 — 파일은 그대로 남는다.
                     }
                 }
             }

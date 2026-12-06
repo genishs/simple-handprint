@@ -35,6 +35,9 @@ class Inbox(
     private val openCounts = HashMap<String, Int>()
     private val overflowed = HashSet<String>()
 
+    // 확인 화면에 올라가 있거나 가져오는 중인 파일의 ID. 같은 파일을 두 번 올리지 않고, 막 버린 파일(지우는 중)을 다시 올리지 않는다.
+    private val claimed = HashSet<String>()
+
     /** [id] 가 우리가 만든 형식(소문자 16진 32자)인가. 경로 조각(`..`·`/`·`\`)이 낄 자리가 없다. */
     fun isValidId(id: String?): Boolean = id != null && ID.matches(id)
 
@@ -136,6 +139,27 @@ class Inbox(
         return Entry(id, f, nameOf(id))
     }
 
+    /**
+     * [nextReady] 와 같되 **그 파일을 맡는다**: 맡은 파일은 [release]·[unclaim] 전에는 다시 나오지 않는다.
+     * (취소한 파일이 아직 지워지는 중일 때 다시 올라오는 일, 같은 파일이 두 번 올라오는 일을 막는다.) 한 번에 한 파일만 맡는다 — 이미 맡은 것이 있으면 `null`.
+     */
+    fun claimNext(): Entry? {
+        synchronized(lock) {
+            claimed.removeAll { !ready(it).exists() } // 전부 지우기 등으로 사라진 파일의 맡김은 풀린다.
+            if (claimed.isNotEmpty()) return null
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(READY) } ?: return null
+            val f = files.filter { isValidId(it.name.removeSuffix(READY)) }.minByOrNull { it.name } ?: return null
+            val id = f.name.removeSuffix(READY)
+            claimed.add(id)
+            return Entry(id, f, nameOf(id))
+        }
+    }
+
+    /** 맡은 파일을 지우지 않고 놓아 준다(확인 화면에 못 올렸거나 다른 파일로 대체됐을 때). 파일은 남아 다시 올라온다. */
+    fun unclaim(id: String) {
+        synchronized(lock) { claimed.remove(id) }
+    }
+
     /** 이 ID 의 파일을 모두 지운다(가져오기가 끝났거나 버렸을 때). 여러 번 불러도 된다. */
     fun release(id: String) {
         if (!isValidId(id)) return
@@ -148,6 +172,7 @@ class Inbox(
             dir.listFiles()?.forEach { it.deleteRecursively() }
             openCounts.clear()
             overflowed.clear()
+            claimed.clear()
         }
     }
 
@@ -179,6 +204,7 @@ class Inbox(
         ready(id).delete()
         nameFile(id).delete()
         overflowed.remove(id)
+        claimed.remove(id)
     }
 
     /** 앞 12자는 만든 시각(밀리초, 16진)이라 이름순이 곧 받은 순서다. 뒤 20자는 무작위(추측 방지). 합쳐 32자 16진. */

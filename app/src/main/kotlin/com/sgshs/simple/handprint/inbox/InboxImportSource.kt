@@ -20,4 +20,6 @@ class InboxImportSource(private val inbox: Inbox, private val entry: Inbox.Entry
     }
 
     override fun release() = inbox.release(entry.id)
+
+    override fun abandon() = inbox.unclaim(entry.id)
 }

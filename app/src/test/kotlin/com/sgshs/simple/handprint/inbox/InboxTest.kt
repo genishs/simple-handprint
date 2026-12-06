@@ -190,4 +190,38 @@ class InboxTest {
         box.purgeStale()
         assertNotNull(box.stagedFile(id))
     }
+
+    private fun readyFile(box: Inbox, name: String): String {
+        val id = box.createStaged(name)
+        write(box, id, 5)
+        assertTrue(box.writeClosed(id, ok = true))
+        return id
+    }
+
+    @Test
+    fun claimNextHandsOutOneFileAtATimeOldestFirstAndNeverTheSameTwice() {
+        var now = 1_000L
+        val box = inbox(clock = { now++ })
+        val a = readyFile(box, "a.json")
+        val b = readyFile(box, "b.json")
+        val first = box.claimNext()!!
+        assertEquals("먼저 받은 것부터", a, first.id)
+        assertNull("하나를 맡은 동안은 다른 것도 안 나온다", box.claimNext())
+        box.unclaim(a)
+        assertEquals("놓아 주면 파일이 남아 다시 나온다", a, box.claimNext()!!.id)
+        box.release(a) // 지우면 맡김도 풀리고 다음 것이 나온다
+        assertNull(box.fileOf(a))
+        assertEquals(b, box.claimNext()!!.id)
+    }
+
+    @Test
+    fun aClaimForAFileThatVanishedDoesNotBlockTheBox() {
+        val box = inbox()
+        val a = readyFile(box, "a.json")
+        box.claimNext()!!
+        File(tmp.root, "inbox").listFiles()!!.forEach { it.delete() } // 전부 지우기가 폴더를 비웠다
+        val b = readyFile(box, "b.json")
+        assertEquals(b, box.claimNext()!!.id)
+        assertFalse(a == b)
+    }
 }
