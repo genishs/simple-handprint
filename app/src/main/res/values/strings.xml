@@ -266,8 +266,14 @@
     <string name="guide_path_b_steps">설정 → 위치 정보 → (맨 아래) 타임라인 → 「타임라인 데이터 내보내기」</string>
     <string name="guide_help_button">구글 도움말 열기 (브라우저)</string>
     <string name="guide_step2_title">2. 파일을 이 앱으로 가져오기</string>
-    <string name="guide_step2_save">「타임라인 데이터 내보내기」를 누르면 저장할 위치를 고르는 화면이 나옵니다. 위치를 고르고 저장하세요. 그다음 이 앱의 홈에서 「파일 고르기」를 눌러 방금 저장한 파일을 고르면 가져옵니다.</string>
-    <string name="guide_step2_share">저장 대신 공유 목록이 나오면 이 앱(simple-handprint)을 골라 바로 보낼 수도 있습니다. 다른 앱이 보낸 파일은 가져오기 전에 파일 이름과 크기를 한 번 보여 드리니, 맞는지 보고 「가져오기」를 누르세요.</string>
+    <!-- 방법 1(T9c): 구글 내보내기의 저장 화면에서 이 앱을 저장 위치로 고른다. %1$s 는 앱 이름(app_name). -->
+    <string name="guide_method1_title">방법 1 (권장): 저장 위치로 이 앱 고르기</string>
+    <string name="guide_method1_steps">① 「타임라인 데이터 내보내기」를 누르면 저장할 위치를 고르는 화면이 나옵니다.\n② 위치 목록에서 「%1$s」를 고르고 저장합니다. 목록이 보이지 않으면 화면 왼쪽 위의 ☰ 메뉴 안에 있을 수 있습니다(폰마다 다릅니다).\n③ 이 앱을 엽니다. 방금 저장한 파일의 확인 화면이 나오면 이름과 크기를 보고 「가져오기」를 누르세요.</string>
+    <string name="guide_method1_next_time">두 번째부터는 저장 화면이 처음부터 이 앱의 위치로 열려서, 저장만 누르면 됩니다.</string>
+    <string name="guide_method1_note">저장만으로는 아무것도 가져오지 않습니다. 이 앱을 열어 「가져오기」를 눌러야 들어옵니다. 이 앱에 저장된 파일은 다른 앱에서 보이지 않고, 가져오기가 끝나거나 취소하면 지워집니다. 저장 위치 화면의 「새 폴더」 버튼은 이 앱에서 쓸 수 없습니다.</string>
+    <string name="guide_method2_title">방법 2: 다른 곳에 저장한 뒤 고르기, 또는 공유</string>
+    <string name="guide_step2_save">저장 위치로 다운로드 같은 다른 곳을 골라 저장한 뒤, 이 앱의 홈에서 「파일 고르기」를 눌러 방금 저장한 파일을 고르면 가져옵니다.</string>
+    <string name="guide_step2_share">저장 대신 공유 목록이 나오면 이 앱(%1$s)을 골라 바로 보낼 수도 있습니다. 다른 앱이 보낸 파일은 가져오기 전에 파일 이름과 크기를 한 번 보여 드리니, 맞는지 보고 「가져오기」를 누르세요.</string>
     <string name="guide_step3_title">3. 함께 해 두면 좋은 것</string>
     <string name="guide_tip_autodelete_title">구글의 자동 삭제 끄기</string>
     <!-- 마지막 문장(자동 삭제가 켜져 있으면 구글 백업도 켤 수 없을 수 있다)의 근거: docs/planning/03-revision-backup-first.md 1절 표 「백업을 켜려면 자동 삭제를 먼저 꺼야 한다 [확인]」. 정확한 화면은 폰·앱 판마다 달라 「없을 수 있습니다」로 적는다. -->

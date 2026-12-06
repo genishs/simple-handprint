@@ -43,6 +43,34 @@ class ExportGuideUiTest {
 
     private fun shown(@StringRes id: Int) = rule.onNodeWithText(s(id)).performScrollTo().assertIsDisplayed()
 
+    /** 앱 이름 자리(`%1$s`)가 있는 문구: 앱 이름을 넣어 만든 문구. */
+    private fun s2(@StringRes id: Int) = context.getString(id, s(R.string.app_name))
+
+    @Test
+    fun method1IsSavingIntoThisAppAndMethod2IsTheOtherRoute() {
+        show()
+        val appName = s(R.string.app_name)
+        // 방법 1 이 방법 2 보다 먼저, 앱 이름이 문구에 들어가 있고, 두 번째부터 저장 화면이 이 앱에서 열린다는 말과 ☰ 메뉴 안내가 있다
+        rule.onNodeWithTag("guide-method-1").performScrollTo().assertIsDisplayed()
+        shown(R.string.guide_method1_title)
+        rule.onNodeWithText(s2(R.string.guide_method1_steps)).performScrollTo().assertIsDisplayed()
+        shown(R.string.guide_method1_next_time)
+        rule.onNodeWithTag("guide-method-2").performScrollTo().assertIsDisplayed()
+        shown(R.string.guide_method1_note)
+        shown(R.string.guide_method2_title)
+        shown(R.string.guide_step2_save)
+        val steps = s2(R.string.guide_method1_steps)
+        assertTrue("앱 이름이 들어가야 한다", steps.contains("「$appName」"))
+        assertTrue("☰ 메뉴 안내", steps.contains("☰"))
+        assertTrue("가져오기를 눌러야 한다", steps.contains("「가져오기」"))
+        assertTrue("두 번째부터 이 앱에서 열린다", s(R.string.guide_method1_next_time).contains("두 번째부터"))
+        assertTrue("저장만으로 가져오지 않는다", s(R.string.guide_method1_note).contains("저장만으로는 아무것도 가져오지 않습니다"))
+        // 순서: 방법 1 이 위
+        val y1 = rule.onNodeWithTag("guide-method-1").fetchSemanticsNode().boundsInRoot.top
+        val y2 = rule.onNodeWithTag("guide-method-2").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(y1 < y2)
+    }
+
     @Test
     fun theGuideGivesBothMenuPathsTheEnglishNameAndSaysMenusDiffer() {
         show()
@@ -64,7 +92,7 @@ class ExportGuideUiTest {
     fun theGuideExplainsSavingSharingAndTheGoogleSideTipsWithoutInventingMenuPaths() {
         show()
         shown(R.string.guide_step2_save)
-        shown(R.string.guide_step2_share)
+        rule.onNodeWithText(s2(R.string.guide_step2_share)).performScrollTo().assertIsDisplayed()
         shown(R.string.guide_tip_autodelete_title)
         shown(R.string.guide_tip_autodelete_body)
         shown(R.string.guide_tip_backup_title)
