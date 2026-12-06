@@ -36,6 +36,17 @@ class InboxHandoffTest {
     @After
     fun cleanAfter() = clean()
 
+    // Room 은 메인 스레드에서 DB 를 만지지 않는다.
+    private fun <T> onBackground(block: () -> T): T {
+        var out: Result<T>? = null
+        val t = Thread { out = runCatching(block) }
+        t.start()
+        t.join()
+        return out!!.getOrThrow()
+    }
+
+    private fun recordCount(): Long = onBackground { app.database.importRecordDao().count() }
+
     private fun receive(name: String = "Timeline.json", content: ByteArray = bytes): String {
         val id = app.inbox.createStaged(name)
         app.inbox.writeOpened(id)
@@ -65,7 +76,7 @@ class InboxHandoffTest {
             Thread.sleep(200)
             assertTrue("확인 전에는 가져오지 않는다", app.importEntry.state.value is ImportUiState.Confirm)
             assertTrue("확인 전에는 파일이 그대로 있다", app.inbox.fileOf(id) != null)
-            assertEquals(0L, app.database.importRecordDao().count())
+            assertEquals(0L, recordCount())
         }
     }
 
@@ -79,7 +90,7 @@ class InboxHandoffTest {
             assertTrue((app.importEntry.state.value as ImportUiState.Ended).end is ImportEnd.Done)
             awaitUntil("파일 삭제") { app.inbox.fileOf(id) == null }
             assertNull(app.inbox.nextReady())
-            assertEquals(1L, app.database.importRecordDao().count())
+            assertEquals(1L, recordCount())
         }
     }
 
@@ -90,7 +101,7 @@ class InboxHandoffTest {
             awaitUntil("확인 화면") { app.importEntry.state.value is ImportUiState.Confirm }
             app.importEntry.cancel()
             awaitUntil("파일 삭제") { app.inbox.fileOf(id) == null }
-            assertEquals(0L, app.database.importRecordDao().count())
+            assertEquals(0L, recordCount())
         }
     }
 
@@ -124,7 +135,7 @@ class InboxHandoffTest {
     fun wipeAllAlsoClearsTheInbox() {
         receive()
         app.inbox.createStaged("writing.json") // 쓰는 중인 것도
-        val report = app.dataWiper.wipe()
+        val report = onBackground { app.dataWiper.wipe() }
         assertTrue("지운 뒤 남은 것이 없다: $report", report.clean)
         assertNull(app.inbox.nextReady())
         assertEquals(0, app.inbox.dir.listFiles()?.size ?: 0)

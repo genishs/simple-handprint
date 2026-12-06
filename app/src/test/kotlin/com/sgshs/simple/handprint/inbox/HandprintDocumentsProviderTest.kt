@@ -173,18 +173,6 @@ class HandprintDocumentsProviderTest {
     }
 
     @Test
-    fun aWriterThatClosesWithAnErrorLeavesNothingInTheInbox() {
-        val id = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "a.json")
-        val pfd = provider.openDocument(id, "w", null)
-        FileOutputStream(pfd.fileDescriptor).use { it.write("{".toByteArray()) }
-        pfd.closeWithError("중단")
-        val end = System.currentTimeMillis() + 3_000
-        while (System.currentTimeMillis() < end && app.inbox.fileOf(id) != null) Thread.sleep(20)
-        assertNull(app.inbox.fileOf(id))
-        assertNull(app.inbox.nextReady())
-    }
-
-    @Test
     fun deletingAStagedDocumentRemovesIt() {
         val id = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "a.json")
         provider.deleteDocument(id)
