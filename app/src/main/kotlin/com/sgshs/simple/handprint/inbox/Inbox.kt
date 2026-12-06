@@ -257,7 +257,7 @@ class Inbox(
         val idle = (dir.listFiles() ?: return)
             .filter { it.name.endsWith(PART) && isValidId(it.name.removeSuffix(PART)) && !openCounts.containsKey(it.name.removeSuffix(PART)) }
             .filter { now - it.lastModified() > idleGraceMs }
-            .sortedBy { it.name }
+            .sortedWith(compareBy({ it.lastModified() }, { it.name }))
         for (f in idle.take(need)) discardLocked(f.name.removeSuffix(PART))
     }
 
