@@ -22,13 +22,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -113,7 +113,7 @@ fun CalendarContent(
                 OutlinedButton(onClick = onNext, enabled = canNext, modifier = Modifier.weight(1f).testTag("calendar-next")) { Text(stringResource(R.string.calendar_next), textAlign = TextAlign.Center) }
             }
             Text(
-                text = stringResource(R.string.calendar_month, year, month),
+                text = DisplayFormat.monthYear(year, month, LocalContext.current.displayStyle().locale),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.fillMaxWidth().testTag("calendar-month"),
                 textAlign = TextAlign.Center,
@@ -131,7 +131,8 @@ fun CalendarContent(
 
 @Composable
 private fun MonthGrid(year: Int, month: Int, marks: Set<Int>?, onOpenDay: (Int) -> Unit) {
-    val weekdays = stringArrayResource(R.array.weekday_short)
+    val locale = LocalContext.current.displayStyle().locale
+    val weekdays = remember(locale) { List(7) { DisplayFormat.weekdayName(it, locale) } }
     val startWeekday = DisplayFormat.weekday(DisplayFormat.firstOfMonth(year, month))
     val days = LocalDates.daysInMonth(year, month)
     val rows = (startWeekday + days + 6) / 7
@@ -152,7 +153,7 @@ private fun MonthGrid(year: Int, month: Int, marks: Set<Int>?, onOpenDay: (Int) 
                     val day = r * 7 + c - startWeekday + 1
                     if (day in 1..days) {
                         val date = year * 10_000 + month * 100 + day
-                        DayCell(day, month, date, marked = marks?.contains(date) == true, onOpenDay)
+                        DayCell(day, date, marked = marks?.contains(date) == true, onOpenDay)
                     } else {
                         Spacer(modifier = Modifier.weight(1f).height(48.dp))
                     }
@@ -163,8 +164,9 @@ private fun MonthGrid(year: Int, month: Int, marks: Set<Int>?, onOpenDay: (Int) 
 }
 
 @Composable
-private fun RowScope.DayCell(day: Int, month: Int, date: Int, marked: Boolean, onOpenDay: (Int) -> Unit) {
-    val desc = if (marked) stringResource(R.string.calendar_day_with_records, month, day) else stringResource(R.string.calendar_day_without_records, month, day)
+private fun RowScope.DayCell(day: Int, date: Int, marked: Boolean, onOpenDay: (Int) -> Unit) {
+    val dayName = DisplayFormat.monthDay(date, LocalContext.current.displayStyle().locale)
+    val desc = if (marked) stringResource(R.string.calendar_day_with_records, dayName) else stringResource(R.string.calendar_day_without_records, dayName)
     val base = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("day-$date")
     // 기록이 없는 날은 눌러도 갈 곳이 없으니 누를 수 없게 둔다(읽는 중에도 같다).
     val modifier = if (marked) base.clickable(role = Role.Button, onClick = { onOpenDay(date) }) else base

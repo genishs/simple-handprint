@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.ui
 
 import android.content.Context
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
@@ -50,6 +51,10 @@ class ScreensUiTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private fun s(@StringRes id: Int, vararg args: Any) = context.getString(id, *args)
+    private fun p(@PluralsRes id: Int, n: Long, vararg args: Any) = context.resources.plural(id, n, *args)
+
+    /** 시험 기기의 언어(Robolectric 은 en-US, 에뮬레이터는 그 기기의 언어)로 기대값을 만든다 — 어느 언어에서도 같은 시험이 통과해야 한다. 언어별 표기는 `LocaleDisplayTest` 가 못 박는다. */
+    private val locale get() = context.displayStyle().locale
 
     private fun counts(
         new: MergeCounts = MergeCounts(10, 5, 200, 0, 0), updated: MergeCounts = MergeCounts(0, 0, 0, 0, 0), unchanged: MergeCounts = MergeCounts(0, 0, 0, 0, 0),
@@ -119,7 +124,7 @@ class ScreensUiTest {
     @Test
     fun withoutAKnownSizeProgressShowsTheNumberOfItemsRead() {
         showFlow(ImportUiState.Running(ImportProgress(ImportProgress.Phase.READING, 50, null, 7)))
-        rule.onNodeWithText(s(R.string.import_running_segments, 7)).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.import_running_segments, 7, 7)).assertIsDisplayed()
     }
 
     // ---- 결과 ----
@@ -132,11 +137,11 @@ class ScreensUiTest {
         rule.onNodeWithText(s(R.string.result_row_updated, "0", "0", "0")).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.result_row_unchanged, "0", "0", "0")).assertIsDisplayed()
         // 0 이 아닐 때만 보이는 줄들
-        rule.onAllNodesWithText(s(R.string.result_in_file_dup, "0"), substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText(s(R.string.result_key_conflict, "0"), substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText(s(R.string.result_no_level, "0"), substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText(s(R.string.result_skipped, "0"), substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText(s(R.string.result_unknown_kinds, "0"), substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText(p(R.plurals.result_in_file_dup, 0, "0"), substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText(p(R.plurals.result_key_conflict, 0, "0"), substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText(p(R.plurals.result_no_level, 0, "0"), substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText(p(R.plurals.result_skipped, 0, "0"), substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText(p(R.plurals.result_unknown_kinds, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(s(R.string.import_already)).assertCountEquals(0)
         rule.onAllNodesWithText(s(R.string.result_shrunk_title)).assertCountEquals(0)
     }
@@ -146,11 +151,11 @@ class ScreensUiTest {
         val c = counts(new = MergeCounts(10, 5, 200, 3, 2), noLevel = 4, skipped = 6, unknownKinds = 1)
         showFlow(ImportUiState.Ended(done(counts = c)))
         // 파일 내 중복은 방문 3 (경로 점 합은 0), 키 충돌은 방문 2
-        rule.onNodeWithText(s(R.string.result_in_file_dup, "3")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.result_key_conflict, "2")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.result_no_level, "4")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.result_skipped, "6")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.result_unknown_kinds, "1")).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.result_in_file_dup, 3, "3")).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.result_key_conflict, 2, "2")).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.result_no_level, 4, "4")).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.result_skipped, 6, "6")).assertIsDisplayed()
+        rule.onNodeWithText(p(R.plurals.result_unknown_kinds, 1, "1")).assertIsDisplayed()
     }
 
     @Test
@@ -247,8 +252,8 @@ class ScreensUiTest {
 
     // ---- 홈 ----
 
-    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}) {
-        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout) } }
+    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}, onGuide: () -> Unit = {}) {
+        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout, onGuide) } }
     }
 
     private fun record(id: String = "r1", status: String = "DONE", format: String? = "DEVICE_EXPORT", name: String? = "my-export.json") = ImportRecordEntity(
@@ -274,12 +279,33 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theHomeLinksToTheExportGuideWhetherOrNotThereAreRecords() {
+        var guide = 0
+        home(Load.Ready(Overview(1234, 567, 89_000, 20240301, 20250305, record())), onGuide = { guide++ })
+        rule.onNodeWithText(s(R.string.home_export_guide_link)).performScrollTo().performClick()
+        assertEquals(1, guide)
+        // 기록이 있으면 빈 화면용 버튼은 없다
+        rule.onAllNodesWithTag("home-empty-guide").assertCountEquals(0)
+    }
+
+    @Test
+    fun theEmptyHomePointsToTheGuideWithItsOwnButtonToo() {
+        var guide = 0
+        home(Load.Ready(Overview(0, 0, 0, null, null, null)), onGuide = { guide++ })
+        rule.onNodeWithText(s(R.string.home_empty_guide_hint)).assertIsDisplayed()
+        rule.onNodeWithTag("home-empty-guide").performClick()
+        assertEquals(1, guide)
+        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
+        assertEquals(2, guide)
+    }
+
+    @Test
     fun theHomeShowsPeriodCountsAndTheLastImport() {
         home(Load.Ready(Overview(1234, 567, 89_000, 20240301, 20250305, record())))
         rule.onNodeWithText(s(R.string.home_summary_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.home_period, s(R.string.date_ymd, 2024, 3, 1), s(R.string.date_ymd, 2025, 3, 5))).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.home_counts, count(1234), count(567), count(89_000))).assertIsDisplayed()
-        rule.onNodeWithText("새로 320건", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.home_period, DisplayFormat.fullDate(20240301, locale), DisplayFormat.fullDate(20250305, locale))).assertIsDisplayed()
+        rule.onNodeWithText(Labels.counts(context.resources, 1234, 567, 89_000)).assertIsDisplayed()
+        rule.onNodeWithText("320", substring = true).assertIsDisplayed() // 새로 들어온 방문 12 + 이동 8 + 경로 점 300 (이 줄의 나머지 문구는 번역마다 다르다)
     }
 
     @Test
@@ -312,7 +338,7 @@ class ScreensUiTest {
     fun onlyDaysWithRecordsCanBePressedAndPressingOpensThatDay() {
         val opened = ArrayList<Int>()
         calendar(setOf(20250305, 20250310), onDay = { opened += it })
-        rule.onNodeWithText(s(R.string.calendar_month, 2025, 3)).assertIsDisplayed()
+        rule.onNodeWithText(DisplayFormat.monthYear(2025, 3, locale)).assertIsDisplayed()
         rule.onNodeWithTag("day-20250305").assertHasClickAction()
         rule.onNodeWithTag("day-20250306").assert(hasNoClickAction())
         rule.onNodeWithTag("day-20250305").performClick()
@@ -372,13 +398,13 @@ class ScreensUiTest {
             visit(0, "SOMETHING_NEW", 200, 1),
         )
         day(data = Load.Ready(DayData(20250305, items, 1234)))
-        rule.onNodeWithText(s(R.string.day_title, 2025, 3, 5, "수")).assertIsDisplayed()
+        rule.onNodeWithText(DisplayFormat.dayTitle(20250305, locale)).assertIsDisplayed()
         rule.onNodeWithTag("day-summary").assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.day_summary, 4, 1, count(1234))).assertIsDisplayed()
+        rule.onNodeWithText(Labels.counts(context.resources, 4, 1, 1234)).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.day_visit, s(R.string.type_work))).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.day_visit, s(R.string.type_inferred_work))).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.day_activity, s(R.string.mode_subway))).assertIsDisplayed()
-        rule.onNodeWithText("5.2 km", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(Labels.distance(context.resources, 5200.0)!!, substring = true).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.day_level, 1)).assertIsDisplayed()
         // 계층 -1 은 「모름」으로 보이고 숫자 -1 은 어디에도 없다
         rule.onNodeWithText(s(R.string.day_level_unknown)).assertIsDisplayed()
@@ -394,7 +420,7 @@ class ScreensUiTest {
         // 오프셋이 다른 방문: 폰(시험 기기)의 오프셋과 다른 -300 이라 UTC-5 가 붙는다
         val v2 = VisitItem(t0 + 600 * 60_000L, t0 + 660 * 60_000L, -300, -300, 20250305, 20250305, 1, "UNKNOWN")
         day(data = Load.Ready(DayData(20250305, listOf(v, v2), 0)))
-        rule.onNodeWithText("3/4", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(DisplayFormat.shortDate(20250304, locale), substring = true).assertIsDisplayed()
         rule.onNodeWithText("UTC-5", substring = true).assertIsDisplayed()
     }
 

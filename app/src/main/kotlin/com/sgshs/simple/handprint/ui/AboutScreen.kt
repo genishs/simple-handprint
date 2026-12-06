@@ -38,19 +38,19 @@ import com.sgshs.simple.handprint.map.MapConfig
 import kotlinx.coroutines.launch
 
 /** 이 앱이 쓰는 오픈소스(0.1 에 실제로 들어 있는 것만, decisions.md 10절 표). */
-internal val OPEN_SOURCE_LIST: List<Pair<String, String>> = listOf(
-    "Kotlin 표준 라이브러리 · kotlinx-coroutines" to "Apache-2.0",
-    "AndroidX (core, activity, lifecycle, navigation, webkit)" to "Apache-2.0",
-    "Jetpack Compose · Material 3" to "Apache-2.0",
-    "Room" to "Apache-2.0",
-    "Moshi · okio" to "Apache-2.0",
-    "CesiumJS (지도 엔진, 앱에 포함)" to "Apache-2.0",
+internal val OPEN_SOURCE_LIST: List<Pair<Int, String>> = listOf(
+    R.string.about_oss_kotlin to "Apache-2.0",
+    R.string.about_oss_androidx to "Apache-2.0",
+    R.string.about_oss_compose to "Apache-2.0",
+    R.string.about_oss_room to "Apache-2.0",
+    R.string.about_oss_moshi to "Apache-2.0",
+    R.string.about_oss_cesium to "Apache-2.0",
 )
 
 /** 지도 데이터의 라이선스(코드가 아니라 자료). */
-internal val MAP_DATA_LICENSES: List<Pair<String, String>> = listOf(
-    "OpenStreetMap 데이터(배경 타일)" to "ODbL",
-    "Mapzen 지형 타일(지형 높이)" to "출처별 — 위 지형 자료 출처 목록",
+internal val MAP_DATA_LICENSES: List<Pair<Int, Int>> = listOf(
+    R.string.about_data_osm to R.string.about_data_license_osm,
+    R.string.about_data_terrain to R.string.about_data_license_terrain,
 )
 
 /**
@@ -151,8 +151,8 @@ fun AboutContent(
             if (cacheStep == 2) Text(stringResource(R.string.about_map_cache_done), style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("about-clear-tiles-done"))
             HorizontalDivider()
             Text(stringResource(R.string.about_licenses_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-            for ((name, license) in OPEN_SOURCE_LIST) Text(stringResource(R.string.about_license_item, name, license))
-            for ((name, license) in MAP_DATA_LICENSES) Text(stringResource(R.string.about_license_item, name, license))
+            for ((name, license) in OPEN_SOURCE_LIST) Text(stringResource(R.string.about_license_item, stringResource(name), license))
+            for ((name, license) in MAP_DATA_LICENSES) Text(stringResource(R.string.about_license_item, stringResource(name), stringResource(license)))
             HorizontalDivider()
             Text(stringResource(R.string.about_wipe_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.about_wipe_desc))

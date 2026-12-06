@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenExportGuide: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -54,13 +56,17 @@ fun HomeScreen(
             when (overview) {
                 Load.Loading -> Text(stringResource(R.string.loading))
                 Load.Failed -> Text(stringResource(R.string.load_failed))
-                is Load.Ready -> OverviewCard(overview.value)
+                is Load.Ready -> OverviewCard(overview.value, onOpenExportGuide)
             }
 
             Text(text = stringResource(R.string.import_intro), style = MaterialTheme.typography.bodyMedium)
             val pickDesc = stringResource(R.string.import_pick_file_desc)
             Button(onClick = onPickFile, modifier = Modifier.fillMaxWidth().semantics { contentDescription = pickDesc }) {
                 Text(stringResource(R.string.import_pick_file))
+            }
+            // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길(기록이 비었을 때는 위 카드에도 같은 길이 있다).
+            TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
+                Text(stringResource(R.string.home_export_guide_link))
             }
             OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_calendar)) }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_history)) }
@@ -71,27 +77,29 @@ fun HomeScreen(
 }
 
 @Composable
-private fun OverviewCard(o: Overview) {
-    val res = LocalContext.current.resources
+private fun OverviewCard(o: Overview, onOpenExportGuide: () -> Unit) {
+    val context = LocalContext.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (o.isEmpty) {
                 Text(stringResource(R.string.home_empty), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.home_empty_guide_hint), style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-empty-guide")) { Text(stringResource(R.string.home_empty_guide_button)) }
                 return@Column
             }
             Text(stringResource(R.string.home_summary_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             val first = o.firstDate
             val last = o.lastDate
             if (first != null && last != null) {
-                Text(stringResource(R.string.home_period, dateLabel(res, first), dateLabel(res, last)))
+                Text(stringResource(R.string.home_period, dateLabel(context, first), dateLabel(context, last)))
             }
-            Text(stringResource(R.string.home_counts, count(o.visits), count(o.activities), count(o.pathPoints)))
+            Text(Labels.counts(context.resources, o.visits, o.activities, o.pathPoints))
             val li = o.lastImport
             if (li != null) {
                 val newCount = li.visitsNew + li.activitiesNew + li.pathPointsNew
                 val updatedCount = li.visitsUpdated + li.activitiesUpdated + li.pathPointsUpdated
                 Text(
-                    stringResource(R.string.home_last_import, deviceDateTimeLabel(res, li.finishedAt ?: li.startedAt), count(newCount), count(updatedCount)),
+                    stringResource(R.string.home_last_import, deviceDateTimeLabel(context, li.finishedAt ?: li.startedAt), count(newCount), count(updatedCount)),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

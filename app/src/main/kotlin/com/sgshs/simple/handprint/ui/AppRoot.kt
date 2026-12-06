@@ -26,6 +26,9 @@ internal object Routes {
     const val HISTORY = "history"
     const val SETTINGS = "settings"
 
+    /** 내보내기 안내(구글 타임라인에서 파일을 내보내는 법). 홈의 링크·빈 홈의 버튼에서 온다. */
+    const val EXPORT_GUIDE = "export-guide"
+
     /** 정보. 인자 `terrain=1` 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 스크롤한다. */
     const val ABOUT = "about?terrain={terrain}"
     const val ABOUT_PLAIN = "about?terrain=0"
@@ -61,6 +64,7 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
+                onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
             )
         }
         composable(Routes.CALENDAR) {
@@ -83,6 +87,7 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
             )
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }
+        composable(Routes.EXPORT_GUIDE) { ExportGuideScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.SETTINGS) { SettingsScreen(settings = app.mapSettings, onBack = { nav.popBackStack() }) }
         composable(
             Routes.ABOUT,

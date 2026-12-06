@@ -1,13 +1,19 @@
 package com.sgshs.simple.handprint.ui
 
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 import java.util.TimeZone
 
-/** 화면 문구를 만드는 순수 함수(0.1-plan.md T8). 값은 전부 합성이다. */
+/**
+ * 화면 문구를 만드는 함수(0.1-plan.md T8). 값은 전부 합성이다. 시각·날짜 표기가 ICU(`android.icu`)를 쓰므로 Robolectric 에서 돈다.
+ * 언어별 표기는 [LocaleDisplayTest] 가 따로 시험한다 — 여기의 시각은 언어 없이(`Locale.ROOT`, 24시간제) 만든 값이다.
+ */
+@RunWith(AndroidJUnit4::class)
 class DisplayFormatTest {
     private val seoul = TimeZone.getTimeZone("Asia/Seoul")
     private val newYork = TimeZone.getTimeZone("America/New_York")

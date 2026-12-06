@@ -182,4 +182,21 @@ class AppFlowUiTest {
         rule.onNodeWithText(s(R.string.confirm_cancel)).performClick()
         waitForText(s(R.string.home_empty))
     }
+
+    @Test
+    fun theExportGuideOpensFromTheHomeLinkAndFromTheEmptyHomeAndBackReturnsHome() {
+        rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+        waitForText(s(R.string.home_empty))
+        // 입구 1: 가져오기 아래의 링크
+        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
+        waitForText(s(R.string.guide_title))
+        rule.onNodeWithText(s(R.string.guide_intro)).assertIsDisplayed()
+        back()
+        waitForText(s(R.string.home_empty))
+        // 입구 2: 기록이 없는 첫 화면의 버튼
+        rule.onNodeWithTag("home-empty-guide").performClick()
+        waitForText(s(R.string.guide_title))
+        back()
+        waitForText(s(R.string.home_empty))
+    }
 }

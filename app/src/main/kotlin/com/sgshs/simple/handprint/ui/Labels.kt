@@ -1,11 +1,13 @@
 package com.sgshs.simple.handprint.ui
 
+import android.content.Context
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.core.parse.ExportFormat
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.ImportStatus
+import java.text.NumberFormat
 import java.util.Locale
 
 /**
@@ -45,33 +47,49 @@ object Labels {
     fun level(res: Resources, hierarchyLevel: Int): String =
         if (hierarchyLevel < 0) res.getString(R.string.day_level_unknown) else res.getString(R.string.day_level, hierarchyLevel)
 
-    /** 「1시간 20분」·「35분」·「1분 미만」. */
+    /** 「1시간 20분」·「35분」·「1분 미만」. 시간·분 각각이 복수형 규칙을 따른다. */
     fun duration(res: Resources, durationMs: Long): String {
         val (h, m) = DisplayFormat.hoursMinutes(durationMs)
+        val hours = res.plural(R.plurals.day_duration_h, h.toLong(), h)
+        val minutes = res.plural(R.plurals.day_duration_m, m.toLong(), m)
         return when {
-            h > 0 && m > 0 -> res.getString(R.string.day_duration_hm, h, m)
-            h > 0 -> res.getString(R.string.day_duration_h, h)
-            m > 0 -> res.getString(R.string.day_duration_m, m)
+            h > 0 && m > 0 -> res.getString(R.string.day_duration_hm, hours, minutes)
+            h > 0 -> hours
+            m > 0 -> minutes
             else -> res.getString(R.string.day_duration_short)
         }
     }
 
-    /** 1km 미만은 m, 이상은 소수 한 자리 km. 거리를 모르면 `null`. */
-    fun distance(res: Resources, meters: Double?): String? {
+    /** 1km 미만은 m, 이상은 소수 한 자리 km(숫자 표기는 기기 언어를 따른다: 소수점이 쉼표인 언어도 있다). 거리를 모르면 `null`. */
+    fun distance(res: Resources, meters: Double?, locale: Locale = res.configuration.locales[0]): String? {
         if (meters == null || meters.isNaN() || meters < 0) return null
-        return if (meters < 1000) res.getString(R.string.day_distance_m, String.format(Locale.getDefault(), "%.0f", meters))
-        else res.getString(R.string.day_distance_km, String.format(Locale.getDefault(), "%.1f", meters / 1000))
+        fun number(value: Double, fraction: Int) = NumberFormat.getNumberInstance(locale).apply {
+            minimumFractionDigits = fraction
+            maximumFractionDigits = fraction
+        }.format(value)
+        return if (meters < 1000) res.getString(R.string.day_distance_m, number(meters, 0))
+        else res.getString(R.string.day_distance_km, number(meters / 1000, 1))
     }
 
+    /** 「방문 N건 · 이동 N건 · 경로 점 N개」 한 줄(홈의 합계·하루 요약). 세 건수가 각각 복수형 규칙을 따른다. */
+    fun counts(res: Resources, visits: Long, activities: Long, pathPoints: Long, locale: Locale = res.configuration.locales[0]): String =
+        res.getString(
+            R.string.counts_summary,
+            res.plural(R.plurals.count_visits, visits, count(visits, locale)),
+            res.plural(R.plurals.count_activities, activities, count(activities, locale)),
+            res.plural(R.plurals.count_path_points, pathPoints, count(pathPoints, locale)),
+        )
+
     /**
-     * 기록의 현지 시각. 보고 있는 날([shownDate])과 다른 날의 시각이면 앞에 날짜(`12/3`)를 붙이고(자정을 걸친 구간),
+     * 기록의 현지 시각. 보고 있는 날([shownDate])과 다른 날의 시각이면 앞에 날짜(「12. 3.」·「12/3」)를 붙이고(자정을 걸친 구간),
      * 기록의 오프셋이 폰의 그 순간 오프셋과 다르면 뒤에 `UTC+9` 를 붙인다(decisions.md 7절).
      */
-    fun time(res: Resources, shownDate: Int, utcMs: Long, offsetMin: Int, itemLocalDate: Int): String {
-        var text = DisplayFormat.clock(utcMs, offsetMin)
+    fun time(context: Context, shownDate: Int, utcMs: Long, offsetMin: Int, itemLocalDate: Int): String {
+        val style = context.displayStyle()
+        val res = context.resources
+        var text = DisplayFormat.clock(utcMs, offsetMin, style.locale, style.is24Hour)
         if (itemLocalDate != shownDate) {
-            val shortDate = res.getString(R.string.day_date_short, DisplayFormat.month(itemLocalDate), DisplayFormat.day(itemLocalDate))
-            text = res.getString(R.string.day_time_with_date, shortDate, text)
+            text = res.getString(R.string.day_time_with_date, DisplayFormat.shortDate(itemLocalDate, style.locale), text)
         }
         if (DisplayFormat.differsFromDevice(utcMs, offsetMin)) {
             text = res.getString(R.string.day_time_with_date, text, res.getString(R.string.day_utc_offset, DisplayFormat.offsetLabel(offsetMin)))

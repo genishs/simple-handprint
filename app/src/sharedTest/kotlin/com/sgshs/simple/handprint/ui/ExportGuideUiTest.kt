@@ -1,0 +1,114 @@
+package com.sgshs.simple.handprint.ui
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sgshs.simple.handprint.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 내보내기 안내 화면(0.1-plan.md T9b). 구글 화면 캡처·로고 없이 글로만 안내하므로, 확인할 것은 **문구가 빠짐없이 있는지**와
+ * 「위치 설정 열기」·도움말·뒤로 버튼이 반응하는지다. JVM(Robolectric)과 에뮬레이터 둘 다 돈다.
+ */
+@RunWith(AndroidJUnit4::class)
+class ExportGuideUiTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private fun s(@StringRes id: Int) = context.getString(id)
+
+    private fun show(
+        onBack: () -> Unit = {},
+        open: () -> SettingsLauncher.Result = { SettingsLauncher.Result.LOCATION_SETTINGS },
+        help: () -> Unit = {},
+    ) {
+        rule.setContent { AppTheme { ExportGuideContent(onBack, open, help) } }
+    }
+
+    private fun shown(@StringRes id: Int) = rule.onNodeWithText(s(id)).performScrollTo().assertIsDisplayed()
+
+    @Test
+    fun theGuideGivesBothMenuPathsTheEnglishNameAndSaysMenusDiffer() {
+        show()
+        rule.onNodeWithText(s(R.string.guide_title)).assertIsDisplayed() // 제목은 스크롤 밖 머리줄에 있다
+        shown(R.string.guide_menu_note)
+        // 방법 A(공식 도움말의 길)와 방법 B(일부 폰·옛 판)
+        shown(R.string.guide_path_a_title)
+        shown(R.string.guide_path_a_steps)
+        shown(R.string.guide_path_a_english)
+        shown(R.string.guide_path_b_title)
+        shown(R.string.guide_path_b_steps)
+        // 문구 자체도 못 박는다: 확인된 메뉴 이름이 바뀌거나 지워지면 알아챈다
+        assertEquals("설정 → 위치 → 위치 서비스 → 타임라인 → 「타임라인 데이터 내보내기」", s(R.string.guide_path_a_steps))
+        assertEquals("설정 → 위치 정보 → (맨 아래) 타임라인 → 「타임라인 데이터 내보내기」", s(R.string.guide_path_b_steps))
+        assertTrue(s(R.string.guide_path_a_english).contains("Export Timeline data"))
+    }
+
+    @Test
+    fun theGuideExplainsSavingSharingAndTheGoogleSideTipsWithoutInventingMenuPaths() {
+        show()
+        shown(R.string.guide_step2_save)
+        shown(R.string.guide_step2_share)
+        shown(R.string.guide_tip_autodelete_title)
+        shown(R.string.guide_tip_autodelete_body)
+        shown(R.string.guide_tip_backup_title)
+        shown(R.string.guide_tip_backup_body)
+        shown(R.string.guide_tip_menu_note)
+        shown(R.string.guide_no_restore)
+        // 자동 삭제·구글 백업의 정확한 메뉴 경로는 확인하지 못했다 — 화살표 경로(→)는 확인된 두 길(A·B)에만 있어야 한다
+        for (id in listOf(R.string.guide_tip_autodelete_body, R.string.guide_tip_backup_body, R.string.guide_tip_menu_note, R.string.guide_no_restore)) {
+            assertFalse("확인하지 못한 메뉴 경로를 적었다: ${s(id)}", s(id).contains("→"))
+        }
+        // 「되돌려 넣을 수 없다」는 말이 분명하다
+        assertTrue(s(R.string.guide_no_restore).contains("되돌려 넣을 수 없습니다"))
+    }
+
+    @Test
+    fun openLocationSettingsCallsTheLauncherAndStaysQuietWhenItWorks() {
+        var opened = 0
+        show(open = { opened++; SettingsLauncher.Result.LOCATION_SETTINGS })
+        rule.onNodeWithTag("guide-open-settings").performScrollTo().performClick()
+        assertEquals(1, opened)
+        rule.onAllNodesWithTag("guide-settings-failed").assertCountEquals(0)
+    }
+
+    @Test
+    fun whenNoSettingsScreenCanBeOpenedAMessageSaysSo() {
+        show(open = { SettingsLauncher.Result.FAILED })
+        rule.onAllNodesWithTag("guide-settings-failed").assertCountEquals(0)
+        rule.onNodeWithTag("guide-open-settings").performScrollTo().performClick()
+        shown(R.string.guide_open_settings_failed)
+    }
+
+    @Test
+    fun theHelpLinkAndTheBackButtonReact() {
+        var help = 0
+        var back = 0
+        show(onBack = { back++ }, help = { help++ })
+        rule.onNodeWithTag("guide-help").performScrollTo().performClick()
+        assertEquals(1, help)
+        rule.onNodeWithContentDescription(s(R.string.back_desc)).performClick()
+        assertEquals(1, back)
+    }
+
+    @Test
+    fun theHelpAddressIsTheOfficialFixedOne() {
+        assertEquals("https://support.google.com/gmm/answer/6235133", EXPORT_HELP_URL)
+    }
+}
