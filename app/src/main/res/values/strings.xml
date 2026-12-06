@@ -267,6 +267,7 @@
     <string name="guide_step2_share">저장 대신 공유 목록이 나오면 이 앱(simple-handprint)을 골라 바로 보낼 수도 있습니다. 다른 앱이 보낸 파일은 가져오기 전에 파일 이름과 크기를 한 번 보여 드리니, 맞는지 보고 「가져오기」를 누르세요.</string>
     <string name="guide_step3_title">3. 함께 해 두면 좋은 것</string>
     <string name="guide_tip_autodelete_title">구글의 자동 삭제 끄기</string>
+    <!-- 마지막 문장(자동 삭제가 켜져 있으면 구글 백업도 켤 수 없을 수 있다)의 근거: docs/planning/03-revision-backup-first.md 1절 표 「백업을 켜려면 자동 삭제를 먼저 꺼야 한다 [확인]」. 정확한 화면은 폰·앱 판마다 달라 「없을 수 있습니다」로 적는다. -->
     <string name="guide_tip_autodelete_body">타임라인 설정에서 오래된 기록을 자동으로 지우는 기능이 켜져 있으면 구글에서 기록이 사라지고, 사라진 기록은 구글에서 되살릴 수 없습니다. 이 앱에 이미 가져온 기록은 구글에서 지워져도 남습니다. 자동 삭제가 켜져 있으면 구글의 백업도 켤 수 없을 수 있습니다.</string>
     <string name="guide_tip_backup_title">구글의 타임라인 백업 켜기</string>
     <string name="guide_tip_backup_body">타임라인 설정에서 구글 자체 백업을 켜 두세요. 폰을 바꾼 뒤 구글 지도 안에서 기록을 이어 보려면 그 방법뿐입니다.</string>
