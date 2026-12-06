@@ -13,7 +13,7 @@ import java.io.File
  *
  * 두 가지를 본다.
  * 1. **문구를 받는 자리의 문자열 리터럴**: `Text("…")`·`Text(text = "…")`, `contentDescription = "…"`(그리고 `stateDescription`·`label`·`placeholder`·`title`·`supportingText`),
- *    `Toast.makeText(…, "…", …)` 의 리터럴에 **글자(한글·영문)** 가 있으면 실패한다. `"← "`·`"$a · $b"`·`"• $line"` 처럼 템플릿·기호뿐인 리터럴은 글자가 없어 통과한다.
+ *    `Toast.makeText(…, "…", …)`, `showSnackbar("…")`·`showSnackbar(message = "…")`(그리고 `actionLabel = "…"`)의 리터럴에 **글자(한글·영문)** 가 있으면 실패한다. `"← "`·`"$a · $b"`·`"• $line"` 처럼 템플릿·기호뿐인 리터럴은 글자가 없어 통과한다.
  * 2. **`ui/`·`map/`·`MainActivity.kt` 의 모든 문자열 리터럴에 한글이 있으면 실패한다.** 호출 자리를 가리지 않으므로 상수·목록에 숨긴 화면 문구
  *    (예: 지도 출처 문구를 `MapConfig` 상수에 둔 경우, 정보 화면의 라이선스 목록 이름)도 잡는다. `importer/`·`data/`·`core/` 는 예외 메시지(한국어)가 많아 대상이 아니다.
  *
@@ -36,8 +36,9 @@ class HardcodedUiStringsTest {
     /** 문구를 받는 자리: 따옴표 앞까지의 모양. 끝의 `"` 가 리터럴의 시작이다. */
     private val uiSlots = listOf(
         Regex("""\bText\s*\(\s*(?:text\s*=\s*)?""""),
-        Regex("""\b(?:contentDescription|stateDescription|label|placeholder|title|supportingText)\s*=\s*""""),
+        Regex("""\b(?:contentDescription|stateDescription|label|placeholder|title|supportingText|actionLabel)\s*=\s*""""),
         Regex("""\bToast\s*\.\s*makeText\s*\([^,()]*(?:\([^()]*\))?[^,()]*,\s*""""),
+        Regex("""\bshowSnackbar\s*\(\s*(?:message\s*=\s*)?""""),
     )
 
     /** `code[start]` 가 `"` 인 리터럴을 읽어 (글자 부분, 다음 위치)를 돌려준다. `$이름`·`${…}` 템플릿과 이스케이프는 글자 부분에서 뺀다. 원시 문자열(`"""`)도 읽는다. */
@@ -155,6 +156,11 @@ class HardcodedUiStringsTest {
         assertEquals(listOf("Back"), slot("""ScreenScaffold(title = "Back", onBack = null)"""))
         assertEquals(listOf("busy"), slot("""Toast.makeText(this, "busy", Toast.LENGTH_SHORT)"""))
         assertEquals(listOf("busy"), slot("""Toast.makeText(context.applicationContext, "busy", 0)"""))
+        // 스낵바(`SnackbarHostState.showSnackbar`)의 메시지·동작 글자
+        assertEquals(listOf("Saved"), slot("""scope.launch { host.showSnackbar("Saved") }"""))
+        assertEquals(listOf("저장됨"), slot("""host.showSnackbar(message = "저장됨", duration = SnackbarDuration.Short)"""))
+        assertEquals(listOf("Saved"), slot("host.showSnackbar(\n    \"Saved\",\n)"))
+        assertEquals(listOf("Undo"), slot("""host.showSnackbar(message = msg, actionLabel = "Undo")"""))
         // 글자가 템플릿 밖에 있으면 템플릿이 섞여 있어도 잡는다
         assertEquals(listOf("Hello   "), slot("""Text("Hello ${'$'}name ${'$'}{x.y} ")"""))
         assertEquals(listOf("건"), slot("""Text("${'$'}{count}건")"""))
@@ -173,6 +179,8 @@ class HardcodedUiStringsTest {
         assertTrue("변수는 리터럴이 아니다", slot("""Text(label)""").isEmpty())
         assertTrue("다른 함수의 리터럴은 문구 자리가 아니다", slot("""Modifier.testTag("home-settings")""").isEmpty())
         assertTrue("`val title = ` 같은 선언은 `title =` 자리가 아니다", slot("""val subtitle = "x"""").isEmpty())
+        assertTrue("자원에서 읽은 스낵바 문구는 리터럴이 아니다", slot("""host.showSnackbar(context.getString(R.string.saved))""").isEmpty())
+        assertTrue("스낵바 문구가 기호뿐이면 글자가 없다", slot("""host.showSnackbar("• ${'$'}n")""").isEmpty())
     }
 
     @Test
