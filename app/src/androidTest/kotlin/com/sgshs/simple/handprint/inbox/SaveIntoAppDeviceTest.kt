@@ -111,7 +111,7 @@ class SaveIntoAppDeviceTest {
         save.click()
         var closed = dev.wait(Until.gone(By.pkg(docsPkg)), 4_000)
         if (!closed) {
-            // 눌림이 먹히지 않은 경우(예: 「새 폴더」 실패 안내가 막 사라지는 중): 한 번 더 누른다. 어느 쪽이었는지 적어 둔다.
+            // 「새 폴더」 실패 뒤에는 첫 눌림이 먹히지 않는 일이 있다(에뮬레이터 확인: 시스템 저장 화면이 안내를 거두며 첫 탭을 삼킨다). 한 번 더 누른다.
             checkNotNull(saveButton()).click()
             closed = dev.wait(Until.gone(By.pkg(docsPkg)), 15_000)
         }
