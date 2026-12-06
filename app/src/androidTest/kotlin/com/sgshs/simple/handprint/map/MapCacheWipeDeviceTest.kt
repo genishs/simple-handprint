@@ -97,12 +97,14 @@ class MapCacheWipeDeviceTest {
 
     @Test
     fun theAppsOwnMapCachesIsTheOneTheWiperUses() {
-        // HandprintApp 이 DataWiper 에 넘기는 mapCaches 가 이 기기에서도 앱의 타일 캐시를 닫고 폴더를 지운다(JVM 시험과 같은 약속, 진짜 WebView 포함).
+        // 앱 객체가 `DataWiper` 에 넘기는 mapCaches 가 이 기기에서도 앱의 타일 캐시를 닫고 폴더를 지운다(JVM 시험과 같은 약속, 진짜 WebView 포함).
+        // 「기기 안 데이터 전부 지우기」의 실제 입구 `app.dataWiper.wipe()` 를 부른다 — mapCaches 를 직접 부르면 지우개가 그것을 쓰는지는 못 본다.
         val dir = File(app.cacheDir, "map-tiles").also { it.mkdirs() }
         HttpResponseCache.install(dir, 1024L * 1024)
         File(dir, "synthetic-entry").writeText("x")
-        app.mapCaches.clearMapCaches()
+        val report = app.dataWiper.wipe()
         assertNull(HttpResponseCache.getInstalled())
         assertFalse(dir.exists())
+        assertTrue("지운 뒤 남은 행·사본이 없다: $report", report.rowsLeft == 0L && report.copiesLeft == 0)
     }
 }
