@@ -128,10 +128,10 @@ class Inbox(
         }
     }
 
-    /** 가장 오래된 다 쓰인 파일. 없으면 `null`. 폴더를 읽으므로 IO 스레드에서 부른다. */
+    /** 가장 먼저 받은(ID 가 시각순) 다 쓰인 파일. 없으면 `null`. 폴더를 읽으므로 IO 스레드에서 부른다. */
     fun nextReady(): Entry? {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(READY) } ?: return null
-        val f = files.filter { isValidId(it.name.removeSuffix(READY)) }.minWithOrNull(compareBy({ it.lastModified() }, { it.name })) ?: return null
+        val f = files.filter { isValidId(it.name.removeSuffix(READY)) }.minByOrNull { it.name } ?: return null
         val id = f.name.removeSuffix(READY)
         return Entry(id, f, nameOf(id))
     }
@@ -181,10 +181,11 @@ class Inbox(
         overflowed.remove(id)
     }
 
+    /** 앞 12자는 만든 시각(밀리초, 16진)이라 이름순이 곧 받은 순서다. 뒤 20자는 무작위(추측 방지). 합쳐 32자 16진. */
     private fun newId(): String {
-        val b = ByteArray(16)
+        val b = ByteArray(10)
         random.nextBytes(b)
-        return b.joinToString("") { "%02x".format(it) }
+        return "%012x".format(clock() and 0xFFFF_FFFF_FFFFL) + b.joinToString("") { "%02x".format(it) }
     }
 
     companion object {
