@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            시험용 「쓰는 앱」(SaveIntoAppDeviceTest): 구글 지도처럼 저장 화면(ACTION_CREATE_DOCUMENT)을 띄우고 돌려받은 주소에 쓴다.
+            시험 APK 는 앱과 다른 패키지·다른 프로세스(:writer)라서 권한·URI 권한 부여가 실제 외부 앱과 같은 길을 탄다.
+            시험 APK 에만 들어간다(배포·디버그 앱에는 없다). 같은 시험 APK 안에서만 시작하므로 exported 하지 않는다.
+        -->
+        <activity
+            android:name="com.sgshs.simple.handprint.inbox.WriterActivity"
+            android:exported="false"
+            android:process=":writer"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>
