@@ -165,6 +165,7 @@ class InboxTest {
         val box = inbox(clock = { now })
         val dir = File(tmp.root, "inbox")
         val old = box.createStaged("old.json")
+        box.stagedFile(old)!!.setLastModified(now) // 시계를 가짜로 쓰므로 파일 시각도 맞춘다
         val ready = box.createStaged("ready.json")
         write(box, ready, 5)
         box.writeClosed(ready, ok = true)
