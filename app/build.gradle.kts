@@ -117,6 +117,8 @@ dependencies {
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+    // 저장 위치 종단 시험(SaveIntoAppDeviceTest)이 시스템 저장 화면(DocumentsUI)을 손으로 하듯 누른다. 시험 전용.
+    androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     // Compose UI 시험이 빈 ComponentActivity 를 띄우려면 필요하다(디버그 빌드에만 들어간다 — 배포에는 안 들어간다).

@@ -7,6 +7,7 @@ import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
 import com.sgshs.simple.handprint.data.TimelineRepository
 import com.sgshs.simple.handprint.importer.ImportEntry
+import com.sgshs.simple.handprint.inbox.Inbox
 import com.sgshs.simple.handprint.importer.ImportRunner
 import com.sgshs.simple.handprint.importer.OriginalCopies
 import com.sgshs.simple.handprint.map.MapCaches
@@ -35,6 +36,12 @@ class HandprintApp : Application() {
 
     /** 원본 gzip 사본이 놓이는 곳. 앱 전용 저장소(`files/originals`)이고 자동 백업에서 빠진다. */
     val originalCopies: OriginalCopies by lazy { OriginalCopies(File(filesDir, "originals")) }
+
+    /**
+     * 받은 파일함: 시스템 저장 화면에서 이 앱을 저장 위치로 고른 파일이 쓰이는 곳. `noBackupFilesDir` 라 백업에서 빠진다.
+     * [com.sgshs.simple.handprint.inbox.HandprintDocumentsProvider] 가 쓰고 [MainActivity] 가 확인 화면에 올린다.
+     */
+    val inbox: Inbox by lazy { Inbox(File(noBackupFilesDir, "inbox")) }
 
     val importRunner: ImportRunner by lazy { ImportRunner(database, originalCopies, appScope) }
 
@@ -78,13 +85,15 @@ class HandprintApp : Application() {
     val mapEnv: MapEnv by lazy { MapEnv(mapSettings, tileProxy, mapUserAgent, forceNoWebGl = { debugForceNoWebGl }) }
 
     /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더를 지운다. */
-    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir), mapCaches) }
+    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir), mapCaches) }
 
     override fun onCreate() {
         super.onCreate()
         enableStrictModeInDebug()
         // 가져오는 중 프로세스가 죽어 남은 사본 임시 파일을 정리한다(0.1-plan.md T6).
         appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
+        // 오래 방치된 받은 파일함의 쓰다 만 파일을 치운다(쓰는 쪽이 사라진 것).
+        appScope.launch(Dispatchers.IO) { inbox.purgeStale() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
     }

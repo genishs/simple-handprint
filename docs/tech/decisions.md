@@ -617,6 +617,68 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 ---
 
+## 14. 저장 위치 제공자와 받은 파일함 (T9c)
+
+구글 지도의 「타임라인 데이터 내보내기」는 시스템 저장 화면(`ACTION_CREATE_DOCUMENT`)을 띄운다. 앱은 그 화면의 **저장 위치 목록에 올라** 파일을 앱 전용 폴더(받은 파일함)로 곧바로 받고, 앱을 열면 가져오기 확인 화면으로 잇는다. 위치 권한도, 새 `uses-permission` 도 없다(제공자의 `android:permission` 은 `uses-permission` 이 아니다 — `checkPermissions` 변경 없음). 확인한 사실: 소유자의 폰에서 저장 위치 목록에 앱이 보였고, 저장 → 앱 열기 → 확인 화면 → 「가져오기」가 끝까지 됐고, **두 번째 내보내기부터는 저장 화면이 처음부터 이 앱의 위치에서 열렸다.** 옛 길(다운로드에 저장 → 파일 고르기)도 그대로 된다.
+
+### 이름과 구성
+- `HandprintDocumentsProvider`(`DocumentsProvider`, authority `${applicationId}.documents`) — 위치 하나(`inbox-root`)와 폴더 하나(`inbox`)만 있다. 위치 이름은 문자열 자원 `app_name`(지금 `simple-handprint`)이다. 스토어 이름은 0.5 에서 정하며, 바뀌면 자원 하나만 고치면 된다.
+- `Inbox`(`noBackupFilesDir/inbox`): `<id>.part`(쓰는 중) → 쓰는 쪽이 닫으면 `<id>.ready`(같은 폴더 안 이름 바꿈, 원자적) → 앱이 확인 화면에 올림 → 끝나면 지움. 표시 이름은 다듬어 `<id>.name` 에만 둔다(경로에 쓰지 않는다).
+- `MainActivity.offerInboxWhenIdle`: 화면이 보이는 동안 가져오기 입구가 한가해질 때마다 `.ready` 하나를 `ImportEntry.propose` 로 올린다. 백그라운드에서 화면을 띄우지 않는다(Android 10+ 가 막는다). 그래서 파일은 받아 두고 **앱이 열릴 때** 올린다.
+
+### 왜 확인 화면을 남기나 (곧바로 가져오지 않는다)
+- 저장 화면은 **다른 앱도 띄울 수 있다.** 곧바로 가져오면 「사용자가 위치 목록에서 이 앱을 고르기만 하면」 어떤 앱이든 가짜 기록을 넣을 수 있다. T8 의 외부 파일 확인(8절)이 막으려던 바로 그 길이라 같은 확인 단계를 거친다. 비용은 탭 한 번이다.
+- 곧바로 백그라운드로 가져오면 결과를 사용자가 볼 길이 없다(알림은 Android 13+ `POST_NOTIFICATIONS` 권한이 필요하고 0.1 은 알림을 넣지 않는다).
+- 확인 화면에서 취소하면 받은 파일은 지워진다.
+
+### 밖에 보이는 것 (노출 범위)
+- 보이는 것은 「받은 파일」 폴더 하나다. **폴더의 목록(`queryChildDocuments`)은 언제나 비어 있다** — 쓰는 중인 것도 받아 둔 것도 보이지 않는다. 이미 가져온 기록·원본 gzip 사본·DB·지도 캐시는 이 제공자에 닿는 길이 없다(제공자는 받은 파일함 폴더 밖을 열지 않는다).
+- **읽기는 열어 주지 않는다.** `r` 만 요청하면 거절(`SecurityException`)하고, 쓰기 통로는 방금 만든 `.part` 하나에만 열린다. 다 쓰고 닫힌 파일은 다시 열 수 없다(`FileNotFoundException`). 즉 쓴 앱도, 저장 화면도 받은 파일을 읽어 갈 수 없다.
+- **호출 권한.** manifest 의 `android:permission="android.permission.MANAGE_DOCUMENTS"`(서명 권한)라서 호출할 수 있는 것은 시스템 문서 화면과, 그것이 URI 권한을 넘겨준 쓰는 앱뿐이다. 셸의 `content query`·`content read` 도 거절된다(에뮬레이터 시험이 확인한다).
+- **문서 ID 는 폴더(`inbox`)와 앱이 만든 소문자 16진 32자뿐이다**(앞 12자는 시각 — 받은 순서, 뒤 20자는 `SecureRandom`). `..`·`/`·`\`·대문자·다른 길이·경로는 모든 입구(`queryDocument`·`openDocument`·`deleteDocument`·`queryChildDocuments`·`createDocument` 의 부모)에서 `FileNotFoundException`. 사용자가 준 파일 이름은 경로에 쓰지 않는다.
+- 위치에는 만들기(`FLAG_SUPPORTS_CREATE`)와 이 기기 안(`FLAG_LOCAL_ONLY`)만 광고한다. 검색·최근·`FLAG_SUPPORTS_IS_CHILD` 는 광고하지 않는다.
+
+### 한도와 지우는 규칙
+| 항목 | 값 | 어떻게 |
+|---|---|---|
+| 파일 크기 | 2GiB(`ImportLimits.MAX_BYTES`, 가져오기 상한과 같다) | 쓰는 동안 2초마다 점검해 넘으면 내용을 비우고(디스크 회수) 닫을 때 버린다. 닫을 때 한 번 더 확인한다. 2GiB 를 실제로 쓰는 시험을 에뮬레이터에서 돌렸다 |
+| 받아 둘 수 있는 파일 | 4개(쓰는 중 + 기다리는 것) | 넘으면 `createDocument` 가 거절(구글 쪽에는 저장 실패로 보인다) |
+| 쓰다 만 `.part` | 1시간 뒤 | 파일을 만들 때와 앱이 시작될 때 치운다. **열린 통로가 있는 것은 치우지 않는다.** |
+| 쓰는 쪽이 오류로 닫음·도중에 죽음 | 즉시 | `ParcelFileDescriptor` 닫힘 신호(`closeWithError`·프로세스 사망)로 쓰다 만 파일을 지운다(에뮬레이터 시험이 두 경우를 본다) |
+| 빈 파일(0 바이트) | 올리지 않는다 | `.part` 로 남겨 곧 다시 열릴 수 있게 둔다(1시간 뒤 치움) |
+| 가져온 뒤 | 즉시 지움 | 성공·실패·취소·JSON 아님 모두. 보이지 않는 곳에 위치기록이 남지 않게 한다 |
+| 확인 화면에서 취소 | 즉시 지움 | |
+| 「전부 지우기」 | 받은 파일함도 비운다 | `DataWiper` 의 지우기 대상에 포함 |
+| 가져오기를 기다리는 `.ready` | **기한 없음** | 사용자가 앱을 열 때까지 둔다(열면 하나씩 확인 화면에 오른다). 4개가 차면 새 저장이 거절된다. 기한을 둘지는 소유자가 정한다 |
+| 로그 | 없음 | 호출 로그가 없고 예외 메시지에 이름·크기가 없다(`ImportLogTest`, 에뮬레이터 시험이 우리 프로세스의 logcat 을 본다) |
+| 백업 | 빠진다 | `noBackupFilesDir` 라서 자동 백업·기기 간 이전에 안 들어간다(11절). `data_extraction_rules` 와 별개로 안전하다 |
+
+### 「새 폴더」 단추를 가릴 수 있나 — 조사 결과: 못 가린다
+저장 화면(DocumentsUI)이 이 위치 안에서 「새 폴더」를 보이는 것은 사용자가 누를 수 있게 둔 것이 아니라 **폴더가 만들기를 지원하기 때문이다.** 같은 신호(`Document.FLAG_DIR_SUPPORTS_CREATE`)가 「이 폴더에 파일을 저장할 수 있다」도 뜻해서, 단추를 가리면 저장 단추도 꺼진다.
+- 에뮬레이터(API 36 의 시스템 저장 화면)에서 폴더의 `FLAG_DIR_SUPPORTS_CREATE` 를 뺀 판을 만들어 확인했다: **「새 폴더」 단추는 사라졌지만 「저장」 단추도 비활성이 됐다**(위치의 `FLAG_SUPPORTS_CREATE` 만으로는 저장이 안 된다).
+- 위치(`Root.FLAG_SUPPORTS_CREATE`)와 폴더(`FLAG_DIR_SUPPORTS_CREATE`)를 따로 켜고 끄는 조합은 위 하나뿐이다. 폴더만 만들기를 막는 다른 신호는 없다(`Document.FLAG_*` 에 폴더 만들기만 따로 끄는 값이 없다).
+- 그래서 **단추를 두고 만들기 요청을 정중히 거절한다**: 폴더 만들기(`createDocument` 의 MIME 이 `MIME_TYPE_DIR`)는 `FileNotFoundException` 이고, 저장 화면은 시스템 문구 「폴더를 만들지 못했습니다」(영어 「Failed to create folder」) 한 줄만 보이고 화면은 그대로다. 이상한 메시지·충돌·받은 파일함의 부스러기가 없다는 것을 에뮬레이터 시험(`theNewFolderButtonFailsPolitelyAndSavingStillWorks`)이 본다. 안내 화면(방법 1)에도 「새 폴더」는 이 앱에서 쓸 수 없다고 적었다.
+- 거절하는 대신 「성공한 척」(같은 폴더를 돌려줌)하는 길은 쓰지 않는다. 사용자가 이름을 적은 폴더가 실제로는 없는데 만든 것처럼 보이면 오히려 혼란이다.
+
+### 알려진 한계
+- **다른 앱의 「파일 열기」 화면에도 이 위치가 (빈 채로) 보인다.** 위치 목록은 호출한 화면의 종류(저장·열기)를 알려 주지 않아 만들기 전용으로 숨길 수 없다. 에뮬레이터에서 확인: 열기 화면의 「다른 앱의 파일 찾아보기」 아래에 이 앱 이름으로 보인다. 열어 보면 비어 있다(목록이 언제나 빈다). 노출은 없다.
+- 위치 이름은 앱 이름과 같다(자원). 구글 화면의 저장 위치 목록은 폰 제조사 화면마다 ☰ 메뉴 안에 있을 수 있다(안내 화면이 말한다).
+- 저장 위치로 받은 파일은 앱이 열려 있을 때만 확인 화면에 오른다(백그라운드에서 화면을 띄울 수 없다).
+- `closeWithError`·쓰는 앱 사망 경로는 JVM(Robolectric)에서는 시험하지 못한다(진짜 `ParcelFileDescriptor` 통신 채널이 필요하다). 에뮬레이터 시험이 맡는다.
+
+### 시험
+- JVM: `InboxTest`(상한·개수·ID·`.part` 정리·맡김), `HandprintDocumentsProviderTest`(목록 비어 보임·ID·읽기·다시 열기·manifest 권한), `InboxHandoffTest`(확인 화면 멈춤·가져온 뒤 지움·취소·JSON 아님·전부 지우기).
+- 에뮬레이터: `SaveIntoAppDeviceTest` — 시험 APK 의 다른 프로세스(`WriterActivity`, 구글 지도 역할)가 시스템 저장 화면을 열고 UiAutomator 가 위치 고르기·저장·앱 열기·「가져오기」를 누른다. 취소·두 번째 저장 시 위치 기억·새 폴더·쓰기 오류(`closeWithError`)·쓰는 앱 사망(프로세스를 죽임)·셸 거절·우리 프로세스 logcat·(옵션 `-e heavy true`) 실제 2GiB 쓰기. 변이로 각 안전장치가 시험을 깨뜨리는 것을 확인했다(PR 본문 표). 돌리는 법:
+
+  ```sh
+  ANDROID_SERIAL=emulator-<포트> ./gradlew :app:connectedDebugAndroidTest     -Pandroid.testInstrumentationRunnerArguments.class=com.sgshs.simple.handprint.inbox.SaveIntoAppDeviceTest     [-Pandroid.testInstrumentationRunnerArguments.heavy=true]
+  ```
+  - 쓰는 앱(`WriterActivity`)은 **자바**다 — 별도 프로세스(`:writer`)는 앱의 Kotlin 표준 라이브러리를 싣지 않아 Kotlin 으로 쓰면 그 프로세스에서 죽는다. 계측 시험 코드는 앱의 uid 로 돌아 시험 APK 의 액티비티를 시작하려면 `exported` 여야 한다(시험 APK 에만 있다).
+  - 시스템 저장 화면의 **자원 이름**(`container_save`·`roots_list`·`option_menu_create_dir`)과 앱 이름으로 찾고 화면 글자에는 기대지 않는다. 저장 화면이 아예 안 뜨면 실패한다(건너뛰지 않는다). 위치 목록 단추를 못 알아보면 건너뛰고 수동 확인으로 대신한다.
+  - 한계: 구글 지도 자체가 아니라 시험 APK 의 쓰는 앱이다(같은 길 — 다른 패키지·다른 프로세스·URI 권한 — 이지만 구글 앱의 쓰는 방식이 `rw`·청크 크기 등에서 다를 수 있다). 실제 구글 지도로 하는 확인은 소유자의 폰이다.
+
+---
+
 ## 결정 기록
 
 | 번호 | 항목 | 결정 |
@@ -630,3 +692,4 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 | D7 | 지도 엔진: MapLibre Native → CesiumJS(WebView) | 하루 지도는 **앱 안 WebView + CesiumJS**(assets 에 넣음, 실행 중 CDN 로드 없음, Cesium ion 토큰 없음) + 지형 Mapzen terrarium 타일(AWS S3) + 배경 OSM 래스터 타일(`tile.openstreetmap.org`). 이유: MapLibre Native Android 는 3D 지형을 그리지 못한다(스타일 명세 `terrain` 지원 표에서 Android ❌, maplibre-native #252). 함께 정한 것: OSM 요청은 앱이 가로채 앱 User-Agent 로 받는다, ion 로고는 띄우지 않는다, 권한 허용 목록에서 `ACCESS_NETWORK_STATE` 를 뺀다, OSM 사용량 제한은 막히면 그때 정한다(9절·10절·11절) |
 | D8 | 다국어(i18n) | **0.1 은 구조만, 번역은 0.4~0.5 에서 문구를 다듬은 뒤.** 화면 문구는 전부 문자열 자원(`HardcodedUiStringsTest` 가 지킴), 날짜·시각·숫자는 기기 언어를 따름, 건수·시간은 plurals. 번역 파일이 생길 때 `values/` 기본을 영어로 하자는 제안은 소유자 확인 대기, 앱별 언어(`localeConfig`)는 그때 같이(13절) |
 | D9 | 내보내기 안내 | **글로만 안내한다**(구글 화면 캡처·로고 없음). 확인된 메뉴 길 둘(A: 위치 → 위치 서비스 → 타임라인, B: 위치 정보 → 맨 아래 타임라인)과 「메뉴 이름은 폰·판마다 다를 수 있음」을 적고, 확인하지 못한 설정(자동 삭제·구글 백업)의 메뉴 경로는 지어 적지 않는다. 「위치 설정 열기」는 `ACTION_LOCATION_SOURCE_SETTINGS` → `ACTION_SETTINGS` → 안내 문구 순이고 구글 앱 내부 화면으로 가는 비공식 인텐트·권한은 쓰지 않는다(0.1-plan.md T9b) |
+| D10 | 저장 위치 제공자 | 구글 내보내기의 저장 화면에서 이 앱을 저장 위치로 고르면 앱 전용 받은 파일함(`noBackupFilesDir/inbox`)에 받고, **앱을 열면 확인 화면에서 멈춘다**(곧바로 가져오지 않는다 — 저장 화면은 다른 앱도 띄울 수 있다). 목록은 언제나 비고 읽기는 거절, `MANAGE_DOCUMENTS`, 2GiB·4개, 가져온 뒤 지움. 「새 폴더」 단추는 가릴 수 없어 정중히 거절(14절) |

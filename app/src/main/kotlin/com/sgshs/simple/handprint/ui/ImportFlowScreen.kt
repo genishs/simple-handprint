@@ -124,7 +124,7 @@ private fun CancelButton(onCancel: () -> Unit) {
 @Composable
 private fun ConfirmContent(state: ImportUiState.Confirm, onConfirm: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
-    Text(stringResource(R.string.confirm_from_other_app), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(if (state.savedInApp) R.string.confirm_from_saved else R.string.confirm_from_other_app), style = MaterialTheme.typography.bodyMedium)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(state.name?.let { stringResource(R.string.confirm_name, it) } ?: stringResource(R.string.confirm_name_unknown))
