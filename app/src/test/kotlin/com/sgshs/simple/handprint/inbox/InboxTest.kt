@@ -356,16 +356,18 @@ class InboxTest {
     }
 
     @Test
-    fun discardInterruptedSparesChannelsAlreadyOpenedInThisProcessAndStaleEmptyParts() {
+    fun discardInterruptedSparesChannelsAlreadyOpenedInThisProcessAndEmptyPartsEvenPastTheGrace() {
         var now = 1_000_000L
         val box = inbox(idleGraceMs = 5_000, clock = { now })
         val live = box.createStaged("live.json")
         box.openStaged(live) { it }.writeBytes(ByteArray(4)) // 정리가 돌기 전에 새 프로세스에서 벌써 열렸다
         val empty = box.createStaged("empty.json")
-        age(box, empty, now - 10_000) // 유예를 넘긴 빈 .part 는 같이 치운다
-        assertEquals(1, box.discardInterrupted())
+        age(box, empty, now - 10_000) // 유예를 넘겼어도 빈 .part 는 시작 정리가 건드리지 않는다
+        assertEquals("내용이 쓰였는데 끊긴 것만 센다", 0, box.discardInterrupted())
         assertNotNull(box.fileOf(live))
-        assertNull(box.fileOf(empty))
+        assertNotNull(box.fileOf(empty))
+        box.openStaged(empty) { it }.writeBytes(ByteArray(3)) // 늦게 여는 쓰는 앱
+        assertTrue(box.writeClosed(empty, ok = true))
         assertTrue(box.writeClosed(live, ok = true))
     }
 }

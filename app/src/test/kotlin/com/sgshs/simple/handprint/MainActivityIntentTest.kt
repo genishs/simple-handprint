@@ -2,6 +2,7 @@ package com.sgshs.simple.handprint
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -12,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /**
  * 외부 앱이 보낸 파일(공유·「다른 앱으로 열기」)은 **확인 화면에서 멈춘다**(0.1-plan.md T8, T8 검증 nit #13-1).
@@ -35,6 +37,7 @@ class MainActivityIntentTest {
     private fun awaitState(what: String, pred: (ImportUiState) -> Boolean): ImportUiState {
         val end = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
             val s = app.importEntry.state.value
             if (pred(s)) return s
             Thread.sleep(20)

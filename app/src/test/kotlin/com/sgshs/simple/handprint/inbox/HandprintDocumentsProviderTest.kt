@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint.inbox
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
@@ -19,6 +20,7 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import java.util.concurrent.atomic.AtomicBoolean
 import java.io.File
 import java.io.FileNotFoundException
@@ -53,6 +55,7 @@ class HandprintDocumentsProviderTest {
     private fun awaitReady(): Inbox.Entry {
         val end = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
             app.inbox.nextReady()?.let { return it }
             Thread.sleep(20)
         }
@@ -224,13 +227,31 @@ class HandprintDocumentsProviderTest {
 
     @Test
     fun openingNeverAsksTheSystemToCreateTheFile() {
-        // Robolectric 의 가짜 ParcelFileDescriptor 는 MODE_CREATE 가 없어도 파일을 만든다 — 실제 열기는 에뮬레이터 시험(SaveIntoAppDeviceTest)이 본다.
+        // Robolectric 의 가짜 ParcelFileDescriptor 는 MODE_CREATE 가 없어도 파일을 만든다 — 실제 열기는 에뮬레이터 시험(InboxOpenRaceDeviceTest)이 본다.
         for (mode in listOf("w", "wt", "wa", "rw", "rwt")) {
             val flags = ParcelFileDescriptor.parseMode(mode)
             val open = HandprintDocumentsProvider.withoutCreate(flags)
             assertEquals("$mode: 만들기 비트가 빠진다", 0, open and ParcelFileDescriptor.MODE_CREATE)
             assertEquals("$mode: 나머지 비트는 그대로", flags and ParcelFileDescriptor.MODE_CREATE.inv(), open)
             assertTrue("$mode: 쓰기는 남는다", open and ParcelFileDescriptor.MODE_WRITE_ONLY != 0)
+        }
+    }
+
+    @Test
+    fun theCallThatOpensTheFileNeverReceivesTheCreateBit() {
+        val id = provider.createDocument(HandprintDocumentsProvider.DIR_ID, "application/json", "Timeline.json")
+        val passed = ArrayList<Int>()
+        val real = provider.openFile
+        provider.openFile = { file, mode, handler, listener ->
+            passed += mode
+            real(file, mode, handler, listener)
+        }
+        for (mode in listOf("w", "wt", "wa", "rw", "rwt")) {
+            val requested = ParcelFileDescriptor.parseMode(mode)
+            assertTrue("$mode: 요청에는 만들기 비트가 있다", requested and ParcelFileDescriptor.MODE_CREATE != 0)
+            passed.clear()
+            provider.openDocument(id, mode, null).close()
+            assertEquals("$mode: 여는 호출은 한 번이고 만들기 비트만 빠진다", listOf(requested and ParcelFileDescriptor.MODE_CREATE.inv()), passed)
         }
     }
 

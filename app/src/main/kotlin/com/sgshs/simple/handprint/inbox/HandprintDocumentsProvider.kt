@@ -11,6 +11,7 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.R
+import java.io.File
 import java.io.FileNotFoundException
 
 /**
@@ -34,6 +35,13 @@ class HandprintDocumentsProvider : DocumentsProvider() {
     private val inbox: Inbox get() = (context!!.applicationContext as HandprintApp).inbox
 
     override fun onCreate(): Boolean = true
+
+    /**
+     * 쓰기 통로를 실제로 여는 호출. 운영 코드는 바꾸지 않는다. 시험이 감싸서 **넘어간 방식 비트**를 본다
+     * (JVM 의 가짜 `ParcelFileDescriptor` 는 `MODE_CREATE` 가 없어도 파일을 만들어, 결과만 봐서는 비트를 알 수 없다).
+     */
+    internal var openFile: (File, Int, Handler, ParcelFileDescriptor.OnCloseListener) -> ParcelFileDescriptor =
+        { file, mode, handler, listener -> ParcelFileDescriptor.open(file, mode, handler, listener) }
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
         val c = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
@@ -113,7 +121,7 @@ class HandprintDocumentsProvider : DocumentsProvider() {
         // 다른 통로가 닫히며 `.ready` 로 바뀌는 순간에 끼어도 빈 `.part` 가 새로 생겨 `.ready` 를 덮어쓰지 못한다.
         val open = withoutCreate(flags)
         val pfd = box.openStaged(documentId) { file ->
-            ParcelFileDescriptor.open(file, open, closeHandler) { error -> onClosed(box, documentId, error == null) }
+            openFile(file, open, closeHandler) { error -> onClosed(box, documentId, error == null) }
         }
         scheduleCapCheck(box, documentId)
         return pfd

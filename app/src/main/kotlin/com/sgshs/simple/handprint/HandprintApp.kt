@@ -98,7 +98,7 @@ class HandprintApp : Application() {
         appScope.launch(Dispatchers.IO) { mapEnv }
     }
 
-    /** 시작할 때의 받은 파일함 정리: 새 프로세스에는 열린 통로가 없으니 끊긴 `.part` 를 바로 치우고, 오래 방치된 것도 치운다. */
+    /** 시작할 때의 받은 파일함 정리: 새 프로세스에는 열린 통로가 없으니 내용이 쓰인 채 끊긴 `.part` 를 바로 치우고, 오래 방치된 것도 치운다. */
     internal fun tidyInbox() {
         inbox.discardInterrupted()
         inbox.purgeStale()

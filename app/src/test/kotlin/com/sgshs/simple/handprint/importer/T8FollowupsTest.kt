@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.importer
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
@@ -12,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -34,6 +36,7 @@ class T8FollowupsTest {
     private fun await(what: String, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + 30_000
         while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
             if (cond()) return
             Thread.sleep(2)
         }

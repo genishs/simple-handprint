@@ -36,11 +36,17 @@ class InboxStartupSweepTest {
         File(dir, "$torn.name").writeText("Timeline.json")
         File(dir, "$ready.ready").writeBytes(ByteArray(4))
         File(dir, "$untouched.part").writeBytes(ByteArray(0))
+        // 유예(30초)를 넘겼어도(1시간 안) 빈 것은 시작 정리가 남긴다
+        assertTrue(File(dir, "$untouched.part").setLastModified(System.currentTimeMillis() - 10 * 60_000))
         app.tidyInbox()
         assertFalse(File(dir, "$torn.part").exists())
         assertFalse("이름 파일도", File(dir, "$torn.name").exists())
         assertTrue(File(dir, "$ready.ready").isFile)
         assertTrue("아직 안 연 빈 .part 는 곧 열릴 수 있다", File(dir, "$untouched.part").isFile)
         assertEquals(listOf("$ready.ready", "$untouched.part").sorted(), dir.list()!!.toList().sorted())
+        // 정리 뒤에 쓰는 앱이 여는 것이 성공하고 끝까지 받는다
+        app.inbox.openStaged(untouched) { it }.writeBytes(ByteArray(3))
+        assertTrue(app.inbox.writeClosed(untouched, ok = true))
+        assertTrue(File(dir, "$untouched.ready").isFile)
     }
 }

@@ -20,7 +20,7 @@ import java.security.SecureRandom
  * 2. [writeOpened]·[writeClosed]: 쓰는 동안 `.part`. 다 쓰고 닫히면 `.ready` 로 **이름을 바꾼다**(같은 폴더 안 원자적 이동) —
  *    그래서 `.ready` 는 언제나 온전히 쓰인 파일이다. 쓰다 실패했거나 [maxBytes] 를 넘으면 지운다.
  *    - 열린 통로가 없는 `.part`(만들기만 하고 안 열었거나, 0 바이트로 닫혔거나, 우리 프로세스가 죽어 통로가 끊긴 것)는 자리를 쥐고 있지 못한다:
- *      자리가 모자라면 새로 만들 때 그런 것부터 치우고([createStaged]), 앱이 시작될 때 끊긴 것을 치운다([discardInterrupted]).
+ *      자리가 모자라면 새로 만들 때 그런 것부터 치우고([createStaged]), 앱이 시작될 때는 내용이 쓰인 채 끊긴 것만 치운다([discardInterrupted]).
  * 3. [nextReady]: 앱이 열릴 때 가장 오래된 `.ready` 를 꺼내 확인 화면에 올린다(외부 파일의 확인 단계를 그대로 거친다).
  * 4. [release]: 가져오기가 끝났거나 사용자가 버리면 지운다(성공·실패·취소 모두 — 보이지 않는 곳에 위치기록이 남지 않게).
  *
@@ -231,18 +231,18 @@ class Inbox(
     /**
      * 앱(프로세스)이 시작될 때 부른다: **이전 프로세스에서 쓰던 통로는 전부 죽었으므로**, 열린 통로가 없는 `.part` 중 이미 내용이 쓰인 것은
      * 쓰다 끊긴 것이다 — 즉시 지운다(쓰던 앱은 우리 쪽이 죽은 줄 모르고 끝까지 쓰고 성공으로 끝날 수 있다. 그 파일은 받지 못한다).
-     * 비어 있는 `.part` 는 만들기만 하고 아직 안 연 것일 수 있어 남기되, 유예([idleGraceMs])를 넘긴 것은 함께 치운다.
-     * 이 프로세스에서 이미 열린 통로가 있는 것은 건드리지 않는다. 지운 개수를 돌려준다(저장이 끊겼음을 알릴 때 쓸 수 있다).
+     * **비어 있는 `.part` 는 얼마나 오래됐든 여기서 지우지 않는다**: 문서를 만들어 준 뒤 우리 프로세스가 죽었고 쓰는 앱이 한참 뒤에 여는 것일 수 있고,
+     * 그 열기가 우리를 새로 띄우면 이 정리와 겹친다. 빈 것은 자리가 모자랄 때([createStaged])와 1시간 규칙([purgeStale])이 치운다.
+     * 이 프로세스에서 이미 열린 통로가 있는 것은 건드리지 않는다. 지운 개수(내용이 쓰였는데 끊긴 것)를 돌려준다(저장이 끊겼음을 알릴 때 쓸 수 있다).
      */
     fun discardInterrupted(): Int {
         synchronized(lock) {
-            val now = clock()
             var n = 0
             for (f in dir.listFiles() ?: return 0) {
                 if (!f.name.endsWith(PART)) continue
                 val id = f.name.removeSuffix(PART)
                 if (!isValidId(id) || openCounts.containsKey(id)) continue
-                if (f.length() > 0 || now - f.lastModified() > idleGraceMs) {
+                if (f.length() > 0) {
                     discardLocked(id)
                     n++
                 }
