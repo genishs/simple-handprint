@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.inbox
 
+import android.os.Looper
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -16,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /**
  * 받은 파일함에 다 쓰인 파일이 있으면 앱을 열었을 때 **확인 화면에서 멈추고**(바로 가져오지 않는다), 「가져오기」를 누르면 가져온 뒤 파일이 지워진다.
@@ -55,9 +57,11 @@ class InboxHandoffTest {
         return id
     }
 
+    // 화면이 다음 파일을 올리는 일은 메인 루퍼에서 돈다. 잠만 자면 루퍼가 멈춘 채라 기다리는 것이 영영 오지 않을 수 있다.
     private fun awaitUntil(what: String, ms: Long = 20_000, pred: () -> Boolean) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
             if (pred()) return
             Thread.sleep(20)
         }
