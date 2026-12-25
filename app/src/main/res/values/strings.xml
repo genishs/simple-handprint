@@ -285,30 +285,31 @@
     <!-- 「이 앱이 하는 일」(T9d). 첫 문장은 빈 홈의 짧은 소개로도 쓴다. 문장을 바꾸면 README 「이 앱이 하는 일」과 함께 바꾼다. -->
     <string name="home_what_button">이 앱이 하는 일 보기</string>
     <string name="what_title">이 앱이 하는 일</string>
-    <string name="what_headline">구글 타임라인은 그대로 두고, 사본만 따로 간직합니다.</string>
+    <string name="what_headline">구글 타임라인은 그대로, 사본만 간직합니다.</string>
     <string name="what_1_title">1. 무엇을 하나요</string>
-    <string name="what_1_body">구글 지도 타임라인에 쌓인 내 발자취를 이 앱에 따로 보관하고, 날짜별 목록과 지도로 다시 보여 줍니다. 구글에서는 오래된 기록이 자동으로 지워질 수 있지만, 이 앱에 가져온 기록은 남습니다.</string>
-    <string name="what_2_title">2. 어떻게 쓰나요</string>
-    <!-- %1$s 는 앱 이름(app_name). 저장 위치 목록에서 찾을 이름이다. -->
-    <string name="what_2_step1">① 폰의 타임라인 설정에서 「타임라인 데이터 내보내기」를 누르고, 저장 위치로 이 앱(%1$s)을 고릅니다.</string>
-    <string name="what_2_step2">② 이 앱을 열고 「가져오기」를 누릅니다.</string>
-    <string name="what_2_step3">③ 달력에서 날짜를 골라 그날의 방문과 이동을 봅니다.</string>
-    <string name="what_2_after">그 뒤에 새로 생긴 기록은 저절로 들어오지 않습니다. 가끔 다시 내보내 주세요. 이미 있는 기록은 겹쳐 쌓이지 않고 새 기록만 더해집니다.</string>
-    <string name="what_2_guide_button">내보내는 법 자세히 보기</string>
-    <string name="what_3_title">3. 구글 타임라인은 건드리지 않습니다</string>
-    <string name="what_3_copy_only">이 앱은 내보낸 파일, 곧 사본만 읽습니다. 구글 타임라인을 고치거나 지우지 않습니다.</string>
-    <string name="what_3_wipe">이 앱에서 기록을 모두 지워도 구글 타임라인은 그대로입니다.</string>
-    <string name="what_3_location">위치를 직접 수집하지 않습니다. 위치 권한도 요청하지 않습니다.</string>
-    <string name="what_4_title">4. 기록은 어디에 남나요</string>
-    <string name="what_4_private">이 폰 안의, 이 앱만 쓰는 공간에 남습니다. 다른 앱은 볼 수 없습니다.</string>
-    <string name="what_4_no_server">개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.</string>
-    <string name="what_4_originals">가져온 파일의 원본도 최근 3개까지 압축해 함께 둡니다.</string>
-    <string name="what_5_title">5. 백업은 어떻게 되나요</string>
-    <string name="what_5_now">지금은 이 폰 안에만 보관합니다. 앱을 지우거나 폰을 잃어버리면 함께 사라집니다. 내보낸 파일을 구글 드라이브나 PC 에도 하나 저장해 두세요.</string>
-    <string name="what_5_next">쌓인 기록 전체를 백업 파일 하나로 저장하고 새 폰에서 되살리는 기능을 준비하고 있습니다. 그 뒤에는 내 구글 드라이브에 자동으로 백업하는 기능도 넣을 예정입니다. 직접 연결했을 때만 동작하고, 이 앱이 만든 파일만 다룹니다.</string>
+    <string name="what_1_body">구글 타임라인의 내 발자취를 이 폰에 보관하고, 달력과 지도로 다시 봅니다.</string>
+    <string name="what_2_title">2. 어떻게 하나요</string>
+    <string name="what_2_body">타임라인을 내보내 이 앱에 저장하고, 앱을 열어 「가져오기」를 누르면 됩니다.</string>
+    <string name="what_2_guide_button">내보내는 법 보기</string>
+    <string name="what_3_title">3. 원본은 괜찮나요</string>
+    <string name="what_3_body">건드리지 않습니다. 이 앱에서 기록을 지워도 구글 타임라인은 그대로입니다.</string>
+    <string name="what_4_title">4. 기록은 어디에 있나요</string>
+    <string name="what_4_body">이 폰 안에만 있습니다. 개발자도 볼 수 없습니다.</string>
+    <string name="what_5_title">5. 폰을 잃어버리면요</string>
+    <string name="what_5_body">기록도 함께 사라집니다. 한 번 더 내보내 구글 드라이브에도 저장해 두세요. 백업 파일을 만드는 기능을 준비하고 있습니다.</string>
     <string name="what_6_title">6. 앞으로는</string>
-    <!-- 6번은 아직 만들지 않은 목표다. 「목표」라는 말을 빼거나 날짜·판 번호를 약속하지 않는다. -->
-    <string name="what_6_goal">기록 위에 나의 이야기를 쌓을 수 있게 하려 합니다. 그날의 방문과 이동에 글과 사진을 붙이고, 사진은 어디에서 어느 쪽을 바라보고 찍었는지까지 3D 지도에 남기는 것이 목표입니다.</string>
-    <string name="what_6_copy">이 이야기도 이 앱에 보관한 사본 위에 만듭니다. 구글 타임라인은 그대로입니다.</string>
-    <string name="what_6_consent">사진을 읽거나 다른 사람과 나누는 것처럼 새로운 데이터를 다루는 기능은, 무엇이 어디로 가는지 먼저 설명하고 동의하신 경우에만 켭니다. 동의하지 않으면 지금처럼 보관하고 보여 주기만 합니다.</string>
+    <string name="what_6_body">사진과 이야기를 더할 계획입니다. 새로운 데이터를 다루는 기능은 먼저 설명하고, 동의하신 경우에만 켭니다.</string>
+    <!-- 접힌 「더 자세히」. 위 여섯 항목에 없는 내용만 둔다. -->
+    <string name="what_more">더 자세히</string>
+    <string name="what_more_mark_closed" translatable="false">▼</string>
+    <string name="what_more_mark_open" translatable="false">▲</string>
+    <string name="what_more_state_closed">접힘</string>
+    <string name="what_more_state_open">펼침</string>
+    <string name="what_more_again">새 기록은 저절로 들어오지 않습니다. 가끔 다시 내보내 주세요.</string>
+    <string name="what_more_merge">같은 기록은 두 번 쌓이지 않습니다. 구글에서 내용이 바뀐 기록은 새 내용으로 바뀝니다.</string>
+    <string name="what_more_location">위치를 직접 수집하지 않습니다. 위치 권한도 요청하지 않습니다.</string>
+    <string name="what_more_private">다른 앱은 이 앱의 기록을 볼 수 없습니다.</string>
+    <string name="what_more_originals">가져온 파일의 원본도 최근 3개까지 압축해 함께 둡니다.</string>
+    <string name="what_more_drive">내 구글 드라이브에 자동으로 백업하는 기능도 넣을 예정입니다. 직접 연결했을 때만 동작하고, 이 앱이 만든 파일만 다룹니다.</string>
+    <string name="what_more_photo">사진은 어디에서 어느 쪽을 바라보고 찍었는지까지 3D 지도에 남기는 것이 목표입니다.</string>
 </resources>
