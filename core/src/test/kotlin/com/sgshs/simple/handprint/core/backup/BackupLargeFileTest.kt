@@ -25,6 +25,7 @@ import java.util.zip.ZipOutputStream
  *
  * 시험 자료는 합성 파일을 종류마다 한 번씩 다시 파싱해 흘려 넣는다. 재는 쓰기 시간은 [BackupWriter] 안에서 보낸 시간만이다.
  * 살아 있는 힙은 `LargeFileTest` 와 같은 방법(수집을 강제한 뒤)으로 잰다. 시간을 재는 실행에서는 재지 않는다.
+ * 작게 압축되는 나쁜 파일이 같은 힙을 터뜨리지 않는 것도 여기서 본다.
  */
 class BackupLargeFileTest {
     companion object {
@@ -209,32 +210,132 @@ class BackupLargeFileTest {
         }
     }
 
+    /** `records.json` 을 흘려 적는다. 해시와 크기가 맞는 manifest 를 붙인다. */
+    private class Huge(private val zip: ZipOutputStream) {
+        val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
+        var bytes = 0L
+            private set
+
+        fun text(s: String) = put(s.toByteArray())
+
+        /** [c] 를 [n] 번. */
+        fun fill(c: Char, n: Int) {
+            val block = ByteArray(1 shl 16) { c.code.toByte() }
+            var left = n
+            while (left > 0) {
+                val k = minOf(left, block.size)
+                put(block, k)
+                left -= k
+            }
+        }
+
+        private fun put(chunk: ByteArray, length: Int = chunk.size) {
+            zip.write(chunk, 0, length)
+            digest.update(chunk, 0, length)
+            bytes += length
+        }
+    }
+
+    private fun huge(counts: BackupCounts = BackupCounts(0, 0, 0, 0, 0), records: Huge.() -> Unit): File {
+        assertTrue("힙 상한이 64MB 다", Runtime.getRuntime().maxMemory() <= 80L shl 20)
+        val target = File(dir, "huge" + BackupFormat.FILE_EXTENSION)
+        ZipOutputStream(target.outputStream().buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry(BackupFormat.RECORDS_ENTRY))
+            val out = Huge(zip).apply(records)
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry(BackupFormat.MANIFEST_ENTRY))
+            zip.write(manifestText(ByteArray(0), counts, sha256 = out.digest.digest().toHex(), bytes = out.bytes).toByteArray())
+            zip.closeEntry()
+        }
+        return target
+    }
+
+    private val emptyArrays = """"imports":[],"places":[],"visits":[],"activities":[],"pathPoints":[]}"""
+
     /**
      * 모르는 값은 건너뛸 때 메모리에 담지 않는다(「같은 번호의 모르는 키는 건너뛴다」). 200MB 문자열을 힙 64MB 로 지나간다.
      * 라이브러리의 `skipValue` 는 문자열 하나를 통째로 담아서 이 시험이 죽는다.
      */
     @Test
     fun aTwoHundredMegabyteUnknownStringIsStreamedPast() {
-        assertTrue("힙 상한이 64MB 다", Runtime.getRuntime().maxMemory() <= 80L shl 20)
-        val target = File(dir, "huge" + BackupFormat.FILE_EXTENSION)
-        val digest = MessageDigest.getInstance("SHA-256")
-        var bytes = 0L
-        ZipOutputStream(target.outputStream()).use { zip ->
-            fun put(chunk: ByteArray) {
-                zip.write(chunk)
-                digest.update(chunk)
-                bytes += chunk.size
-            }
-            zip.putNextEntry(ZipEntry(BackupFormat.RECORDS_ENTRY))
-            put("""{"later":"""".toByteArray())
-            val block = ByteArray(1 shl 20) { 'x'.code.toByte() }
-            repeat(200) { put(block) }
-            put("""","imports":[],"places":[],"visits":[],"activities":[],"pathPoints":[]}""".toByteArray())
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry(BackupFormat.MANIFEST_ENTRY))
-            zip.write(manifestText(ByteArray(0), BackupCounts(0, 0, 0, 0, 0), sha256 = digest.digest().toHex(), bytes = bytes).toByteArray())
-            zip.closeEntry()
+        val target = huge {
+            text("""{"later":"""")
+            fill('x', 200 shl 20)
+            text("""",$emptyArrays""")
         }
-        assertEquals(bytes, BackupReader().read(target).recordsBytes)
+        assertTrue(BackupReader().read(target).recordsBytes > 200L shl 20)
+    }
+
+    /** 숫자와 값 앞의 공백은 라이브러리가 통째로 담는다. 모르는 키의 것이어도 힙이 차기 전에 멈춘다. */
+    @Test
+    fun aTwoHundredMegabyteUnknownNumberOrGapIsBrokenWithoutFillingTheHeap() {
+        for (c in listOf('1', ' ')) {
+            val top = huge {
+                text("""{"later":""")
+                fill(c, 200 shl 20)
+                text("""1,$emptyArrays""")
+            }
+            assertThrowsKind(BackupErrorKind.BROKEN, "최상위 '$c'") { BackupReader().read(top) }
+            val point = huge(BackupCounts(0, 0, 0, 0, 1)) {
+                text("""{"imports":[],"places":[],"visits":[],"activities":[],"pathPoints":[[1,2,3,4,-1,""")
+                fill(c, 200 shl 20)
+                text("1]]}")
+            }
+            assertThrowsKind(BackupErrorKind.BROKEN, "경로 점 뒤 '$c'") { BackupReader().read(point) }
+        }
+    }
+
+    private fun bigPlaces(n: Int, column: String) = huge(BackupCounts(0, n.toLong(), 0, 0, 0)) {
+        text("""{"imports":[],"places":[""")
+        for (i in 0 until n) {
+            if (i > 0) text(",")
+            text("""{"latE7":1,"lngE7":1,"createdAt":1,"updatedAt":1,"googlePlaceId":"g",""")
+            if (column != "id") text(""""id":"$i",""")
+            text("\"$column\":\"$i-")
+            fill('a', 3_900_000)
+            text("\"}")
+        }
+        text("""],"visits":[],"activities":[],"pathPoints":[]}""")
+    }
+
+    /** 기록마다는 상한 안이다. 묶음을 건수로만 끊거나 장소 id 를 모두 담으면 힙이 넘친다. */
+    @Test
+    fun manyPlacesJustUnderTheRecordLimitAreReadWithinASmallHeap() {
+        for (column in listOf("userLabel", "id")) {
+            var read = 0
+            val manifest = BackupReader().read(bigPlaces(150, column), object : BackupSink {
+                override fun onPlaces(batch: List<BackupPlace>) {
+                    read += batch.size
+                }
+            })
+            assertEquals(column, 150, read)
+            assertTrue(manifest.recordsBytes > 500L shl 20)
+        }
+    }
+
+    /** 한 기록의 큰 값 사이사이에 모르는 키를 끼워도 상한이 늘지 않는다. */
+    @Test
+    fun oneRecordCannotHoldManyBigValues() {
+        val target = huge(BackupCounts(0, 1, 0, 0, 0)) {
+            text("""{"imports":[],"places":[{""")
+            for (column in listOf("id", "googlePlaceId", "userLabel", "sigunguCode", "dongCode", "boundaryVersion")) {
+                text("\"$column\":\"")
+                fill('a', 3_900_000)
+                text("""","later":1,""")
+            }
+            text(""""latE7":1,"lngE7":1,"createdAt":1,"updatedAt":1}],"visits":[],"activities":[],"pathPoints":[]}""")
+        }
+        assertThrowsKind(BackupErrorKind.BROKEN) { BackupReader().read(target) }
+    }
+
+    /** 긴 숫자를 정수로 바꾸는 시간은 자릿수의 제곱으로 는다(390만 자리가 몇 분). 길이를 먼저 본다. */
+    @Test(timeout = 20_000)
+    fun aNumberOfMillionsOfDigitsIsBrokenQuickly() {
+        val target = huge(BackupCounts(0, 0, 0, 0, 1)) {
+            text("""{"imports":[],"places":[],"visits":[],"activities":[],"pathPoints":[[""")
+            fill('1', 3_900_000)
+            text(",2,3,4,-1]]}")
+        }
+        assertThrowsKind(BackupErrorKind.BROKEN) { BackupReader().read(target) }
     }
 }

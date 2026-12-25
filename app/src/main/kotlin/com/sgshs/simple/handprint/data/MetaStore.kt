@@ -4,7 +4,7 @@ import com.sgshs.simple.handprint.core.id.UuidV7
 import java.util.concurrent.Callable
 
 /**
- * `meta` 표(설치 때 만든 값). `ownerId` 는 설치 때 만든 UUID v7 이다 — 이메일과 무관하다. 나중(0.2)에 드라이브 manifest 에 써서
+ * `meta` 표(설치 때 만든 값). `ownerId` 는 설치 때 만든 UUID v7 이다 — 이메일과 무관하다. 나중(스토어 등록 뒤)에 드라이브 manifest 에 써서
  * 새 폰에서도 같게 한다. 행마다 두지 않는다(decisions.md 5절). 「기기 안 데이터 전부 지우기」는 이것도 지운다.
  */
 class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.shared, private val clock: () -> Long = System::currentTimeMillis) {

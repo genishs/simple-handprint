@@ -10,11 +10,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +73,7 @@ class MapEnv(
 data class FlyRequest(val index: Int, val seq: Int)
 
 /**
- * 하루 화면의 지도 자리(0.1-plan.md T9, decisions.md 9절). **지도는 목록 위의 보조 영역이다** — 어떤 이유로 못 그려도 목록은 그대로다.
+ * 하루 화면의 지도 자리(0.1-plan.md T9, decisions.md 9절). **지도는 목록의 보조 영역이다**(세로는 목록 위, 가로는 목록 왼쪽) — 어떤 이유로 못 그려도 목록은 그대로다.
  * - 설정의 「지도 표시」가 꺼져 있으면 WebView 를 만들지 않는다(지도 관련 통신 0).
  * - 켜져 있어도 첫 안내를 확인하기 전에는 안내만 보이고 WebView 를 만들지 않는다(요청 0).
  * - 지도가 떠 있는 동안 출처 문구 둘이 오른쪽 아래에 항상 보인다(접거나 숨기지 않는다).
@@ -85,7 +88,10 @@ fun MapPanel(
     modifier: Modifier = Modifier,
 ) {
     val state by env.settings.state.collectAsStateWithLifecycle()
-    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    // 가로에서는 안내 카드가 화면보다 길 수 있어 스크롤한다(큰 글꼴에서도 두 단추에 닿는다). 지도 자체는 스크롤 안에 두지 않는다 — 끄는 손짓이 다툰다.
+    val cardScroll = rememberScrollState()
+    val scrollModifier = if (isLandscape() && state.gate != MapGate.ACTIVE) Modifier.verticalScroll(cardScroll) else Modifier
+    Box(modifier = modifier.fillMaxWidth().then(scrollModifier).padding(horizontal = 16.dp, vertical = 8.dp)) {
         when (state.gate) {
             MapGate.OFF -> MapOffCard(onOpenSettings)
             MapGate.NEEDS_NOTICE -> MapNoticeCard(onShow = env.settings::acknowledge, onSkip = env.settings::turnOff)
@@ -93,6 +99,9 @@ fun MapPanel(
         }
     }
 }
+
+@Composable
+private fun isLandscape(): Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
 @Composable
 private fun MapOffCard(onOpenSettings: () -> Unit) {
@@ -121,7 +130,7 @@ private fun MapNoticeCard(onShow: () -> Unit, onSkip: () -> Unit) {
 @Composable
 private fun MapActive(env: MapEnv, day: Load<MapDay>, flyRequest: FlyRequest?, onOpenTerrainCredits: () -> Unit) {
     val context = LocalContext.current
-    val height = if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 200.dp else 300.dp
+    val landscape = isLandscape()
     var unavailable by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf(false) }
     var terrainFailing by remember { mutableStateOf(false) }
@@ -161,9 +170,13 @@ private fun MapActive(env: MapEnv, day: Load<MapDay>, flyRequest: FlyRequest?, o
     LaunchedEffect(day) { (day as? Load.Ready)?.let { bridge.setDay(it.value) } }
     LaunchedEffect(flyRequest) { flyRequest?.let { bridge.fly(it.index) } }
 
-    // 못 그릴 때는 자리를 줄여 목록에 공간을 돌려준다(지도는 보조 영역이다).
-    val boxHeight = if (gone) 120.dp else height
-    Box(modifier = Modifier.fillMaxWidth().height(boxHeight).clip(RoundedCornerShape(12.dp)).testTag("map-area")) {
+    // 못 그릴 때는 낮은 상자만 둔다(지도는 보조 영역이다). 그릴 때 가로는 목록 옆이라 남는 높이를 다 쓴다.
+    val heightModifier = when {
+        gone -> Modifier.height(120.dp)
+        landscape -> Modifier.fillMaxHeight()
+        else -> Modifier.height(300.dp)
+    }
+    Box(modifier = Modifier.fillMaxWidth().then(heightModifier).clip(RoundedCornerShape(12.dp)).testTag("map-area")) {
         if (gone) {
             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 Text(

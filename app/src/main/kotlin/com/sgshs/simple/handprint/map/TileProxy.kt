@@ -27,7 +27,7 @@ enum class TileHost { OSM, TERRAIN }
  * - 돌려주는 응답에 CORS 헤더를 붙인다(페이지는 가짜 출처 `https://appassets.androidplatform.net` 에서 연다).
  * - **주소·좌표를 로그에 남기지 않는다.** 실패는 개수만 센다([failing]).
  *
- * 참고: `HttpResponseCache.install` 은 프로세스 전체의 `HttpURLConnection` 기본 캐시가 된다. 0.2 에서 드라이브 통신을 넣을 때 그 요청이 이 캐시를 타지 않는지 확인한다.
+ * 참고: `HttpResponseCache.install` 은 프로세스 전체의 `HttpURLConnection` 기본 캐시가 된다. 스토어 등록 뒤 드라이브 통신을 넣을 때 그 요청이 이 캐시를 타지 않는지 확인한다.
  */
 class TileProxy(
     private val cacheDir: File,
