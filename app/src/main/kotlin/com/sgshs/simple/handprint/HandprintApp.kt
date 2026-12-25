@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
+import com.sgshs.simple.handprint.backup.BackupRunner
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
 import com.sgshs.simple.handprint.data.TimelineRepository
@@ -46,6 +47,29 @@ class HandprintApp : Application() {
     val importRunner: ImportRunner by lazy { ImportRunner(database, originalCopies, appScope) }
 
     /**
+     * 백업 파일 만들기. 임시 파일(위치 기록 전체)은 `noBackupFilesDir/backup-work` 에만 생기고 끝나면 지운다.
+     * [BackupRunner.start] 는 「한 번에 하나」를 쥔 입구에서 부른다(가져오기·지우기와 겹치지 않게).
+     */
+    val backupRunner: BackupRunner by lazy {
+        BackupRunner(
+            db = database,
+            resolver = contentResolver,
+            workDir = File(noBackupFilesDir, "backup-work"),
+            ownAuthority = "$packageName.documents",
+            appVersion = { versionName },
+            scope = appScope,
+        )
+    }
+
+    private val versionName: String by lazy {
+        try {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        } catch (_: Exception) {
+            null
+        } ?: "0"
+    }
+
+    /**
      * 기록이 바뀔 때마다 하나씩 오른다(가져오기·전부 지우기가 끝날 때). 화면은 이 값이 바뀌면 DB 를 다시 읽는다.
      * 화면 회전·화면 이동에도 값이 남는다(앱 범위).
      */
@@ -62,14 +86,7 @@ class HandprintApp : Application() {
     val mapSettings: MapSettings by lazy { MapSettings(getSharedPreferences(MapSettings.PREFS_NAME, MODE_PRIVATE)) }
 
     /** 두 제공자에 가는 User-Agent([MapConfig.userAgent]) — 앱 이름·버전과 레포 주소뿐이다. */
-    val mapUserAgent: String by lazy {
-        val version = try {
-            packageManager.getPackageInfo(packageName, 0).versionName
-        } catch (_: Exception) {
-            null
-        }
-        MapConfig.userAgent(version ?: "0")
-    }
+    val mapUserAgent: String by lazy { MapConfig.userAgent(versionName) }
 
     /** 지도 타일(OSM·지형)을 앱이 대신 받는 곳. 디스크 캐시는 앱 캐시 폴더 안이다. */
     val tileProxy: TileProxy by lazy { TileProxy(File(cacheDir, "map-tiles"), mapUserAgent) }
@@ -84,8 +101,8 @@ class HandprintApp : Application() {
     /** 하루 화면이 지도에 쓰는 것들. */
     val mapEnv: MapEnv by lazy { MapEnv(mapSettings, tileProxy, mapUserAgent, forceNoWebGl = { debugForceNoWebGl }) }
 
-    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더를 지운다. */
-    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir), mapCaches) }
+    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더·받은 파일함·백업 임시 폴더를 지운다. */
+    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir, backupRunner.workDir), mapCaches) }
 
     override fun onCreate() {
         super.onCreate()
@@ -94,6 +111,8 @@ class HandprintApp : Application() {
         appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
         // 받은 파일함: 이전 프로세스가 죽으며 끊긴 쓰다 만 파일과 오래 방치된 것을 치운다.
         appScope.launch(Dispatchers.IO) { tidyInbox() }
+        // 백업을 만드는 도중 프로세스가 죽어 남은 임시 파일(위치 기록 전체)을 지운다.
+        appScope.launch(Dispatchers.IO) { backupRunner.clearLeftovers() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
     }
