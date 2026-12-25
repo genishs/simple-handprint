@@ -287,7 +287,7 @@
     <string name="what_title">이 앱이 하는 일</string>
     <string name="what_headline">구글 타임라인은 그대로, 사본만 간직합니다.</string>
     <string name="what_1_title">1. 무엇을 하나요</string>
-    <string name="what_1_body">구글 타임라인의 내 발자취를 이 폰에 보관하고, 달력과 지도로 다시 봅니다.</string>
+    <string name="what_1_body">구글 타임라인의 내 발자취를 이 폰에 보관하고, 달력과 지도로 다시 봅니다. 구글에서 지워져도 여기에는 남습니다.</string>
     <string name="what_2_title">2. 어떻게 하나요</string>
     <string name="what_2_body">타임라인을 내보내 이 앱에 저장하고, 앱을 열어 「가져오기」를 누르면 됩니다.</string>
     <string name="what_2_guide_button">내보내는 법 보기</string>
