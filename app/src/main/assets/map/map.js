@@ -31,6 +31,11 @@
 
   var LINE = null, POINT = null, POINT_SELECTED = null;
 
+  // 지도의 시계를 이 시각에 고정한다. Cesium 은 그 시각의 지구 방향 자료(Assets/IAU2006_XYS)를 읽는데 번들에는 _18 하나뿐이라,
+  // 오늘 시각을 쓰면 2026-12-22 부터 없는 _19 를 찾는다. 이 지도에는 시각에 따라 달라지는 표현이 없다(햇빛 조명·해·달·별·하늘·시간 애니메이션을 안 쓴다) —
+  // 그런 것을 켜려면 이 고정부터 다시 본다. 번들을 바꾸면 이 날짜가 새 파일이 다루는 범위인지 본다.
+  var FIXED_TIME = '2025-06-01T00:00:00Z';
+
   function degreesOf(flatE7) {
     var out = new Array(flatE7.length);
     for (var i = 0; i < flatE7.length; i++) out[i] = flatE7[i] / E7;
@@ -73,7 +78,9 @@
     });
 
     try {
+      var clock = new Cesium.Clock({ currentTime: Cesium.JulianDate.fromIso8601(FIXED_TIME), shouldAnimate: false });
       viewer = new Cesium.Viewer('c', {
+        clockViewModel: new Cesium.ClockViewModel(clock),
         baseLayer: osm,
         terrainProvider: terrain,
         baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,

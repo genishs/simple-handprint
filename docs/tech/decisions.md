@@ -342,7 +342,7 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 
 ## 9. 지도
 
-**0.1 의 하루 화면에 지도를 넣는다 [확정].** 그날의 경로(경로 점을 이은 선, 경로 점이 없으면 이동 구간의 시작–끝 직선)와 방문 지점(점)을 3D 지형 위에 보인다. 지도는 목록 위의 보조 영역이다. **지도가 없어도 목록만으로 하루를 볼 수 있어야 한다.**
+**0.1 의 하루 화면에 지도를 넣는다 [확정].** 그날의 경로(경로 점을 이은 선, 경로 점이 없으면 이동 구간의 시작–끝 직선)와 방문 지점(점)을 3D 지형 위에 보인다. 지도는 목록의 보조 영역이다 — 세로에서는 목록 위에, 가로에서는 지도를 왼쪽·목록을 오른쪽에 나란히 둔다(가로는 높이가 모자라고, 화면 전체를 스크롤하면 지도를 끄는 손짓이 스크롤과 다툰다). **지도가 없어도 목록만으로 하루를 볼 수 있어야 한다.**
 
 ### 엔진: 앱 안 WebView + CesiumJS [확정 — D7]
 - 지도 영역은 WebView 하나다. 그 안에서 CesiumJS(Apache-2.0)가 지구와 지형을 그린다. 배경은 OpenStreetMap 래스터 타일, 지형 높이는 Mapzen terrarium 타일이다. **Cesium ion 은 쓰지 않는다**(토큰 없음).
@@ -460,6 +460,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 ### 번들 (assets)
 - **확정(T9, 판 1.147.0): `Cesium.js`(6.1MB), `Widgets/widgets.css`, `Assets/approximateTerrainHeights.json`, `Assets/IAU2006_XYS/IAU2006_XYS_18.json`, `LICENSE.md`** — 합계 약 6.3MB(압축 약 1.9MB). 각 파일의 SHA-256 은 `BUNDLE.md`. 지형 메시를 만드는 `Workers/` 는 필요 없었다 — 에뮬레이터에서 하루 화면 여러 날(전 세계 합성 경로·지역 경로·방문만 있는 날·경로 점 없는 날)을 돌려도 `WebViewAssetLoader` 의 404 가 0건이다. `Assets/Images/ion-credit.png` 는 `CreditDisplay.cesiumCredit = undefined` 로 읽히지 않아 뺐다(로고도 보이지 않는다).
+- **지도의 시계는 2025-06-01 에 고정한다(`map.js`).** Cesium 은 시계가 가리키는 때의 `IAU2006_XYS` 파일을 읽어서, 오늘 시각을 쓰면 2026-12-22 부터 번들에 없는 `_19` 를 찾는다(404 로그). 이 지도는 시각에 따라 달라지는 표현(햇빛 조명·해·달·별·하늘·시간 애니메이션)을 쓰지 않으므로 고정해도 보이는 것이 같다. 그런 표현을 켜거나 판을 올리면 이 날짜를 다시 본다.
 - 3D Tiles·glTF 는 쓰지 않으므로 그 디코더(Draco·KTX2 등)를 넣지 않는다.
 - 판을 올리면 위 목록·404·트래픽·`LICENSE.md` 를 다시 확인한다.
   - **세는 법.** `WebViewAssetLoader.AssetsPathHandler` 는 assets 에서 못 연 경로를 태그 `WebViewAssetLoader`, 메시지 `Error opening asset path: <assets 안 경로>` 로 `Log.e` 에 남기고 빈 응답(404)을 돌려준다(androidx.webkit 1.18.0 의 클래스를 열어 확인). 그래서 **디버그 빌드**에서 `adb logcat -s WebViewAssetLoader:E` 로 이 줄을 세면 된다. 이 줄은 라이브러리가 남기는 것이고 assets 안 경로(예: `Workers/…`)만 담아 좌표·타일 주소(`/z/x/y`)·호스트 이름이 없으므로 인수 기준 11 의 검색과 겹치지 않는다. `Log.e` 라 R8 규칙(`Log.v/d/i` 제거)에 지워지지 않고 배포 빌드에도 남는데, 내용이 assets 경로뿐이라 그대로 둔다.
