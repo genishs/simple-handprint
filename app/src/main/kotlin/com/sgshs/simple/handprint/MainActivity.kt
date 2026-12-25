@@ -22,6 +22,7 @@ import com.sgshs.simple.handprint.importer.IncomingIntent
 import com.sgshs.simple.handprint.importer.UriImportSource
 import com.sgshs.simple.handprint.ui.AppTheme
 import com.sgshs.simple.handprint.ui.AppRoot
+import java.util.UUID
 
 /**
  * 단일 액티비티. 파일은 세 길로 들어온다(0.1-plan.md T7): ① 앱 안 「파일 고르기」(SAF `ACTION_OPEN_DOCUMENT`, 권한 없음)
@@ -32,6 +33,13 @@ import com.sgshs.simple.handprint.ui.AppRoot
 class MainActivity : ComponentActivity() {
     private val entry: ImportEntry get() = (application as HandprintApp).importEntry
 
+    /**
+     * 이 화면이 **외부 앱이 보낸 파일 때문에 새로 만들어졌는가**(0.2-plan.md T8). 그렇다면 보내던 앱의 화면 묶음 위에 있으므로,
+     * 취소·닫기로 할 일이 끝나면 이 앱의 홈을 남기지 않고 닫는다. 이미 떠 있던 화면이 [onNewIntent] 로 받은 것은 해당하지 않는다.
+     * 「달력에서 보기」를 누르면 꺼진다(사용자가 이 앱에 머물기로 한 것이다).
+     */
+    private var returnsToSender = false
+
     // singleTop: 이미 떠 있는 화면에 공유가 오면 새 화면을 쌓지 않고 [onNewIntent] 로 받는다.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +47,18 @@ class MainActivity : ComponentActivity() {
         applyDebugExtras(intent)
         // 인텐트는 처음 만들어질 때 한 번만 처리한다. 화면 회전·프로세스 복원으로 다시 만들어질 때(savedInstanceState != null)
         // 같은 인텐트를 또 처리하면 같은 파일이 두 번 들어간다. 「최근 앱」에서 되살린 경우도 처리하지 않는다.
-        if (savedInstanceState == null && !launchedFromHistory(intent)) handleIncoming(intent)
+        if (savedInstanceState == null) {
+            if (!launchedFromHistory(intent)) {
+                returnsToSender = IncomingIntent.uriOf(intent) != null
+                handleIncoming(intent)
+            }
+        } else {
+            returnsToSender = savedInstanceState.getBoolean(STATE_RETURNS_TO_SENDER)
+            // 예외 하나: 보낸 파일 때문에 만들어진 화면이 **프로세스가 죽었다 살아난** 경우에는 입구의 확인 화면도 함께 사라져 빈 홈이 남는다.
+            // 같은 파일을 확인 화면에 다시 올린다(「가져오기」를 눌러야 시작하므로 모르게 두 번 들어가지 않는다). 프로세스가 그대로면 입구가 상태를 쥐고 있다.
+            if (returnsToSender && savedInstanceState.getString(STATE_PROCESS) != PROCESS_ID && entry.state.value is ImportUiState.Idle) handleIncoming(intent)
+        }
+        if (returnsToSender) finishWhenDone()
         offerInboxWhenIdle()
 
         setContent {
@@ -53,6 +72,8 @@ class MainActivity : ComponentActivity() {
                     // 앱 안에서 고를 때는 모든 파일을 보인다: 사용자가 직접 고르는 길이라 남의 공유 화면에 끼어드는 일이 없고,
                     // 파일 앱이 .json 에 붙이는 MIME 이 제각각이어도 고를 수 있어야 한다. 엉뚱한 파일은 첫머리 확인이 거른다.
                     onPickFile = { picker.launch(arrayOf("*/*")) },
+                    closesWhenIdle = { returnsToSender },
+                    onStayOpen = { returnsToSender = false },
                 )
             }
         }
@@ -62,6 +83,22 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncoming(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_RETURNS_TO_SENDER, returnsToSender)
+        outState.putString(STATE_PROCESS, PROCESS_ID)
+    }
+
+    /**
+     * 보낸 파일의 일이 끝나면(입구가 [ImportUiState.Idle] 로 돌아오면: 확인 화면의 취소·닫기·뒤로 가기, 확인 중 취소, 끝 안내 닫기) 화면을 닫는다.
+     * 화면이 안 보이는 동안 끝나도(같은 앱의 다른 화면에서 닫은 경우) 닫는다 — 돌아왔을 때 홈이 남지 않게.
+     */
+    private fun finishWhenDone() {
+        lifecycleScope.launch {
+            entry.state.collect { if (it is ImportUiState.Idle && returnsToSender) finish() }
+        }
     }
 
     /**
@@ -84,10 +121,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // 화면이 보이기 시작할 때: 지난 가져오기의 끝 안내가 남아 있고 새로 받은 파일이 있으면 그 안내를 닫는다(저장하고 돌아왔는데 묵은 결과 화면이 막지 않게).
-                launch(Dispatchers.IO) { if (app.inbox.nextReady() != null) entry.dismiss() }
+                // 보낸 앱으로 돌아갈 화면은 받은 파일함을 건드리지 않는다(곧 닫힌다. 그 파일은 앱을 열 때 올라온다).
+                if (!returnsToSender) launch(Dispatchers.IO) { if (app.inbox.nextReady() != null) entry.dismiss() }
                 // 입구 상태가 바뀔 때뿐 아니라 받은 파일함이 바뀔 때(막 취소한 파일이 다 지워졌을 때 등)도 다시 올려 본다.
                 combine(entry.state, app.inbox.version) { st, _ -> st }.collect { s ->
-                    if (s is ImportUiState.Idle) launch(Dispatchers.IO) {
+                    if (s is ImportUiState.Idle && !returnsToSender) launch(Dispatchers.IO) {
                         val next = app.inbox.claimNext() ?: return@launch
                         val source = InboxImportSource(app.inbox, next)
                         if (!entry.propose(source)) source.abandon() // 바쁘면 못 올렸다 — 파일은 그대로 남는다.
@@ -113,7 +151,12 @@ class MainActivity : ComponentActivity() {
     private fun launchedFromHistory(intent: Intent?): Boolean =
         intent != null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
 
-    private companion object {
-        const val EXTRA_DEBUG_NO_WEBGL = "com.sgshs.simple.handprint.debug.NO_WEBGL"
+    internal companion object {
+        private const val EXTRA_DEBUG_NO_WEBGL = "com.sgshs.simple.handprint.debug.NO_WEBGL"
+        const val STATE_RETURNS_TO_SENDER = "returnsToSender"
+        const val STATE_PROCESS = "process"
+
+        /** 이 프로세스의 표식. 저장 상태에 함께 넣어, 되살아난 화면이 같은 프로세스인지 가른다. */
+        private val PROCESS_ID: String = UUID.randomUUID().toString()
     }
 }
