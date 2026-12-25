@@ -262,7 +262,10 @@ class RestoreRunner internal constructor(
             db.runInTransaction(Callable { apply(preview, startedAt, size, job) })
         } catch (t: Throwable) {
             val error = errorOf(t)
+            // 되돌려도 WAL 은 자란 크기 그대로 남는다(공간이 모자라 실패했으면 남은 자리를 쥔다). 먼저 비우고 이력을 쓴 뒤, 이력 몫도 비운다.
+            checkpointQuietly()
             writeRecord(if (error == null) ImportStatus.CANCELLED else ImportStatus.FAILED, startedAt, preview, size)
+            checkpointQuietly()
             notifyChanged()
             return if (error == null) RestoreOutcome.Cancelled else RestoreOutcome.Failed(error)
         }
@@ -323,6 +326,10 @@ class RestoreRunner internal constructor(
     /** 확정 뒤의 일은 최선을 다할 뿐이다 — 데이터는 이미 안전하다. */
     private fun afterCommit() {
         notifyChanged()
+        checkpointQuietly()
+    }
+
+    private fun checkpointQuietly() {
         try {
             db.checkpointTruncate()
         } catch (_: Throwable) {

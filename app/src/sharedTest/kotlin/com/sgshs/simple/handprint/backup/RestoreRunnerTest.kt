@@ -1,6 +1,9 @@
 package com.sgshs.simple.handprint.backup
 
 import android.content.Context
+import android.database.sqlite.SQLiteFullException
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.core.backup.BackupActivity
@@ -11,6 +14,7 @@ import com.sgshs.simple.handprint.core.backup.BackupReader
 import com.sgshs.simple.handprint.core.backup.BackupVisit
 import com.sgshs.simple.handprint.core.backup.BackupWriter
 import com.sgshs.simple.handprint.core.id.UuidV7
+import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.MetaStore
 import com.sgshs.simple.handprint.data.TimelineRepository
@@ -24,6 +28,7 @@ import com.sgshs.simple.handprint.importer.ImportSource
 import com.sgshs.simple.handprint.importer.fixtureBytes
 import com.sgshs.simple.handprint.ui.HistoryKind
 import com.sgshs.simple.handprint.ui.historyKindOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1240,6 +1245,55 @@ class RestoreRunnerTest {
         gate.open()
         runBlocking { restoring.await() }
         assertEquals(listOf(RestoreProgress.Phase.RESTORING, RestoreProgress.Phase.FINISHING), seen.distinct())
+    }
+
+    // ---- 실패·취소 뒤의 WAL ----
+
+    /**
+     * 파일 DB(WAL)에 넣다가 [hooks] 의 자리에서 빠져나간다. 되돌린 뒤 WAL 파일이 비어 있어야 한다. 메모리 DB 에는 WAL 이 없어 따로 만든다.
+     * 빠져나가기 전에 WAL 이 정말 자랐는지 함께 본다(자라지 않았으면 시험이 뜻이 없다).
+     */
+    private fun assertWalIsEmptyAfter(expected: RestoreOutcome, hooks: (job: () -> RestoreJob<RestoreOutcome>, grown: () -> Unit) -> RestoreHooks) {
+        source.db.runInTransaction { repeat(60_000) { point(source, t0 + it * 1_000L) } }
+        val file = backup()
+        val name = "wal-" + UUID.randomUUID() + ".db"
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .build()
+        try {
+            val wal = File(context.getDatabasePath(name).path + "-wal")
+            fun walRunner(h: RestoreHooks) =
+                RestoreRunner(db, workDir, phone.scope, {}, { now++ }, UuidV7.shared, { Long.MAX_VALUE }, 2L shl 30, BackupReader.DEFAULT_BATCH_SIZE, h)
+            val preview = preview(file, walRunner(RestoreHooks()))
+            var walBeforeLeaving = 0L
+            val job = CompletableDeferred<RestoreJob<RestoreOutcome>>()
+            val runner = walRunner(hooks({ runBlocking { job.await() } }, { walBeforeLeaving = maxOf(walBeforeLeaving, wal.length()) }))
+            val started = runner.restore(preview)
+            job.complete(started)
+
+            assertEquals(expected, runBlocking { started.await() })
+            assertTrue("빠져나가기 전에 WAL 이 자라 있어야 한다: $walBeforeLeaving", walBeforeLeaving > 1_000_000)
+            assertEquals("WAL", 0L, wal.length())
+            assertEquals(0L, db.pathPointDao().count())
+            assertEquals("이력 한 줄은 남는다", 1L, db.importRecordDao().count())
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun theWalIsEmptyAfterACancelThatCameAfterEveryInsert() = assertWalIsEmptyAfter(RestoreOutcome.Cancelled) { job, grown ->
+        RestoreHooks(beforeCommit = { grown(); job().cancel() })
+    }
+
+    @Test
+    fun theWalIsEmptyAfterRunningOutOfSpaceWhileInserting() {
+        var batches = 0
+        // 묶음 500개짜리 80번 = 점 4만 개를 넣은 뒤.
+        assertWalIsEmptyAfter(RestoreOutcome.Failed(RestoreError.NO_SPACE)) { _, grown ->
+            RestoreHooks(afterBatch = { if (++batches == 80) { grown(); throw SQLiteFullException() } })
+        }
     }
 
     // ---- 날짜 ----
