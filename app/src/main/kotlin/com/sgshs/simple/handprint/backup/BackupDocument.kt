@@ -14,7 +14,7 @@ import java.io.OutputStream
 
 /** 백업 파일을 쓸 곳(사용자가 시스템 저장 화면에서 고른 문서). 운영 구현은 [ResolverBackupDocument] 하나다. */
 internal interface BackupDocument {
-    /** 문서 제공자. 이 앱의 받은 파일함인지 가르는 데만 쓴다. */
+    /** 문서 제공자. 이 앱의 받은 파일함인지, 이 폰의 저장소인지 가르는 데 쓴다. */
     val authority: String?
 
     /** 지금 들어 있는 것. **쓰기 전에** 본다(실패했을 때 지워도 되는 문서인지 정한다). 예외를 던지지 않는다. */

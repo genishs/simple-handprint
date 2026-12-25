@@ -88,6 +88,9 @@ class BackupRunnerTest {
 
     private fun document(uri: Uri): BackupDocument = ResolverBackupDocument(resolver, uri)
 
+    /** 폰 저장소의 문서. 가짜 제공자의 authority 는 「모르는 제공자」다. */
+    private fun phone(uri: Uri): BackupDocument = NamedDocument(document(uri), DOWNLOADS)
+
     private fun lastBackupAt(): Long? = MetaStore(db).lastBackupAt()
 
     private fun tempFiles(): List<String> = workDir.list()?.toList().orEmpty()
@@ -365,7 +368,7 @@ class BackupRunnerTest {
         rememberOldBackup()
         docs.truncateWrites = true
         val uri = docs.createFile()
-        assertFailedAndCleaned(run(runner(), uri), BackupFailure.MISMATCH, uri)
+        assertFailedAndCleaned(run(runner(), phone(uri)), BackupFailure.MISMATCH, uri)
     }
 
     @Test
@@ -374,7 +377,7 @@ class BackupRunnerTest {
         rememberOldBackup()
         docs.corruptWrites = true
         val uri = docs.createFile()
-        assertFailedAndCleaned(run(runner(), uri), BackupFailure.MISMATCH, uri)
+        assertFailedAndCleaned(run(runner(), phone(uri)), BackupFailure.MISMATCH, uri)
     }
 
     @Test
@@ -383,7 +386,7 @@ class BackupRunnerTest {
         rememberOldBackup()
         docs.refuseWt = true
         val uri = docs.createFile(ByteArray(200_000) { 7 })
-        val result = run(runner(), uri)
+        val result = run(runner(), phone(uri))
         assertEquals(BackupResult.Failed(BackupFailure.MISMATCH, mayHaveLeftover = true), result)
         assertEquals("지우지 않는다", 200_000, docs.bytes(uri)!!.size)
         assertEquals(OLD_BACKUP, lastBackupAt())
@@ -516,7 +519,7 @@ class BackupRunnerTest {
         rememberOldBackup()
         docs.staleReads = Int.MAX_VALUE
         val uri = docs.createFile()
-        val document = HookedDocument(document(uri), asPipe = true)
+        val document = HookedDocument(phone(uri), asPipe = true)
         assertEquals(BackupResult.Unverified, run(runner(), document))
         // 쓴 뒤 처음 한 번과 쉴 때마다 한 번씩 읽는다(쓰기 전에 내용을 보는 열기는 여기 세지 않는다).
         assertEquals(1 + 3, document.opens)
@@ -526,14 +529,54 @@ class BackupRunnerTest {
     }
 
     @Test
-    fun whatWasWrittenToAPlainFileAndNeverMatchesFailsAfterAllTheRetries() {
+    fun whatPhoneStorageNeverReadsBackTheSameFailsAfterAllTheRetries() {
         db.seedBackupRows(5)
         rememberOldBackup()
         docs.staleReads = Int.MAX_VALUE
         val uri = docs.createFile()
-        val document = HookedDocument(document(uri))
+        val document = HookedDocument(phone(uri))
         assertFailedAndCleaned(run(runner(), document), BackupFailure.MISMATCH, uri)
         assertEquals(1 + 3, document.opens)
+    }
+
+    @Test
+    fun bothPhoneStorageProvidersDeleteTheNewDocumentOnAMismatch() {
+        db.seedBackupRows(3)
+        for (authority in listOf(EXTERNAL_STORAGE, DOWNLOADS)) {
+            rememberOldBackup()
+            docs.truncateWrites = true
+            val uri = docs.createFile()
+            assertFailedAndCleaned(run(runner(), NamedDocument(document(uri), authority)), BackupFailure.MISMATCH, uri)
+        }
+    }
+
+    /** 파일로 받아 두었다가 닫은 뒤에 올리는 제공자: 보통 파일 디스크립터를 주지만, 직후에 읽은 것이 최종본이 아닐 수 있다. */
+    @Test
+    fun anUnknownProviderThatSavesAfterAllTheRetriesKeepsTheDocument() {
+        db.seedBackupRows(5)
+        rememberOldBackup()
+        docs.staleReads = Int.MAX_VALUE
+        val uri = docs.createFile()
+        assertEquals(BackupResult.Unverified, run(runner(), uri))
+        // 남은 문서는 온전한 백업이다.
+        assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
+        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertEquals(emptyList<String>(), tempFiles())
+    }
+
+    @Test
+    fun anUnknownProviderWhoseContentNeverMatchesKeepsTheDocument() {
+        db.seedBackupRows(5)
+        rememberOldBackup()
+        // 이름이 폰 저장소와 비슷해도 정확히 같지 않으면 모르는 제공자다.
+        for (authority in listOf(FakeDocumentsProvider.AUTHORITY, "$DOWNLOADS.example")) {
+            docs.truncateWrites = true
+            val uri = docs.createFile()
+            assertEquals(BackupResult.Unverified, run(runner(), NamedDocument(document(uri), authority)))
+            assertNotNull("지우지 않는다", docs.bytes(uri))
+            assertEquals(OLD_BACKUP, lastBackupAt())
+            assertEquals(emptyList<String>(), tempFiles())
+        }
     }
 
     @Test

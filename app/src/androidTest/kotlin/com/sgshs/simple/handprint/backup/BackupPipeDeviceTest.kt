@@ -67,7 +67,9 @@ class BackupPipeDeviceTest {
             db = db, resolver = resolver, workDir = File(root, "work"), ownAuthority = "${context.packageName}.documents",
             appVersion = { "0.0-test" }, scope = scope, confirmDelaysMs = listOf(200L, 400L, 800L, 1_600L),
         )
-        return runBlocking { withTimeout(60_000) { runner.start(uri).await() } }
+        // 폰 저장소인 것처럼 둔다: 그래야 「지우지 않는다」가 제공자가 아니라 통로 때문임이 시험된다.
+        val document = NamedDocument(ResolverBackupDocument(resolver, uri), DOWNLOADS)
+        return runBlocking { withTimeout(60_000) { runner.start(document).await() } }
     }
 
     private fun lastBackupAt() = MetaStore(db).lastBackupAt()

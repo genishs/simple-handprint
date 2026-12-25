@@ -106,6 +106,12 @@ internal fun AppDatabase.seedBackupRows(n: Int) = runInTransaction {
     }
 }
 
+/** 같은 문서를 다른 제공자의 것처럼 보이게 한다(폰 저장소에서만 지우는 규칙을 가짜 제공자로 시험한다). */
+internal class NamedDocument(base: BackupDocument, override val authority: String) : BackupDocument by base
+
+internal const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+internal const val DOWNLOADS = "com.android.providers.downloads.documents"
+
 /** [BackupDocument] 를 감싸 흐름 도중의 고장(쓰다 실패, 읽다 실패)과 끼어들기를 만든다. */
 internal class HookedDocument(
     private val base: BackupDocument,

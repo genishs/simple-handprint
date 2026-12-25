@@ -181,9 +181,11 @@ class BackupRunner(
 
                 Reread.UNREADABLE -> BackupResult.Unverified
 
-                // 통로로 넘긴 것은 받는 쪽이 아직 처리 중인지 깨진 것인지 알 수 없다. 멀쩡히 올라가는 중인 백업을 지우지 않는다.
+                // 지우는 것은 다시 읽은 것이 최종본이라고 믿을 수 있을 때뿐이다: 보통 파일로 썼고 제공자가 이 폰의 저장소일 때.
+                // 드라이브처럼 파일로 받아 두었다가 닫은 뒤에 올리는 제공자도 보통 파일 디스크립터를 줄 수 있다.
+                // 그 밖에는 처리 중인지 깨진 것인지 알 수 없어, 멀쩡히 올라가는 중일지 모르는 백업을 지우지 않는다.
                 Reread.DIFFERENT ->
-                    if (plainFile) {
+                    if (plainFile && document.authority in PHONE_STORAGE_AUTHORITIES) {
                         BackupResult.Failed(BackupFailure.MISMATCH, discard(document, before, touched))
                     } else {
                         BackupResult.Unverified
@@ -322,6 +324,12 @@ class BackupRunner(
     internal companion object {
         /** 다시 읽기 사이에 쉬는 시간. 점점 늘리고 합쳐서 15초 남짓(읽는 시간은 따로). */
         val CONFIRM_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L)
+
+        /** 닫은 뒤의 내용이 곧 저장된 내용인 제공자(이 폰의 저장소). 모르는 제공자는 여기에 넣지 않는다. */
+        private val PHONE_STORAGE_AUTHORITIES = setOf(
+            "com.android.externalstorage.documents",
+            "com.android.providers.downloads.documents",
+        )
 
         private const val CANCEL_CHECK_MS = 100L
         private const val TEMP_NAME = "backup.tmp"
