@@ -1,11 +1,16 @@
 package com.sgshs.simple.handprint.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -39,9 +45,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * 하루(0.1-plan.md T8): 시간순 방문·이동 목록(현지 시각, 머문 시간, 장소 종류, 이동 수단·거리), 그날 경로 점 수, 이전·다음 날.
  * **장소는 이름이 없어(decisions.md 4절) 종류와 시각으로 보인다 — 좌표·장소 ID 는 화면에 내지 않는다.**
- * 지도 자리는 [MapPanel] 이다(0.1-plan.md T9): 목록 위의 보조 영역이라 지도를 껐거나 못 그려도 목록은 그대로다.
+ * 지도 자리는 [MapPanel] 이다(0.1-plan.md T9): 목록의 보조 영역이라 지도를 껐거나 못 그려도 목록은 그대로다.
  * 지도가 떠 있을 때 목록 항목을 누르면 그 지점으로 날아간다.
  * 이전·다음 날은 같은 화면에서 날짜만 바꾼다(뒤로 가기는 달력으로 간다). 보고 있는 날은 회전에도 남는다.
+ * 목록은 날이 바뀌면 맨 위부터 보이고, 회전에는 보던 자리가 남는다.
  */
 @Composable
 fun DayScreen(
@@ -94,7 +101,11 @@ fun DayScreen(
 
 private val NO_MAP = MutableStateFlow(MapSettings.State(enabled = false, acknowledged = false))
 
-/** 상태를 받아 그리기만 하는 하루 화면(시험이 직접 그린다). */
+/**
+ * 상태를 받아 그리기만 하는 하루 화면(시험이 직접 그린다).
+ * 세로는 위에서부터 단추·지도·목록이다. **가로는 높이가 모자라 지도를 왼쪽, 단추·목록을 오른쪽에 나란히 둔다** —
+ * 화면 전체를 스크롤하면 지도를 끄는 손짓이 스크롤과 다툰다.
+ */
 @Composable
 fun DayContent(
     date: Int,
@@ -109,38 +120,70 @@ fun DayContent(
 ) {
     val context = LocalContext.current
     val title = DisplayFormat.dayTitle(date, context.displayStyle().locale)
-    ScreenScaffold(title = title, onBack = onBack) {
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.weight(1f).testTag("day-prev")) { Text(stringResource(R.string.day_prev), textAlign = TextAlign.Center) }
-            OutlinedButton(onClick = onNext, enabled = canNext, modifier = Modifier.weight(1f).testTag("day-next")) { Text(stringResource(R.string.day_next), textAlign = TextAlign.Center) }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // 날짜마다 새 상태라 다른 날은 맨 위부터 보인다. 배치 갈래보다 위에 두어 가로·세로가 같은 자리를 이어 쓴다.
+    val listState = rememberSaveable(date, saver = LazyListState.Saver) { LazyListState() }
+    ScreenScaffold(title = title, onBack = onBack, compactHeader = landscape) {
+        val dayButtons: @Composable () -> Unit = {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.weight(1f).testTag("day-prev")) { Text(stringResource(R.string.day_prev), textAlign = TextAlign.Center) }
+                OutlinedButton(onClick = onNext, enabled = canNext, modifier = Modifier.weight(1f).testTag("day-next")) { Text(stringResource(R.string.day_next), textAlign = TextAlign.Center) }
+            }
         }
-        mapSlot()
-        when (day) {
-            Load.Loading -> Text(stringResource(R.string.loading), modifier = Modifier.padding(24.dp))
-            Load.Failed -> Text(stringResource(R.string.load_failed), modifier = Modifier.padding(24.dp))
-            is Load.Ready -> DayList(date, day.value, onItemClick)
+        val dayRecords: @Composable () -> Unit = {
+            when (day) {
+                Load.Loading -> Text(stringResource(R.string.loading), modifier = Modifier.padding(24.dp))
+                Load.Failed -> Text(stringResource(R.string.load_failed), modifier = Modifier.padding(24.dp))
+                is Load.Ready -> DayList(date, day.value, listState, summaryScrolls = landscape, onItemClick)
+            }
+        }
+        if (landscape) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) { mapSlot() }
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    dayButtons()
+                    dayRecords()
+                }
+            }
+        } else {
+            dayButtons()
+            mapSlot()
+            dayRecords()
         }
     }
 }
 
+/** 건수 줄과 목록. [summaryScrolls] 면(가로) 건수 줄이 목록과 함께 넘어가 낮은 화면에서 목록에 자리를 내준다. */
 @Composable
-private fun DayList(date: Int, data: DayData, onItemClick: ((Int) -> Unit)?) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+private fun DayList(date: Int, data: DayData, listState: LazyListState, summaryScrolls: Boolean, onItemClick: ((Int) -> Unit)?) {
+    val res = LocalContext.current.resources
+    val summary: @Composable (Modifier) -> Unit = { modifier ->
         Text(
-            text = Labels.counts(LocalContext.current.resources, data.visitCount.toLong(), data.activityCount.toLong(), data.pathPointCount.toLong()),
+            text = Labels.counts(res, data.visitCount.toLong(), data.activityCount.toLong(), data.pathPointCount.toLong()),
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).testTag("day-summary"),
+            modifier = modifier.testTag("day-summary"),
         )
+    }
+    // 건수 줄은 따로 한 항목으로 두지 않고 첫 항목에 붙인다: 목록의 항목 번호가 가로·세로에서 같아야 회전해도 보던 자리가 남는다.
+    val summaryInList = summaryScrolls && data.items.isNotEmpty()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!summaryInList) summary(Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         if (data.items.isEmpty()) {
             Text(stringResource(R.string.day_empty), modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             return@Column
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth().testTag("day-list"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
-            itemsIndexed(data.items) { index, item -> DayItemCard(date, item, onClick = onItemClick?.let { click -> { click(index) } }) }
+            itemsIndexed(data.items) { index, item ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (summaryInList && index == 0) summary(Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                    DayItemCard(date, item, onClick = onItemClick?.let { click -> { click(index) } })
+                }
+            }
         }
     }
 }
