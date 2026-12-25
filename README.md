@@ -1,8 +1,53 @@
 # simple-handprint
 
-발자취(footprint)를 손으로 직접 찍는다는 뜻의 이름이다. 구글이 자동으로 남기는 기록을, 사용자가 자기 손으로 꺼내 자기 드라이브에 찍어 둔다.
+발자취(footprint)를 손으로 직접 찍는다는 뜻의 이름이다. 구글이 자동으로 남기는 기록을, 사용자가 자기 손으로 꺼내 따로 간직한다.
 
-구글 지도 타임라인 내보내기 파일을 사용자 본인의 구글 드라이브에 백업하고, 앱 안에서 다시 보는 안드로이드 앱이다. 서버는 없다.
+구글 지도 타임라인 내보내기 파일을 사용자 본인의 폰에 보관하고, 앱 안에서 다시 보는 안드로이드 앱이다. 서버는 없다.
+
+**지금 만드는 0.1 은 기록을 폰 안에만 보관한다. 백업 파일 만들기와 되살리기(0.2 예정), 본인 구글 드라이브 자동 백업(스토어 등록 뒤 계획)은 아직 없다.**
+
+## 이 앱이 하는 일
+
+**구글 타임라인은 그대로 두고, 사본만 따로 간직합니다.** 앱 안의 「이 앱이 하는 일」 화면과 같은 내용입니다.
+
+### 1. 무엇을 하나요
+
+구글 지도 타임라인에 쌓인 내 발자취를 이 앱에 따로 보관하고, 날짜별 목록과 지도로 다시 보여 줍니다. 구글에서는 오래된 기록이 자동으로 지워질 수 있지만, 이 앱에 가져온 기록은 남습니다.
+
+### 2. 어떻게 쓰나요
+
+1. 폰의 타임라인 설정에서 「타임라인 데이터 내보내기」를 누르고, 저장 위치로 이 앱(simple-handprint)을 고릅니다.
+2. 이 앱을 열고 「가져오기」를 누릅니다.
+3. 달력에서 날짜를 골라 그날의 방문과 이동을 봅니다.
+
+그 뒤에 새로 생긴 기록은 저절로 들어오지 않습니다. 가끔 다시 내보내 주세요. 이미 있는 기록은 겹쳐 쌓이지 않고 새 기록만 더해집니다. 메뉴가 어디 있는지는 앱의 「타임라인 파일 내보내는 법」 화면에서 차례대로 안내합니다.
+
+### 3. 구글 타임라인은 건드리지 않습니다
+
+- 이 앱은 내보낸 파일, 곧 사본만 읽습니다. 구글 타임라인을 고치거나 지우지 않습니다.
+- 이 앱에서 기록을 모두 지워도 구글 타임라인은 그대로입니다.
+- 위치를 직접 수집하지 않습니다. 위치 권한도 요청하지 않습니다.
+
+### 4. 기록은 어디에 남나요
+
+- 이 폰 안의, 이 앱만 쓰는 공간에 남습니다. 다른 앱은 볼 수 없습니다.
+- 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.
+- 가져온 파일의 원본도 최근 3개까지 압축해 함께 둡니다.
+
+### 5. 백업은 어떻게 되나요
+
+- 지금은 이 폰 안에만 보관합니다. 앱을 지우거나 폰을 잃어버리면 함께 사라집니다. 내보낸 파일을 구글 드라이브나 PC 에도 하나 저장해 두세요.
+- 쌓인 기록 전체를 백업 파일 하나로 저장하고 새 폰에서 되살리는 기능을 준비하고 있습니다. 그 뒤에는 내 구글 드라이브에 자동으로 백업하는 기능도 넣을 예정입니다. 직접 연결했을 때만 동작하고, 이 앱이 만든 파일만 다룹니다.
+
+### 6. 앞으로는
+
+**아래는 목표이며 아직 만들지 않았습니다.**
+
+기록 위에 나의 이야기를 쌓을 수 있게 하려 합니다. 그날의 방문과 이동에 글과 사진을 붙이고, 사진은 어디에서 어느 쪽을 바라보고 찍었는지까지 3D 지도에 남기는 것이 목표입니다.
+
+이 이야기도 이 앱에 보관한 사본 위에 만듭니다. 구글 타임라인은 그대로입니다. 앱이 구글 타임라인을 직접 읽거나 고칠 수 있는 공식 API 는 [찾지 못했습니다](docs/planning/03-revision-backup-first.md).
+
+사진을 읽거나 다른 사람과 나누는 것처럼 새로운 데이터를 다루는 기능은, 무엇이 어디로 가는지 먼저 설명하고 동의하신 경우에만 켭니다. 동의하지 않으면 지금처럼 보관하고 보여 주기만 합니다.
 
 ## 오픈소스로 공개하는 이유
 
@@ -10,27 +55,25 @@
 
 ## 데이터 처리 방식 (투명성)
 
-- 위치기록과 사진은 **사용자의 폰과 사용자 본인의 구글 드라이브에만** 저장된다.
+- 위치기록은 **사용자의 폰 안에만** 저장된다(0.1). 백업 기능을 넣은 뒤에는 사용자가 직접 만든 백업 파일(저장할 곳은 사용자가 고른다)과, 직접 연결한 경우의 **사용자 본인의 구글 드라이브**가 더해진다. 둘 다 아직 없는 기능이다.
 - 개발자는 서버를 운영하지 않는다. 사용자의 위치기록·사진·드라이브 파일을 **받을 수도, 볼 수도 없다.**
-- 드라이브 권한은 「이 앱이 만든 파일만」 접근하는 가장 좁은 범위(`drive.file`)만 쓴다.
+- 0.1 은 드라이브에 연결하지 않는다. 드라이브 백업(스토어 등록 뒤 계획)은 「이 앱이 만든 파일만」 접근하는 가장 좁은 범위(`drive.file`)만 쓴다.
 - 앱은 **위치 권한을 요청하지 않는다.** 사용자가 직접 내보낸 파일만 읽는다.
 - 구글 지도의 「타임라인 데이터 내보내기」 저장 화면에서 이 앱이 **저장 위치 후보로 보인다.** 그렇다고 다른 앱이 이 앱에 든 것을 볼 수 있는 것은 아니다. 저장 위치로 보이는 폴더는 **언제나 빈 것처럼** 보이고, 저장된 파일을 읽어 가는 길은 없다(이미 가져온 기록·원본 사본·DB 도 보이지 않는다). 저장된 파일은 앱을 열어 사용자가 「가져오기」를 눌러야 들어오고, 가져오기가 끝나거나 취소하면 지워진다.
 - 하루 화면의 지도는 두 곳에서 타일을 받아 온다. 배경은 [OpenStreetMap](https://www.openstreetmap.org/copyright) 의 타일 서버(와 그 CDN), 지형 높이는 AWS 에 있는 [Mapzen 지형 타일](https://registry.opendata.aws/terrain-tiles/)이다. 이때 **지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전과 이 레포 주소(User-Agent `simple-handprint/<버전> (+https://github.com/genishs/simple-handprint)`)가 그 두 제공자에게 전달된다.** 좌표·장소 ID·기록 내용은 보내지 않는다. 타일은 WebView 가 아니라 앱이 직접 받기 때문에, 두 제공자에게 가는 헤더는 앱이 정한 것(User-Agent 와 받을 형식)뿐이다 — 앱 패키지 이름(`X-Requested-With`)·기기 언어·브라우저 정보(Client Hints)·쿠키는 가지 않는다. 지도 엔진(CesiumJS)은 앱 안에 들어 있어 따로 받아 오지 않고, Cesium 의 클라우드 서비스(Cesium ion)는 쓰지 않는다. 처음 지도를 띄우기 전에 알리고, 설정에서 지도를 끄면 지도 관련 통신은 하지 않는다.
 - 이 약속을 누구나 코드로 확인할 수 있도록 전체 소스를 공개한다.
 - 사용 통계는 아직 쓰지 않는다. 추가하게 되면 좌표가 없는 익명 집계만 쓰고, 이 문서와 처리방침에 먼저 밝힌다.
 
-**English summary:** Your location history and photos stay on your phone and in your own Google Drive only. There is no server, and the developer cannot receive or see your data. The app uses only the narrowest Drive scope (`drive.file`, files created by this app), does not request the location permission, and reads only the export file you provide. The day-view map loads tiles from two providers: the background from the [OpenStreetMap](https://www.openstreetmap.org/copyright) tile servers (and their CDN), and terrain elevation from the [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) hosted on AWS. This reveals the map area you view (tile numbers), your IP address and the app name and version plus this repository's address (the User-Agent `simple-handprint/<version> (+https://github.com/genishs/simple-handprint)`) to those two providers, but never your coordinates, place IDs or records. The app downloads the tiles itself instead of letting the WebView do it, so the only headers those providers receive are the ones the app chooses (User-Agent and the accepted type): no app package name (`X-Requested-With`), device language, browser hints (Client Hints) or cookies. The map engine (CesiumJS) is bundled in the app, and Cesium's cloud service (Cesium ion) is not used. You are told before the first map loads, and turning the map off in settings stops all map-related network traffic. This app shows up as a save location in the save dialog of the Timeline export, but other apps cannot see anything stored in it: the folder always looks empty, there is no way to read a saved file back, and imported records, original copies and the database are not exposed. A saved file is imported only after you open the app and tap Import, and it is deleted once the import ends or is cancelled. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
+**English summary:** The app keeps its own copy of the Timeline file you export and shows it by day; it never edits or deletes your Google Timeline. A goal that is not built yet: adding your own notes and photos to your days, including where each photo was taken from and which way it faced on the 3D map; anything that handles new data, such as reading photos or sharing, will be explained first and turned on only if you agree. In version 0.1 your location history stays on your phone only; saving and restoring a backup file (planned for 0.2) and automatic backup to your own Google Drive (planned after the store release) are not available yet. There is no server, and the developer cannot receive or see your data. The planned Drive backup will use only the narrowest scope (`drive.file`, files created by this app). The app does not request the location permission, and reads only the export file you provide. The day-view map loads tiles from two providers: the background from the [OpenStreetMap](https://www.openstreetmap.org/copyright) tile servers (and their CDN), and terrain elevation from the [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) hosted on AWS. This reveals the map area you view (tile numbers), your IP address and the app name and version plus this repository's address (the User-Agent `simple-handprint/<version> (+https://github.com/genishs/simple-handprint)`) to those two providers, but never your coordinates, place IDs or records. The app downloads the tiles itself instead of letting the WebView do it, so the only headers those providers receive are the ones the app chooses (User-Agent and the accepted type): no app package name (`X-Requested-With`), device language, browser hints (Client Hints) or cookies. The map engine (CesiumJS) is bundled in the app, and Cesium's cloud service (Cesium ion) is not used. You are told before the first map loads, and turning the map off in settings stops all map-related network traffic. This app shows up as a save location in the save dialog of the Timeline export, but other apps cannot see anything stored in it: the folder always looks empty, there is no way to read a saved file back, and imported records, original copies and the database are not exposed. A saved file is imported only after you open the app and tap Import, and it is deleted once the import ends or is cancelled. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
 
 ## 로드맵
 
 버전은 `major.minor.빌드번호` 형식이고 0.1 에서 시작한다.
 
-- **0.1** — 앱 골격, 타임라인 파일 스트리밍 파싱, 날짜별 기록 보기(3D 지형 위의 하루 지도 포함), 파일 내보내는 법 안내, 내보내기 저장 화면에서 이 앱을 저장 위치로 골라 곧바로 가져오기로 잇기, 다국어를 위한 구조(번역은 0.4~0.5)
-- **0.2** — 구글 드라이브 보관과 새 폰 복원, 백업 완료 확인
-- **0.3** — 백업 알림, 경과일 표시, 「구글 타임라인에 되돌려 넣을 수 없음」 안내
-- **0.4** — 시군구 색칠 지도, 카드 이미지, 폰 안 추천 장소 이름(집·회사 표시 + 행정동 + 방문 순위)
-- **0.5** — 처리방침, 비공개 시험, 스토어 등록
-- **그 뒤** — 공개 POI 로 근처 상호 추천, 사진·스토리
+- **0.1** — 앱 골격, 「이 앱이 하는 일」 설명 화면, 타임라인 파일 스트리밍 파싱, 날짜별 기록 보기(3D 지형 위의 하루 지도 포함), 파일 내보내는 법 안내, 내보내기 저장 화면에서 이 앱을 저장 위치로 골라 곧바로 가져오기로 잇기, 다국어를 위한 구조(번역은 스토어 등록 뒤)
+- **0.2** — 백업 파일 만들기와 되살리기(쌓인 기록 전체를 파일 하나로 저장하고, 새 폰에서 그 파일로 복원. 저장할 곳은 사용자가 고른다), 지도 첫 로딩 표시, 쓰기 편하게 다듬기
+- **0.3** — 월별·연도별 요약과 많이 간 곳, 안정화, 처리방침, 비공개 시험, **스토어 등록**
+- **스토어 등록 뒤** — 구글 드라이브 자동 백업, 구조 개선과 사용성 향상, 나의 타임라인 스토리(글·사진)와 사진의 위치·바라본 방향, 번역. 공유는 개인정보·저장소·서버를 검토한 뒤 결정한다. 순서와 범위는 등록 뒤에 정한다.
 
 기획 문서는 [`docs/planning/`](docs/planning/README.md) 에 있다.
 

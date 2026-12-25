@@ -54,7 +54,7 @@ internal val MAP_DATA_LICENSES: List<Pair<Int, Int>> = listOf(
 )
 
 /**
- * 정보 화면(0.1-plan.md T8·T9): 버전, 데이터 처리 방식, **지도 고지(두 제공자와 그곳에 가는 것)**, 지도 자료 출처와 라이선스(지형 출처 전문·OSM 링크),
+ * 정보 화면(0.1-plan.md T8·T9): 버전, 「이 앱이 하는 일」 링크(T9d), 데이터 처리 방식, **지도 고지(두 제공자와 그곳에 가는 것)**, 지도 자료 출처와 라이선스(지형 출처 전문·OSM 링크),
  * 타일 캐시 지우기, 오픈소스 라이선스 목록, 「기기 안 데이터 전부 지우기」(확인 2단계).
  * [scrollToTerrain] 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 바로 스크롤한다.
  */
@@ -65,6 +65,7 @@ fun AboutScreen(
     onBack: () -> Unit,
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
+    onOpenWhatItDoes: () -> Unit,
 ) {
     val context = LocalContext.current
     val info = remember(context) {
@@ -82,6 +83,7 @@ fun AboutScreen(
         onBack = onBack,
         onClearTileCache = onClearTileCache,
         scrollToTerrain = scrollToTerrain,
+        onOpenWhatItDoes = onOpenWhatItDoes,
     )
 }
 
@@ -95,6 +97,7 @@ fun AboutContent(
     onBack: () -> Unit,
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
+    onOpenWhatItDoes: () -> Unit = {},
 ) {
     // 지우기 확인 단계: 0 = 닫힘, 1 = 첫 확인, 2 = 마지막 확인. 회전해도 남는다.
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -109,6 +112,7 @@ fun AboutContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.about_version, versionName, versionCode?.toString() ?: "?"), modifier = Modifier.testTag("about-version"))
+            OutlinedButton(onClick = onOpenWhatItDoes, modifier = Modifier.fillMaxWidth().testTag("about-what")) { Text(stringResource(R.string.what_title)) }
             HorizontalDivider()
             Text(stringResource(R.string.about_data_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.about_data_body))

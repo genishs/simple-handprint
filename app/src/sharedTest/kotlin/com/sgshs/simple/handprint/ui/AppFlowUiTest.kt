@@ -108,14 +108,14 @@ class AppFlowUiTest {
         waitForText(s(R.string.home_summary_title))
 
         // 7. 가져오기 이력: 방금 가져온 한 줄
-        rule.onNodeWithText(s(R.string.home_open_history)).performClick()
+        rule.onNodeWithText(s(R.string.home_open_history)).performScrollTo().performClick()
         waitForText(s(R.string.history_status_done))
         rule.onNodeWithText("from-another-app.json").assertIsDisplayed()
         back()
         waitForText(s(R.string.home_summary_title))
 
         // 8. 정보 → 전부 지우기(확인 두 번)
-        rule.onNodeWithText(s(R.string.home_open_about)).performClick()
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
         waitForTag("about-version")
         rule.onNodeWithTag("about-wipe").performScrollTo().performClick()
         waitForTag("wipe-step1-next")
@@ -144,7 +144,7 @@ class AppFlowUiTest {
     fun cancelingAtTheConfirmScreenReturnsToWhereTheUserWas() {
         rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
         waitForText(s(R.string.home_empty))
-        rule.onNodeWithText(s(R.string.home_open_about)).performClick()
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
         waitForTag("about-version")
 
         val source = BytesSource(synthBytes(SyntheticConfig(days = 3)).first, displayName = "x.json")
@@ -194,9 +194,45 @@ class AppFlowUiTest {
         back()
         waitForText(s(R.string.home_empty))
         // 입구 2: 기록이 없는 첫 화면의 버튼
-        rule.onNodeWithTag("home-empty-guide").performClick()
+        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
         waitForText(s(R.string.guide_title))
         back()
         waitForText(s(R.string.home_empty))
+    }
+
+    @Test
+    fun whatTheAppDoesOpensFromAllThreePlacesAndLeadsToTheExportGuide() {
+        rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+        waitForText(s(R.string.home_empty))
+
+        // 길 1: 빈 홈의 단추. 여기서 안내로 갔다가 뒤로 오면 설명 화면이다
+        rule.onNodeWithTag("home-empty-what").performScrollTo().performClick()
+        waitForTag("what-headline")
+        rule.onNodeWithTag("what-guide").performScrollTo().performClick()
+        waitForText(s(R.string.guide_title))
+        back()
+        waitForTag("what-guide")
+        back()
+        waitForText(s(R.string.home_empty))
+
+        // 길 2: 정보 화면
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
+        waitForTag("about-version")
+        rule.onNodeWithTag("about-what").performScrollTo().performClick()
+        waitForTag("what-headline")
+        back()
+        waitForTag("about-version")
+        back()
+        waitForText(s(R.string.home_empty))
+
+        // 길 3: 기록이 있는 홈
+        assertTrue(app.importEntry.submit(BytesSource(synthBytes(SyntheticConfig(days = 3)).first, displayName = "x.json")))
+        waitForText(s(R.string.result_title_done))
+        rule.onNodeWithText(s(R.string.import_ok)).performClick()
+        waitForTag("home-what")
+        rule.onNodeWithTag("home-what").performScrollTo().performClick()
+        waitForTag("what-headline")
+        back()
+        waitForText(s(R.string.home_summary_title))
     }
 }
