@@ -118,6 +118,11 @@ class HandprintApp : Application() {
             // 고친 행이 많으면 WAL 이 그만큼 자란다.
             if (changed > 0) database.checkpointTruncate()
         } catch (_: Throwable) {
+            // 공간이 모자라 실패했으면 되돌린 뒤에도 자란 WAL 이 남은 공간을 차지하고 있다.
+            try {
+                database.checkpointTruncate()
+            } catch (_: Throwable) {
+            }
         }
     }
 
