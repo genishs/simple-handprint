@@ -28,6 +28,7 @@ import com.sgshs.simple.handprint.data.VisitEntity
  *   그냥 넘기면 기록이 소리 없이 빠진다.
  * - 「폰에만 있는 기록」은 `처음의 행 수 − 파일의 키가 닿은 행 수`다. 닿은 행은 `rowid` 로 **한 번만** 센다
  *   (파일에 같은 키가 두 번 있어도 다른 행이 「파일에 있음」이 되지 않는다).
+ * - **앱이 다시 읽을 수 없는 행은 받지 않는다**([requireReadable]).
  *
  * **한 트랜잭션 안에서** 만들고 쓴다(처음의 행 수와 뒤의 조회가 같은 순간이어야 한다).
  */
@@ -83,6 +84,7 @@ internal class RestoreWalk(
 
     override fun onImports(batch: List<BackupImport>) {
         onBatch()
+        for (r in batch) requireReadable(r.id, r.status, r.sourceName, r.sha256, r.formatKind)
         if (!apply) return
         val dao = db.importRecordDao()
         for (r in batch) if (dao.get(r.id) == null) dao.insert(r.toEntity())
@@ -92,6 +94,7 @@ internal class RestoreWalk(
         onBatch()
         val dao = db.placeDao()
         for (p in batch) {
+            requireReadable(p.id, p.googlePlaceId, p.userLabel, p.sigunguCode, p.dongCode, p.boundaryVersion)
             googleIds[p.id] = p.googlePlaceId
             if (!apply) continue
             val local = dao.idOf(p.googlePlaceId)
@@ -104,6 +107,10 @@ internal class RestoreWalk(
         onBatch()
         val dao = db.visitDao()
         for (v in batch) {
+            requireReadable(
+                v.id, v.placeRef, v.semanticType, v.visibility, v.locationPrecision, v.sigunguCode, v.dongCode, v.boundaryVersion,
+                v.firstImportId, v.lastImportId,
+            )
             val row: Long? = if (apply) {
                 val entity = v.toEntity(v.placeRef?.let { localPlaceIds[it] ?: broken() })
                 if (dao.insertIgnore(entity) != -1L) null else dao.rowIdOf(v.startUtcMs, v.endUtcMs, v.hierarchyLevel) ?: broken()
@@ -133,6 +140,7 @@ internal class RestoreWalk(
         onBatch()
         val dao = db.activityDao()
         for (a in batch) {
+            requireReadable(a.id, a.mode, a.visibility, a.locationPrecision, a.firstImportId, a.lastImportId)
             val row: Long? = if (apply) {
                 if (dao.insertIgnore(a.toEntity()) != -1L) null else dao.rowIdOf(a.startUtcMs, a.endUtcMs) ?: broken()
             } else {
@@ -161,6 +169,7 @@ internal class RestoreWalk(
         onBatch()
         val dao = db.pathPointDao()
         for (p in batch) {
+            requireReadable(p.lastImportId)
             val row: Long? = if (apply) {
                 if (dao.insertIgnore(p.toEntity()) != -1L) null else dao.rowIdOf(p.timeUtcMs, p.latE7, p.lngE7) ?: broken()
             } else {
@@ -175,7 +184,26 @@ internal class RestoreWalk(
         }
     }
 
+    /**
+     * 안드로이드의 커서 창(2MB)보다 큰 행은 **넣을 수는 있어도 읽을 때 죽는다**(하루 화면·가져오기 이력·백업 만들기).
+     * 읽는 쪽의 상한(기록당 4MiB)은 그보다 커서 조작한 파일이 그런 행을 만들 수 있다. 상한은 **앱이 못 읽는 크기 쪽**에 둔다:
+     * 더 낮추면 「만들기」는 되는데 되살릴 수 없는 백업이 생긴다. 방문을 읽을 때 장소와 이어 읽으므로 두 행을 더해도 창에 들어가게 잡았다.
+     */
+    private fun requireReadable(vararg texts: String?) {
+        var chars = 0L
+        for (t in texts) chars += t?.length ?: 0
+        if (chars * 3 <= MAX_ROW_TEXT_BYTES) return // UTF-16 한 단위는 UTF-8 로 3바이트 이하다.
+        var bytes = 0L
+        for (t in texts) if (t != null) for (c in t) bytes += if (c < '\u0080') 1 else if (c < '\u0800' || c.isSurrogate()) 2 else 3
+        if (bytes > MAX_ROW_TEXT_BYTES) broken()
+    }
+
     private fun broken(): Nothing = throw BackupException(BackupErrorKind.BROKEN)
+
+    internal companion object {
+        /** 기록 하나의 글자 열을 UTF-8 로 더한 바이트의 상한. */
+        const val MAX_ROW_TEXT_BYTES = 960L * 1024
+    }
 }
 
 /** `rowid` 의 집합. 값 64개를 비트 하나씩으로 접어 담는다(점 30만 개가 낱말 5천 개 안팎). */

@@ -790,6 +790,36 @@ class RestoreRunnerTest {
         assertTrue(restore(preview(file, runner), runner) is RestoreOutcome.Done)
     }
 
+    /** 읽는 쪽은 기록당 4MiB 까지 받지만, 2MB 를 넘는 행은 넣고 나서 앱이 읽다 죽는다. 상한까지는 받고 넘으면 거절한다. */
+    @Test
+    fun rowsTooLargeForTheAppToReadBackAreRejected() {
+        fun fileWith(label: String, mode: String? = null): File {
+            val file = File(dir, "long.handprint")
+            file.outputStream().use { out ->
+                BackupWriter().write(out, BackupHeader(BACKUP_AT, "0", "o")) {
+                    places(listOf(BackupPlace("p", "G", 1, 2, label, false, null, null, null, 1, 2, null)))
+                    activities(listOf(backupActivityOf("a", t0).copy(mode = mode)))
+                }
+            }
+            return file
+        }
+        val limit = RestoreWalk.MAX_ROW_TEXT_BYTES.toInt()
+        // 장소의 다른 글자 열은 id "p"·googlePlaceId "G" 로 두 바이트다. 한글은 3바이트, 그림 글자(서러게이트 두 개)는 4바이트다.
+        val accepted = listOf("a".repeat(limit - 2), "가".repeat((limit - 2) / 3), "\uD83D\uDCCD".repeat((limit - 2) / 4), "a".repeat(600_000))
+        for (label in accepted) {
+            for (t in TABLES) phone.db.sql("DELETE FROM $t")
+            restoreOk(fileWith(label))
+            // 넣은 행을 앱의 조회로 다시 읽을 수 있다.
+            assertEquals(label, phone.db.placeDao().all().single().userLabel)
+        }
+
+        for (t in TABLES) phone.db.sql("DELETE FROM $t")
+        val rejected = listOf("a".repeat(limit - 1), "가".repeat((limit - 2) / 3 + 1), "\uD83D\uDCCD".repeat((limit - 2) / 4 + 1))
+        for (label in rejected) assertCheckFails(CheckOutcome.Failed(RestoreError.BROKEN), FileImportSource(fileWith(label)))
+        assertCheckFails(CheckOutcome.Failed(RestoreError.BROKEN), FileImportSource(fileWith("ok", mode = "M".repeat(limit))))
+        assertEquals(0L, phone.db.placeDao().count())
+    }
+
     /** `ZipFile` 은 CRC 를 보지 않는다. 목록의 CRC 와 manifest 가 어긋나면 읽는 쪽이 거절한다. */
     @Test
     fun aManifestThatDoesNotMatchItsChecksumIsRejected() {
