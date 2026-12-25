@@ -425,9 +425,30 @@ class RestoreRunnerTest {
     }
 
     @Test
-    fun aRecordDeletedOnThePhoneThatTheFileStillShowsIsInTheFile() {
+    fun aRecordDeletedOnThePhoneThatTheFileStillShowsCountsAsChanged() {
+        // 앱을 지우고 이 파일로 되살리면 지운 방문이 다시 보인다.
         val c = comparisonAfter { phone.db.sql("UPDATE visit SET deletedAt = 1") }
-        assertTrue(c.allPhoneRecordsInFile)
+        assertEquals(RecordCounts.ZERO, c.onlyOnPhone)
+        assertEquals(1L, c.changedOnPhone)
+        assertFalse(c.allPhoneRecordsInFile)
+    }
+
+    @Test
+    fun deletedOnBothSidesAtDifferentTimesIsTheSame() {
+        val c = comparisonAfter {
+            for (t in listOf("visit", "activity")) {
+                source.db.sql("UPDATE $t SET deletedAt = 1")
+                phone.db.sql("UPDATE $t SET deletedAt = 2")
+            }
+        }
+        assertEquals(RestoreComparison(RecordCounts.ZERO, RecordCounts.ZERO, 0), c)
+    }
+
+    @Test
+    fun aRecordDeletedOnlyInTheFileIsCountedOnceAsOnlyOnThePhone() {
+        val c = comparisonAfter { source.db.sql("UPDATE visit SET deletedAt = 1") }
+        assertEquals(RecordCounts(1, 0, 0), c.onlyOnPhone)
+        assertEquals(0L, c.changedOnPhone)
     }
 
     @Test
@@ -436,14 +457,175 @@ class RestoreRunnerTest {
             phone.db.sql("UPDATE visit SET semanticType = 'HOME'")
             phone.db.sql("UPDATE activity SET distanceMeters = 101.0")
         }
-        assertTrue("키는 모두 있다", c.allPhoneRecordsInFile)
+        assertEquals("키는 모두 있다", RecordCounts.ZERO, c.onlyOnPhone)
         assertEquals(2L, c.changedOnPhone)
+        assertFalse(c.allPhoneRecordsInFile)
     }
 
     @Test
     fun aDifferentPlaceForTheSameVisitCountsAsChanged() {
         val c = comparisonAfter { phone.db.sql("UPDATE place SET googlePlaceId = 'SYNTH_moved'") }
         assertEquals(1L, c.changedOnPhone)
+    }
+
+    /**
+     * 백업을 만든 뒤 폰의 기록이 [change] 로 바뀌면: 문장이 거짓이고 되살려도 「마지막 백업」 날짜가 그대로다.
+     * 새 백업을 만들면 둘 다 돌아온다.
+     */
+    private fun assertTheOldFileIsNoLongerABackup(change: () -> Unit) {
+        commonRecords(source, "s")
+        commonRecords(phone, "p")
+        change()
+        MetaStore(phone.db).put(MetaStore.LAST_BACKUP_AT, "5")
+        val runner = runner()
+
+        val old = preview(backup(), runner)
+        val c = old.comparison!!
+        assertEquals(RecordCounts.ZERO, c.onlyInFile)
+        assertEquals(RecordCounts.ZERO, c.onlyOnPhone)
+        assertEquals(1L, c.changedOnPhone)
+        assertFalse(c.allPhoneRecordsInFile)
+        val done = restore(old, runner) as RestoreOutcome.Done
+        assertFalse(done.result.backupDateRecorded)
+        assertEquals("5", meta(phone, MetaStore.LAST_BACKUP_AT))
+
+        val fresh = preview(backup(phone, name = "fresh"), runner)
+        assertEquals(0L, fresh.comparison!!.changedOnPhone)
+        assertTrue(fresh.comparison!!.allPhoneRecordsInFile)
+        assertTrue((restore(fresh, runner) as RestoreOutcome.Done).result.backupDateRecorded)
+        assertEquals(BACKUP_AT.toString(), meta(phone, MetaStore.LAST_BACKUP_AT))
+    }
+
+    @Test
+    fun aVisitWithAnotherValueMakesTheFileNoLongerABackup() =
+        assertTheOldFileIsNoLongerABackup { phone.db.sql("UPDATE visit SET semanticType = 'HOME'") }
+
+    @Test
+    fun anActivityWithAnotherValueMakesTheFileNoLongerABackup() =
+        assertTheOldFileIsNoLongerABackup { phone.db.sql("UPDATE activity SET mode = 'CYCLING'") }
+
+    @Test
+    fun aVisitThatOnlyPointsAtAnotherPlaceMakesTheFileNoLongerABackup() = assertTheOldFileIsNoLongerABackup {
+        place(phone, "p-other", "SYNTH_other")
+        phone.db.sql("UPDATE visit SET placeRef = 'p-other'")
+    }
+
+    @Test
+    fun aVisitWhosePlaceGotANameMakesTheFileNoLongerABackup() =
+        assertTheOldFileIsNoLongerABackup { phone.db.sql("UPDATE place SET userLabel = 'synthetic name'") }
+
+    /**
+     * 표의 **모든 열**을 하나씩 바꿔 본다. 세지 않는 열은 여기 적힌 것뿐이다: 열이 늘면 「다름」에 들어야 통과한다.
+     */
+    @Test
+    fun everyValueColumnCountsAndOnlyTheListedColumnsDoNot() {
+        // 키 열은 바꾸면 다른 기록이 된다. 현지 날짜는 파일에 없고 다시 계산한다.
+        val ignored = mapOf(
+            "visit" to setOf(
+                "id", "startUtcMs", "endUtcMs", "hierarchyLevel", "startLocalDate", "endLocalDate",
+                "firstImportId", "lastImportId", "createdAt", "updatedAt",
+            ),
+            "activity" to setOf("id", "startUtcMs", "endUtcMs", "startLocalDate", "endLocalDate", "firstImportId", "lastImportId", "createdAt", "updatedAt"),
+            // 장소의 id 는 방문이 가리키므로 여기서는 바꾸지 않는다. 대표 좌표는 방문의 좌표를 따라가는 값이다.
+            "place" to setOf("id", "latE7", "lngE7", "createdAt", "updatedAt"),
+        )
+        commonRecords(source, "s")
+        commonRecords(phone, "p")
+        place(phone, "p-other", "SYNTH_other")
+        val file = backup()
+        val runner = runner()
+        fun changed() = preview(file, runner).comparison!!.changedOnPhone
+        assertEquals(0L, changed())
+
+        for ((table, skip) in ignored) {
+            val where = if (table == "place") " WHERE id = 'p-p'" else ""
+            val original = phone.db.rows("SELECT * FROM $table$where").single()
+            assertTrue("$table: 없는 열을 적었다", original.keys.containsAll(skip))
+            for ((column, value) in original) {
+                if (column == "id") continue
+                val other: Any = when {
+                    column == "placeRef" -> "p-other"
+                    column == "googlePlaceId" -> "SYNTH_renamed"
+                    // 장소의 isSensitive(0 → 1)와 빈 칸(→ 1)을 함께 다룬다.
+                    value == null -> 1
+                    value is Long -> value + 1
+                    value is Double -> value + 1.0
+                    else -> "$value-x"
+                }
+                phone.db.sql("UPDATE $table SET $column = ?$where", other)
+                // 키 열을 바꾸면 다른 기록(「폰에만 있음」)이라 여기서도 0 이다.
+                assertEquals("$table.$column", if (column in skip) 0L else 1L, changed())
+                phone.db.sql("UPDATE $table SET $column = ?$where", value)
+            }
+        }
+        assertEquals(0L, changed())
+    }
+
+    /**
+     * 갓 만든 백업에서는 어떤 값이든 「다름」이 나오지 않는다: 만든 폰에서도, 그 파일을 되살린 새 폰에서도, 새 폰이 다시 만든 파일을 옛 폰에서 열어도.
+     */
+    @Test
+    fun aFreshBackupOfRandomValuesHasNoChangedRecords() {
+        for (seed in 0 until 25) {
+            for (env in listOf(source, phone)) for (t in TABLES) env.db.sql("DELETE FROM $t")
+            randomRecords(source, Random(seed))
+            val file = backup(name = "fresh$seed")
+
+            fun assertSame(label: String, f: File, on: ImportEnv) {
+                val runner = runner(on, batchSize = 1 + seed % 9)
+                val preview = preview(f, runner)
+                val c = preview.comparison!!
+                assertEquals("seed $seed $label", RestoreComparison(RecordCounts.ZERO, RecordCounts.ZERO, 0), c)
+                val done = restore(preview, runner) as RestoreOutcome.Done
+                assertTrue("seed $seed $label", done.result.backupDateRecorded)
+            }
+            assertSame("만든 폰", file, source)
+            restoreOk(file)
+            assertSame("새 폰", file, phone)
+            assertSame("새 폰이 다시 만든 파일을 옛 폰에서", backup(phone, name = "again$seed"), source)
+        }
+    }
+
+    private fun randomRecords(env: ImportEnv, random: Random) {
+        fun <T> pick(vararg values: T): T = values[random.nextInt(values.size)]
+        fun text() = pick(null, "", "UNKNOWN", "HOME", "우리 집 🏠", "따옴표 \" \\ }", "a\nb\tc", "\u0001", "private")
+        fun required() = text() ?: "x"
+        fun int() = pick(0, 1, -1, Int.MAX_VALUE, Int.MIN_VALUE, random.nextInt())
+        fun real(): Double? = pick(null, 0.0, -0.0, 1.0, 0.1, -2.5, 1e-310, Double.MIN_VALUE, Double.MAX_VALUE, 1234.5678901234567, random.nextDouble())
+        fun time() = pick(0L, 1L, -1L, Long.MAX_VALUE, random.nextLong())
+        fun maybeTime(): Long? = if (random.nextInt(3) == 0) time() else null
+        fun offset() = pick(0, 540, -600, 345, 840, -720)
+
+        val places = List(4) { "place-$it" }
+        for ((i, id) in places.withIndex()) {
+            env.db.sql(
+                "INSERT INTO place (id,googlePlaceId,latE7,lngE7,userLabel,isSensitive,sigunguCode,dongCode,boundaryVersion,createdAt,updatedAt,deletedAt) " +
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                id, "SYNTH_${i}_${required()}", int(), int(), text(), random.nextInt(2), text(), text(), text(), time(), time(), maybeTime(),
+            )
+        }
+        repeat(12) { i ->
+            val start = t0 + i * 2 * hour
+            val startOffset = offset()
+            val endOffset = offset()
+            env.db.sql(
+                "INSERT INTO visit (id,startUtcMs,endUtcMs,hierarchyLevel,startOffsetMin,endOffsetMin,startLocalDate,endLocalDate,placeRef,latE7,lngE7," +
+                    "semanticType,probability,candidateProbability,visibility,locationPrecision,sigunguCode,dongCode,boundaryVersion," +
+                    "firstImportId,lastImportId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "v$i", start, start + hour, pick(-1, 0, 1), startOffset, endOffset, date(start, startOffset), date(start + hour, endOffset),
+                pick(null, *places.toTypedArray()), int(), int(), text(), real(), real(), required(), required(), text(), text(), text(),
+                "i", "j", time(), time(), maybeTime(),
+            )
+            env.db.sql(
+                "INSERT INTO activity (id,startUtcMs,endUtcMs,startOffsetMin,endOffsetMin,startLocalDate,endLocalDate,startLatE7,startLngE7,endLatE7,endLngE7," +
+                    "distanceMeters,mode,modeProbability,probability,parkingLatE7,parkingLngE7,parkingUtcMs,visibility,locationPrecision," +
+                    "firstImportId,lastImportId,createdAt,updatedAt,deletedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "a$i", start, start + hour, startOffset, endOffset, date(start, startOffset), date(start + hour, endOffset),
+                int(), int(), int(), int(), real(), text(), real(), real(), pick(null, int()), pick(null, int()), maybeTime(),
+                required(), required(), "i", "j", time(), time(), maybeTime(),
+            )
+            point(env, start + 10, lat = int(), lng = int(), offset = offset())
+        }
     }
 
     /** 같은 키를 두 번 담은(정상 앱이 못 만드는) 파일이 폰에만 있는 다른 기록을 가리면 안 된다. */
@@ -486,6 +668,23 @@ class RestoreRunnerTest {
         val result = restoreOk(file)
         assertEquals(RecordCounts(1, 0, 0), result.added)
         assertFalse(result.backupDateRecorded)
+    }
+
+    /** 방금 이 되살리기가 넣은 행은 「바뀐 기록」으로 견주지 않는다(파일 안 키 겹침의 두 값이 달라도). */
+    @Test
+    fun aDifferingDuplicateOfARowAddedByThisRestoreIsNotAChangedRecord() {
+        visit(phone, "mine", t0)
+        visit(source, "mine-too", t0)
+        val mine = backupVisitOf("mine-too", t0).copy(latE7 = 375_663_000, lngE7 = 1_269_779_000, probability = 0.5)
+        val file = File(dir, "twice.handprint")
+        file.outputStream().use { out ->
+            BackupWriter().write(out, BackupHeader(BACKUP_AT, "0", "o")) {
+                visits(listOf(mine, backupVisitOf("x", t0 + 5 * hour), backupVisitOf("y", t0 + 5 * hour).copy(semanticType = "HOME")))
+            }
+        }
+        val result = restoreOk(file)
+        assertEquals(RecordCounts(1, 0, 0), result.added)
+        assertTrue(result.backupDateRecorded)
     }
 
     private fun backupVisitOf(id: String, start: Long, placeRef: String? = null) = BackupVisit(

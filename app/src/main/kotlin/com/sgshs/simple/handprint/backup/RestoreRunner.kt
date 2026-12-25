@@ -295,8 +295,8 @@ class RestoreRunner internal constructor(
             meta.put(MetaEntity(MetaStore.OWNER_ID, owner))
             meta.putIfAbsent(MetaEntity(MetaStore.DB_CREATED_AT, now.toString()))
         }
-        // 폰에만 있는 기록이 없으면 이 파일이 곧 이 폰의 백업이다. 시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 지금을 넘기지 않는다.
-        val complete = walk.onlyOnPhone().total == 0L
+        // 폰에만 있는 기록도 값이 다른 기록도 없으면 이 파일이 곧 이 폰의 백업이다. 시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 지금을 넘기지 않는다.
+        val complete = walk.comparison().allPhoneRecordsInFile
         if (complete) {
             val made = minOf(manifest.createdAtUtcMs, now)
             val known = MetaStore(db).lastBackupAt()

@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.data
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -97,6 +98,9 @@ interface PlaceDao {
     @Query("SELECT id FROM place WHERE googlePlaceId = :googlePlaceId")
     fun idOf(googlePlaceId: String): String?
 
+    @Query("SELECT * FROM place WHERE googlePlaceId = :googlePlaceId")
+    fun byGoogleId(googlePlaceId: String): PlaceEntity?
+
     @Query("UPDATE place SET latE7 = :latE7, lngE7 = :lngE7, updatedAt = :now WHERE id = :id")
     fun updateCoords(id: String, latE7: Int, lngE7: Int, now: Long)
 
@@ -105,6 +109,11 @@ interface PlaceDao {
 
     @Query("SELECT COUNT(*) FROM place")
     fun count(): Long
+}
+
+/** [VisitDao.withPlaceByRowId] 의 결과: 방문의 모든 열과 그 방문이 가리키는 장소의 `googlePlaceId`. */
+class VisitWithPlace(@Embedded val visit: VisitEntity, val googlePlaceId: String?) {
+    override fun toString() = "VisitWithPlace(<redacted>)"
 }
 
 /** [VisitDao.find] 의 결과: 값 비교에 필요한 열과 `lastImportId`·`deletedAt`. `placeId` 는 `place.googlePlaceId` 다. */
@@ -154,6 +163,10 @@ interface VisitDao {
     /** 합치기 키로 행의 `rowid` 를 찾는다(백업 확인·되살리기: 「이 폰에 있는가」). */
     @Query("SELECT rowid FROM visit WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level")
     fun rowIdOf(s: Long, e: Long, level: Int): Long?
+
+    /** [rowIdOf] 로 찾은 행 전부(백업의 값과 견준다). */
+    @Query("SELECT v.*, p.googlePlaceId AS googlePlaceId FROM visit v LEFT JOIN place p ON p.id = v.placeRef WHERE v.rowid = :rowId")
+    fun withPlaceByRowId(rowId: Long): VisitWithPlace?
 
     @Query("SELECT MAX(rowid) FROM visit")
     fun maxRowId(): Long?
@@ -270,6 +283,9 @@ interface ActivityDao {
     /** [VisitDao.rowIdOf] 와 같다. */
     @Query("SELECT rowid FROM activity WHERE startUtcMs = :s AND endUtcMs = :e")
     fun rowIdOf(s: Long, e: Long): Long?
+
+    @Query("SELECT * FROM activity WHERE rowid = :rowId")
+    fun byRowId(rowId: Long): ActivityEntity?
 
     @Query("SELECT MAX(rowid) FROM activity")
     fun maxRowId(): Long?

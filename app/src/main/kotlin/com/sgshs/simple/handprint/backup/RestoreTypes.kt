@@ -41,11 +41,15 @@ data class RecordCounts(val visits: Long, val activities: Long, val pathPoints: 
  * @property onlyInFile 이 파일에만 있는 기록(N). 되살리면 더해진다.
  * @property onlyOnPhone 이 폰에만 있는 기록(M). 폰에는 보이는데 파일에는 지움 표시로만 있는 기록도 여기에 센다.
  * @property changedOnPhone 키는 파일에도 있지만 **값이 다른** 방문·이동의 수. 되살리기는 폰의 값을 둔다.
- *   이 파일로 새 폰에 되살리면 폰의 지금 값이 아니라 파일의 값이 된다.
+ *   이 파일로 새 폰에 되살리면 폰의 지금 값이 아니라 파일의 값이 된다. 폰에서 지웠는데 파일에는 남아 있는 것,
+ *   가리키는 장소나 그 장소에 붙인 값이 다른 방문도 여기에 센다.
  */
 data class RestoreComparison(val onlyInFile: RecordCounts, val onlyOnPhone: RecordCounts, val changedOnPhone: Long) {
-    /** 「이 폰의 기록이 모두 이 파일에 있습니다」를 보일 수 있는가(폰의 모든 방문·이동·경로 점의 키가 파일에 있다). */
-    val allPhoneRecordsInFile: Boolean get() = onlyOnPhone.total == 0L
+    /**
+     * 「이 폰의 기록이 모두 이 파일에 있습니다」를 보일 수 있는가: 폰의 모든 방문·이동·경로 점이 파일에 있고 값도 같다.
+     * 사용자는 이 말을 믿고 앱을 지운다. 되살리기가 「마지막 백업」 날짜를 적는 조건도 이 값이다.
+     */
+    val allPhoneRecordsInFile: Boolean get() = onlyOnPhone.total == 0L && changedOnPhone == 0L
 }
 
 /**
@@ -115,7 +119,8 @@ sealed interface CheckOutcome {
  *
  * @property added 더한 건수.
  * @property alreadyThere 이미 있어서 그대로 둔 건수.
- * @property backupDateRecorded 이 폰에만 있는 기록이 없어 「마지막 백업」 날짜를 이 파일의 것으로 맞췄다(이미 더 늦은 값이 있으면 그대로 뒀다).
+ * @property backupDateRecorded 이 폰에만 있거나 값이 다른 기록이 없어([RestoreComparison.allPhoneRecordsInFile]) 「마지막 백업」 날짜를
+ *   이 파일의 것으로 맞췄다(이미 더 늦은 값이 있으면 그대로 뒀다).
  */
 data class RestoreResult(val added: RecordCounts, val alreadyThere: RecordCounts, val backupDateRecorded: Boolean)
 

@@ -8,9 +8,6 @@ import com.sgshs.simple.handprint.core.backup.BackupPathPoint
 import com.sgshs.simple.handprint.core.backup.BackupPlace
 import com.sgshs.simple.handprint.core.backup.BackupSink
 import com.sgshs.simple.handprint.core.backup.BackupVisit
-import com.sgshs.simple.handprint.core.merge.sameValue
-import com.sgshs.simple.handprint.core.parse.Activity
-import com.sgshs.simple.handprint.core.parse.Visit
 import com.sgshs.simple.handprint.core.time.LocalDates
 import com.sgshs.simple.handprint.data.ActivityEntity
 import com.sgshs.simple.handprint.data.AppDatabase
@@ -23,6 +20,8 @@ import com.sgshs.simple.handprint.data.VisitEntity
  * 백업 파일의 기록을 훑으며 폰의 기록과 **합치기 키**로 맞춰 본다. [apply] 면 폰에 없는 것을 넣는다.
  * 미리 보기와 되살리기가 같은 코드를 써서 「더해지는 것」·「폰에만 있는 것」의 판정이 어긋나지 않는다.
  *
+ * - **「바뀐 기록」**: 시작할 때 폰에 있던 방문·이동 가운데 파일에도 키가 있는데 [content] 가 다른 것. 방문은 가리키는 장소
+ *   (`googlePlaceId`)와 그 장소의 [content] 도 본다. [apply] 여도 센다(「마지막 백업」 날짜를 적을지가 여기에 달렸다).
  * - **이미 있는 행은 읽기만 한다.** `UPDATE`·`REPLACE`·삭제가 여기에는 없다.
  * - `INSERT OR IGNORE` 의 -1 은 키 겹침일 수도 `id` 겹침일 수도 있다: 키로 다시 찾아 있으면 「이미 있음」, 없으면 [BackupErrorKind.BROKEN].
  *   그냥 넘기면 기록이 소리 없이 빠진다.
@@ -63,7 +62,13 @@ internal class RestoreWalk(
     private var visitsThere = 0L
     private var activitiesThere = 0L
     private var pointsThere = 0L
-    private var changed = 0L
+
+    // 「바뀐 기록」. 파일에 같은 키가 두 번 있어도 한 행은 한 번만 센다.
+    private val changedVisits = RowIdSet()
+    private val changedActivities = RowIdSet()
+
+    /** 폰의 장소와 [content] 가 다른 파일의 장소 id. */
+    private val changedPlaces = HashSet<String>()
 
     /** 시작할 때 폰에 방문·이동·경로 점이 하나도 없었다. */
     val phoneWasEmpty: Boolean get() = visitsBefore + activitiesBefore + pointsBefore == 0L
@@ -80,7 +85,7 @@ internal class RestoreWalk(
         pointsBefore - matchedPoints.size,
     )
 
-    fun comparison() = RestoreComparison(added(), onlyOnPhone(), changed)
+    fun comparison() = RestoreComparison(added(), onlyOnPhone(), changedVisits.size + changedActivities.size)
 
     override fun onImports(batch: List<BackupImport>) {
         onBatch()
@@ -96,8 +101,11 @@ internal class RestoreWalk(
         for (p in batch) {
             requireReadable(p.id, p.googlePlaceId, p.userLabel, p.sigunguCode, p.dongCode, p.boundaryVersion)
             googleIds[p.id] = p.googlePlaceId
+            // 견줄 방문이 없는 폰의 확인에서는 장소를 찾을 일이 없다.
+            val mine = if (apply || visitsBefore > 0L) dao.byGoogleId(p.googlePlaceId) else null
+            if (mine != null && mine.content() != p.toEntity().content()) changedPlaces.add(p.id)
             if (!apply) continue
-            val local = dao.idOf(p.googlePlaceId)
+            val local = mine?.id
                 ?: if (dao.insertIgnore(p.toEntity()) != -1L) p.id else dao.idOf(p.googlePlaceId) ?: broken()
             localPlaceIds[p.id] = local
         }
@@ -123,16 +131,13 @@ internal class RestoreWalk(
             }
             visitsThere++
             if (row > lastVisitRow) continue
-            val found = dao.find(v.startUtcMs, v.endUtcMs, v.hierarchyLevel) ?: broken()
-            // 폰에는 보이는데 파일에는 지운 것으로 있으면, 이 파일로는 되살려도 안 보인다 → 「파일에 있음」으로 치지 않는다.
-            if (found.deletedAt != null || v.deletedAt == null) matchedVisits.add(row)
-            if (!apply) {
-                val file = Visit(
-                    v.startUtcMs, v.endUtcMs, v.startOffsetMin, v.endOffsetMin, found.startLocalDate, found.endLocalDate, v.hierarchyLevel,
-                    v.placeRef?.let { googleIds[it] }, v.latE7, v.lngE7, v.semanticType, v.probability, v.candidateProbability,
-                )
-                if (!found.toVisit(file).sameValue(file)) changed++
-            }
+            val mine = dao.withPlaceByRowId(row) ?: broken()
+            // 폰에는 보이는데 파일에는 지운 것으로 있으면, 이 파일로는 되살려도 안 보인다 → 「파일에 있음」으로 치지 않는다(「폰에만 있음」).
+            if (mine.visit.deletedAt == null && v.deletedAt != null) continue
+            matchedVisits.add(row)
+            // 장소는 행의 id 가 설치마다 다를 수 있어 `googlePlaceId` 로 견준다. 그래서 `placeRef` 열은 폰의 것으로 맞춰 놓고 본다.
+            val samePlace = mine.googlePlaceId == v.placeRef?.let { googleIds[it] } && v.placeRef !in changedPlaces
+            if (!samePlace || mine.visit.content() != v.toEntity(mine.visit.placeRef).content()) changedVisits.add(row)
         }
     }
 
@@ -152,16 +157,10 @@ internal class RestoreWalk(
             }
             activitiesThere++
             if (row > lastActivityRow) continue
-            val found = dao.find(a.startUtcMs, a.endUtcMs) ?: broken()
-            if (found.deletedAt != null || a.deletedAt == null) matchedActivities.add(row)
-            if (!apply) {
-                val file = Activity(
-                    a.startUtcMs, a.endUtcMs, a.startOffsetMin, a.endOffsetMin, found.startLocalDate, found.endLocalDate,
-                    a.startLatE7, a.startLngE7, a.endLatE7, a.endLngE7, a.distanceMeters, a.mode, a.modeProbability, a.probability,
-                    a.parkingLatE7, a.parkingLngE7, a.parkingUtcMs,
-                )
-                if (!found.toActivity(file).sameValue(file)) changed++
-            }
+            val mine = dao.byRowId(row) ?: broken()
+            if (mine.deletedAt == null && a.deletedAt != null) continue
+            matchedActivities.add(row)
+            if (mine.content() != a.toEntity().content()) changedActivities.add(row)
         }
     }
 
@@ -222,6 +221,25 @@ internal class RowIdSet {
         size++
     }
 }
+
+// ---- 「값이 같은가」 ----
+// 행을 통째로 견주고, 보지 않는 열만 같게 만든다: 열이 늘면 따로 고치지 않아도 「다름」에 든다(지운 뒤 되살렸을 때 잃는 것이 없는 쪽).
+// 보지 않는 것은 행의 이름표(`id`)·가져오기 번호·만든/고친 시각·다시 계산하는 현지 날짜다. 지움 표시는 **지웠는가**만 본다.
+// 실수의 `+ 0.0` 은 `-0.0` 을 `0.0` 으로 본다(SQLite 는 정수꼴 실수의 부호를 잃는다).
+
+private fun VisitEntity.content() = copy(
+    id = "", firstImportId = "", lastImportId = "", createdAt = 0, updatedAt = 0, startLocalDate = 0, endLocalDate = 0,
+    deletedAt = deletedAt?.let { 0L }, probability = probability?.plus(0.0), candidateProbability = candidateProbability?.plus(0.0),
+)
+
+private fun ActivityEntity.content() = copy(
+    id = "", firstImportId = "", lastImportId = "", createdAt = 0, updatedAt = 0, startLocalDate = 0, endLocalDate = 0,
+    deletedAt = deletedAt?.let { 0L }, distanceMeters = distanceMeters?.plus(0.0),
+    modeProbability = modeProbability?.plus(0.0), probability = probability?.plus(0.0),
+)
+
+/** 장소의 대표 좌표는 「마지막으로 본 방문의 좌표」라 보지 않는다(방문의 좌표는 방문에서 견준다). */
+private fun PlaceEntity.content() = copy(id = "", latE7 = 0, lngE7 = 0, createdAt = 0, updatedAt = 0, deletedAt = deletedAt?.let { 0L })
 
 // ---- 파일의 기록 → DB 행. 모든 열을 옮긴다. 파일에 없는 열(현지 날짜·원본 사본 이름)은 여기서 만든다. ----
 
