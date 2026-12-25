@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.data
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -14,6 +15,20 @@ import com.sgshs.simple.handprint.core.parse.Visit
  * `INSERT OR IGNORE` 는 들어갔으면 rowid, 키가 겹쳐 무시됐으면 -1 을 돌려 준다.
  */
 
+/*
+ * 백업이 표를 rowid 로 끊어 읽을 때의 한 행(`pageAfter`): [rowId] 는 다음 묶음의 시작점이다.
+ * 표 전체를 리스트로 올리는 `all()` 은 큰 자료에서 힙을 넘긴다.
+ */
+class ImportRecordRow(val rowId: Long, @Embedded val row: ImportRecordEntity)
+
+class PlaceRow(val rowId: Long, @Embedded val row: PlaceEntity)
+
+class VisitRow(val rowId: Long, @Embedded val row: VisitEntity)
+
+class ActivityRow(val rowId: Long, @Embedded val row: ActivityEntity)
+
+class PathPointRow(val rowId: Long, @Embedded val row: PathPointEntity)
+
 @Dao
 interface MetaDao {
     @Query("SELECT value FROM meta WHERE `key` = :key")
@@ -21,6 +36,10 @@ interface MetaDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun putIfAbsent(row: MetaEntity): Long
+
+    /** 있으면 값을 바꾼다. `meta` 는 키·값뿐이라 지웠다 다시 넣어도 잃는 것이 없다. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun put(row: MetaEntity)
 
     @Query("SELECT COUNT(*) FROM meta")
     fun count(): Long
@@ -58,6 +77,9 @@ interface ImportRecordDao {
     @Query("SELECT COUNT(*) FROM import_record")
     fun count(): Long
 
+    @Query("SELECT rowid AS rowId, * FROM import_record WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun pageAfter(afterRowId: Long, limit: Int): List<ImportRecordRow>
+
     /** 가져오기 이력(화면): 최근 것이 먼저. 같은 시각이면 나중에 쓴 것이 먼저. */
     @Query("SELECT * FROM import_record ORDER BY startedAt DESC, rowid DESC")
     fun newestFirst(): List<ImportRecordEntity>
@@ -78,6 +100,9 @@ interface PlaceDao {
 
     @Query("UPDATE place SET latE7 = :latE7, lngE7 = :lngE7, updatedAt = :now WHERE id = :id")
     fun updateCoords(id: String, latE7: Int, lngE7: Int, now: Long)
+
+    @Query("SELECT rowid AS rowId, * FROM place WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun pageAfter(afterRowId: Long, limit: Int): List<PlaceRow>
 
     @Query("SELECT * FROM place ORDER BY rowid")
     fun all(): List<PlaceEntity>
@@ -112,6 +137,13 @@ class VisitFound(
 
 @Dao
 interface VisitDao {
+    @Query("SELECT rowid AS rowId, * FROM visit WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun pageAfter(afterRowId: Long, limit: Int): List<VisitRow>
+
+    /** 있는 장소를 가리키는 방문 수. 백업에서 `placeRef` 가 빠지지 않았는지 견준다. */
+    @Query("SELECT COUNT(*) FROM visit WHERE placeRef IN (SELECT id FROM place)")
+    fun countWithPlace(): Long
+
     /** 방문 삽입 전 선검사: 키가 이미 있으면 `place` 행을 만들지 않고 돌아간다(orphan place 방지). [insertIgnore] 의 IGNORE 는 이것을 빠져나온 경우를 위한 안전망이다. */
     @Query("SELECT EXISTS(SELECT 1 FROM visit WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level)")
     fun exists(s: Long, e: Long, level: Int): Boolean
@@ -210,6 +242,9 @@ class ActivityFound(
 
 @Dao
 interface ActivityDao {
+    @Query("SELECT rowid AS rowId, * FROM activity WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun pageAfter(afterRowId: Long, limit: Int): List<ActivityRow>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertIgnore(row: ActivityEntity): Long
 
@@ -296,6 +331,9 @@ interface PathPointDao {
      */
     @Query("SELECT timeUtcMs, latE7, lngE7, offsetMin AS offsetMinutes, localDate FROM path_point WHERE localDate = :date ORDER BY timeUtcMs, rowid")
     fun onDate(date: Int): List<PathPoint>
+
+    @Query("SELECT rowid AS rowId, * FROM path_point WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun pageAfter(afterRowId: Long, limit: Int): List<PathPointRow>
 
     @Query("SELECT * FROM path_point ORDER BY rowid")
     fun all(): List<PathPointEntity>
