@@ -29,6 +29,9 @@ internal object Routes {
     /** 내보내기 안내(구글 타임라인에서 파일을 내보내는 법). 홈의 링크·빈 홈의 버튼에서 온다. */
     const val EXPORT_GUIDE = "export-guide"
 
+    /** 「이 앱이 하는 일」(T9d). 홈(빈 홈의 버튼·기록이 있는 홈의 링크)과 정보 화면에서 온다. */
+    const val WHAT_IT_DOES = "what-it-does"
+
     /** 정보. 인자 `terrain=1` 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 스크롤한다. */
     const val ABOUT = "about?terrain={terrain}"
     const val ABOUT_PLAIN = "about?terrain=0"
@@ -65,6 +68,7 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
+                onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
             )
         }
         composable(Routes.CALENDAR) {
@@ -88,6 +92,9 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }
         composable(Routes.EXPORT_GUIDE) { ExportGuideScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.WHAT_IT_DOES) {
+            WhatItDoesScreen(onBack = { nav.popBackStack() }, onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) })
+        }
         composable(Routes.SETTINGS) { SettingsScreen(settings = app.mapSettings, onBack = { nav.popBackStack() }) }
         composable(
             Routes.ABOUT,
@@ -99,6 +106,7 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit) {
                 onBack = { nav.popBackStack() },
                 onClearTileCache = { withContext(Dispatchers.IO) { app.mapCaches.clearMapCaches() } },
                 scrollToTerrain = backStack.arguments?.getInt("terrain") == 1,
+                onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
             )
         }
         composable(Routes.IMPORT) {

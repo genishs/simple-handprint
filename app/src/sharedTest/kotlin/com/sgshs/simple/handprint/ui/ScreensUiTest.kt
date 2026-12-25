@@ -36,6 +36,7 @@ import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.MergeCounts
 import com.sgshs.simple.handprint.importer.UtcRange
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -252,8 +253,8 @@ class ScreensUiTest {
 
     // ---- 홈 ----
 
-    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}, onGuide: () -> Unit = {}) {
-        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout, onGuide) } }
+    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}, onGuide: () -> Unit = {}, onWhat: () -> Unit = {}) {
+        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout, onGuide, onWhat) } }
     }
 
     private fun record(id: String = "r1", status: String = "DONE", format: String? = "DEVICE_EXPORT", name: String? = "my-export.json") = ImportRecordEntity(
@@ -270,11 +271,11 @@ class ScreensUiTest {
         var about = 0
         home(Load.Ready(Overview(0, 0, 0, null, null, null)), { picked++ }, { cal++ }, { hist++ }, { settings++ }, { about++ })
         rule.onNodeWithText(s(R.string.home_empty)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.import_pick_file)).performClick()
-        rule.onNodeWithText(s(R.string.home_open_calendar)).performClick()
-        rule.onNodeWithText(s(R.string.home_open_history)).performClick()
-        rule.onNodeWithText(s(R.string.home_open_settings)).performClick()
-        rule.onNodeWithText(s(R.string.home_open_about)).performClick()
+        rule.onNodeWithText(s(R.string.import_pick_file)).performScrollTo().performClick()
+        rule.onNodeWithText(s(R.string.home_open_calendar)).performScrollTo().performClick()
+        rule.onNodeWithText(s(R.string.home_open_history)).performScrollTo().performClick()
+        rule.onNodeWithText(s(R.string.home_open_settings)).performScrollTo().performClick()
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
         assertEquals(listOf(1, 1, 1, 1, 1), listOf(picked, cal, hist, settings, about))
     }
 
@@ -292,8 +293,8 @@ class ScreensUiTest {
     fun theEmptyHomePointsToTheGuideWithItsOwnButtonToo() {
         var guide = 0
         home(Load.Ready(Overview(0, 0, 0, null, null, null)), onGuide = { guide++ })
-        rule.onNodeWithText(s(R.string.home_empty_guide_hint)).assertIsDisplayed()
-        rule.onNodeWithTag("home-empty-guide").performClick()
+        rule.onNodeWithText(s(R.string.home_empty_guide_hint)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
         assertEquals(1, guide)
         rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
         assertEquals(2, guide)
@@ -501,6 +502,42 @@ class ScreensUiTest {
     }
 
     // ---- 정보·전부 지우기 ----
+
+    @Test
+    fun theEmptyHomeIntroducesTheAppAndKeepsTheExportGuideAsTheMainButton() {
+        var what = 0
+        var guide = 0
+        home(Load.Ready(Overview(0, 0, 0, null, null, null)), onGuide = { guide++ }, onWhat = { what++ })
+        rule.onNodeWithText(s(R.string.what_headline)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("home-empty-what").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.home_what_button)).performClick()
+        assertEquals(1, what)
+        assertEquals("설명 단추는 안내를 열지 않는다", 0, guide)
+        // 순서: 「내보내는 법 보기」가 설명 단추보다 위에 있다
+        val guideTop = rule.onNodeWithTag("home-empty-guide").fetchSemanticsNode().positionInRoot.y
+        val whatTop = rule.onNodeWithTag("home-empty-what").fetchSemanticsNode().positionInRoot.y
+        assertTrue(guideTop < whatTop)
+        // 빈 홈에는 아래쪽 링크를 겹쳐 두지 않는다
+        rule.onAllNodesWithTag("home-what").assertCountEquals(0)
+    }
+
+    @Test
+    fun theHomeWithRecordsHasOneQuietLinkToWhatTheAppDoes() {
+        var what = 0
+        home(Load.Ready(Overview(1234, 567, 89_000, 20240301, 20250305, record())), onWhat = { what++ })
+        rule.onNodeWithTag("home-what").performScrollTo().performClick()
+        assertEquals(1, what)
+        rule.onAllNodesWithTag("home-empty-what").assertCountEquals(0)
+        rule.onAllNodesWithText(s(R.string.what_headline)).assertCountEquals(0)
+    }
+
+    @Test
+    fun theAboutScreenLinksToWhatTheAppDoes() {
+        var what = 0
+        rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}, onOpenWhatItDoes = { what++ }) } }
+        rule.onNodeWithTag("about-what").performScrollTo().performClick()
+        assertEquals(1, what)
+    }
 
     private fun awaitTag(tag: String) = rule.waitUntil(10_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 

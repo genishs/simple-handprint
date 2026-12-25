@@ -114,8 +114,9 @@ internal fun ExportGuideContent(
     }
 }
 
+/** 화면 안 작은 제목(접근성 heading). [WhatItDoesScreen] 도 쓴다. */
 @Composable
-private fun Heading(@StringRes titleRes: Int) {
+internal fun Heading(@StringRes titleRes: Int) {
     Text(stringResource(titleRes), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
 }
 
