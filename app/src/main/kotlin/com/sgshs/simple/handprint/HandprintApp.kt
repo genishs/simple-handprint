@@ -6,6 +6,7 @@ import android.os.StrictMode
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
 import com.sgshs.simple.handprint.data.TimelineRepository
+import com.sgshs.simple.handprint.data.recalculatePathDatesOnce
 import com.sgshs.simple.handprint.importer.ImportEntry
 import com.sgshs.simple.handprint.inbox.Inbox
 import com.sgshs.simple.handprint.importer.ImportRunner
@@ -17,6 +18,7 @@ import com.sgshs.simple.handprint.map.TileProxy
 import com.sgshs.simple.handprint.ui.MapEnv
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,15 +89,36 @@ class HandprintApp : Application() {
     /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더를 지운다. */
     val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir), mapCaches) }
 
+    /** 시작할 때 도는 [fixStoredPathDates]. 시험이 끝나기를 기다린다. */
+    internal var pathDatesJob: Job? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
         enableStrictModeInDebug()
+        // 0.1 이 저장한 경로 점의 날짜를 한 번 고친다.
+        pathDatesJob = appScope.launch(Dispatchers.IO) { fixStoredPathDates() }
         // 가져오는 중 프로세스가 죽어 남은 사본 임시 파일을 정리한다(0.1-plan.md T6).
         appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
         // 받은 파일함: 이전 프로세스가 죽으며 끊긴 쓰다 만 파일과 오래 방치된 것을 치운다.
         appScope.launch(Dispatchers.IO) { tidyInbox() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
+    }
+
+    /**
+     * 저장된 경로 점의 날짜를 지금의 규칙으로 **한 번** 고치고 화면이 다시 읽게 한다(decisions.md 7절). 백그라운드에서 부른다.
+     * 한 트랜잭션이라 도중에 죽거나 실패하면(공간 부족 등) 아무것도 안 바뀌고 다음 실행 때 다시 한다.
+     * **어떤 실패도 앱을 죽이지 않는다**: 그동안 화면은 옛 날짜로 보일 뿐 기록은 그대로다. 값이 섞일 수 있어 로그를 남기지 않는다.
+     */
+    internal fun fixStoredPathDates() {
+        try {
+            val changed = database.recalculatePathDatesOnce() ?: return
+            _dataVersion.update { it + 1 }
+            // 고친 행이 많으면 WAL 이 그만큼 자란다.
+            if (changed > 0) database.checkpointTruncate()
+        } catch (_: Throwable) {
+        }
     }
 
     /** 시작할 때의 받은 파일함 정리: 새 프로세스에는 열린 통로가 없으니 내용이 쓰인 채 끊긴 `.part` 를 바로 치우고, 오래 방치된 것도 치운다. */
