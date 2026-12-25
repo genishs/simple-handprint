@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** 백업 임시 폴더(`backup-work`)가 앱에 이어져 있는지: 시작할 때 남은 사본을 지우고, 전부 지우기에도 들어간다. */
+/** 되살리기의 임시 폴더(`restore-work`)가 앱에 이어져 있는지: 시작할 때 남은 사본을 지우고, 전부 지우기에도 들어간다. */
 @RunWith(AndroidJUnit4::class)
 class RestoreWiringTest {
     private val app: HandprintApp get() = ApplicationProvider.getApplicationContext()
@@ -22,11 +22,11 @@ class RestoreWiringTest {
         app.database.close()
     }
 
-    private fun leftover() = File(app.backupWorkDir.apply { mkdirs() }, "restore-left.tmp").apply { writeText("x") }
+    private fun leftover() = File(app.restoreWorkDir.apply { mkdirs() }, "restore-left.tmp").apply { writeText("x") }
 
     @Test
     fun theFolderIsInsideTheAppAndOutOfSystemBackups() {
-        assertEquals(File(app.noBackupFilesDir, "backup-work"), app.backupWorkDir)
+        assertEquals(File(app.noBackupFilesDir, "restore-work"), app.restoreWorkDir)
     }
 
     @Test

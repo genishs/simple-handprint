@@ -387,7 +387,7 @@ class RestoreRunner internal constructor(
     }
 
     internal companion object {
-        /** 이 러너가 만드는 사본의 이름 앞머리. 같은 폴더를 쓰는 「만들기」의 파일과 섞이지 않는다. */
+        /** 이 러너가 만드는 사본의 이름 앞머리. [purgeLeftovers] 는 이 이름의 파일만 지운다. */
         const val FILE_PREFIX = "restore-"
 
         /** 되살리기 전에 빈 공간이 `records.bytes` 의 이 배수보다 커야 한다. */

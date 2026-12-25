@@ -48,11 +48,14 @@ class HandprintApp : Application() {
 
     val importRunner: ImportRunner by lazy { ImportRunner(database, originalCopies, appScope) }
 
-    /** 백업의 임시 파일이 놓이는 곳(`noBackupFilesDir/backup-work`). 어느 쪽으로 끝나든 비운다. */
-    val backupWorkDir: File by lazy { File(noBackupFilesDir, "backup-work") }
+    /**
+     * 확인·되살리기의 임시 사본이 놓이는 곳. 「만들기」의 `backup-work` 와 **나눈다**: 만들기는 자기 폴더를 통째로 비우므로,
+     * 같이 쓰면 미리 보기가 쥐고 있는 사본이 사라질 수 있다.
+     */
+    val restoreWorkDir: File by lazy { File(noBackupFilesDir, "restore-work") }
 
     /** 백업 파일 확인하기와 되살리기. */
-    val restoreRunner: RestoreRunner by lazy { RestoreRunner(database, backupWorkDir, appScope, onDataChanged = { _dataVersion.update { it + 1 } }) }
+    val restoreRunner: RestoreRunner by lazy { RestoreRunner(database, restoreWorkDir, appScope, onDataChanged = { _dataVersion.update { it + 1 } }) }
 
     /**
      * 기록이 바뀔 때마다 하나씩 오른다(가져오기·전부 지우기가 끝날 때). 화면은 이 값이 바뀌면 DB 를 다시 읽는다.
@@ -94,7 +97,7 @@ class HandprintApp : Application() {
     val mapEnv: MapEnv by lazy { MapEnv(mapSettings, tileProxy, mapUserAgent, forceNoWebGl = { debugForceNoWebGl }) }
 
     /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더를 지운다. */
-    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir, backupWorkDir), mapCaches) }
+    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir, restoreWorkDir), mapCaches) }
 
     /** 시작할 때 도는 [fixStoredPathDates]. 시험이 끝나기를 기다린다. */
     internal var pathDatesJob: Job? = null

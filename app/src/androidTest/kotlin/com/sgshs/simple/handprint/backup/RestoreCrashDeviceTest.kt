@@ -91,7 +91,7 @@ class RestoreCrashDeviceTest {
             report("percent", percent)
             report("dbBytes", app.getDatabasePath(AppDatabase.FILE_NAME).length())
             report("walBytes", File(app.getDatabasePath(AppDatabase.FILE_NAME).path + "-wal").length())
-            report("workFiles", app.backupWorkDir.list()?.size ?: 0)
+            report("workFiles", app.restoreWorkDir.list()?.size ?: 0)
             report("ready", 1)
             Thread.sleep(10 * 60_000L)
         }
@@ -99,7 +99,7 @@ class RestoreCrashDeviceTest {
         val gate = java.util.concurrent.CountDownLatch(1)
         var fired = false
         val runner = RestoreRunner(
-            db, app.backupWorkDir, app.appScope, {}, System::currentTimeMillis, UuidV7.shared, { app.backupWorkDir.usableSpace },
+            db, app.restoreWorkDir, app.appScope, {}, System::currentTimeMillis, UuidV7.shared, { app.restoreWorkDir.usableSpace },
             BackupFormat.MAX_BYTES, BackupReader.DEFAULT_BATCH_SIZE,
             RestoreHooks(
                 afterBatch = {
@@ -130,10 +130,10 @@ class RestoreCrashDeviceTest {
         val db = app.database
         // 앱 시작 때의 정리가 비동기로 돈다.
         val until = System.currentTimeMillis() + 10_000
-        while (!app.backupWorkDir.list().isNullOrEmpty() && System.currentTimeMillis() < until) Thread.sleep(50)
+        while (!app.restoreWorkDir.list().isNullOrEmpty() && System.currentTimeMillis() < until) Thread.sleep(50)
 
         assertEquals("모든 표(meta·이력 포함)가 되살리기 전과 같다", beforeFile.readText(), db.digest())
-        assertEquals(emptyList<String>(), app.backupWorkDir.list()?.toList() ?: emptyList<String>())
+        assertEquals(emptyList<String>(), app.restoreWorkDir.list()?.toList() ?: emptyList<String>())
         report("tablesUntouched", 1)
 
         val runner = app.restoreRunner

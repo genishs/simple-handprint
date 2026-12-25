@@ -72,7 +72,7 @@ class RestoreRunnerTest {
         source = ImportEnv(context)
         phone = ImportEnv(context)
         dir = File(context.cacheDir, "restore-test-" + UUID.randomUUID()).also { it.mkdirs() }
-        workDir = File(dir, "backup-work")
+        workDir = File(dir, "restore-work")
     }
 
     @After
