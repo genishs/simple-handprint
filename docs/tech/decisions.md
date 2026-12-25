@@ -4,7 +4,7 @@
 
 표기: **[확정]** 이 문서로 정함 / **[결정 대기]** 레포 소유자의 결정이 필요함 / **[착수 때 확인]** 구현 첫 작업에서 실측해 고침 / **[후속]** 0.1 안에서 따로 PR 로 다룸.
 
-버전 표기는 `major.minor.빌드번호` 를 쓴다. 0.1 부터 시작하고 0.5 가 스토어 등록이다.
+버전 표기는 `major.minor.빌드번호` 를 쓴다. 0.1 부터 시작하고 0.3 이 스토어 등록이다. 단계별 내용은 [README 의 로드맵](../../README.md#로드맵) 이 정본이다.
 
 ---
 
@@ -15,12 +15,12 @@
 1. 위치 권한을 쓰지 않는다. 앱이 스스로 위치를 기록하지 않는다.
 2. 서버가 없다. 통계·오류 수집 도구를 넣지 않는다.
 3. 좌표를 밖으로 보내는 호출은 없다. 예외는 지도 타일 요청 하나다(9절). 타일 요청에는 좌표·장소 ID 가 실리지 않지만, 타일 번호로 **사용자가 지도로 본 지역**이 두 타일 제공자(배경은 OpenStreetMap 과 그 CDN, 지형은 AWS)에게 드러난다.
-4. 드라이브는 `drive.file`(앱이 만든 파일만) 범위만 쓴다. 이메일·프로필 범위는 요청하지 않는다. 드라이브 연동은 0.2 부터다.
+4. 드라이브는 `drive.file`(앱이 만든 파일만) 범위만 쓴다. 이메일·프로필 범위는 요청하지 않는다. 드라이브 연동은 스토어 등록 뒤다.
 5. 저장은 평문이다(사용자가 PC 에서도 열 수 있어야 한다).
 6. 공유 기능은 없다. 다만 나중에 붙일 수 있게 데이터 구조에 자리만 둔다(5절).
 7. 타임라인 원본은 읽지도 쓰지도 않고 사본만 쓴다. 새로운 데이터를 다루는 기능(사진·공유 등)은 설명과 동의 뒤에만 켠다.
 
-**0.1 에서 앱이 쓰려고 넣는 권한은 `INTERNET` 하나다.** 하루 화면의 지도 타일을 받는 데만 쓴다(9절). 병합된 manifest 에는 이것 말고 라이브러리(AndroidX core)가 넣는 앱 내부 전용 서명 권한 하나가 더 남는다. 무엇이 남고 무엇을 지우는지는 11절 「권한」이 정본이다. 「통신은 지도 타일 요청뿐이고, 좌표·장소 ID 는 어디에도 나가지 않는다」를 인수 기준으로 두고 에뮬레이터에서 트래픽을 받아 확인한다(0.1-plan.md 인수 기준 6·6-1). 드라이브 통신은 0.2 에서 들어온다.
+**0.1 에서 앱이 쓰려고 넣는 권한은 `INTERNET` 하나다.** 하루 화면의 지도 타일을 받는 데만 쓴다(9절). 병합된 manifest 에는 이것 말고 라이브러리(AndroidX core)가 넣는 앱 내부 전용 서명 권한 하나가 더 남는다. 무엇이 남고 무엇을 지우는지는 11절 「권한」이 정본이다. 「통신은 지도 타일 요청뿐이고, 좌표·장소 ID 는 어디에도 나가지 않는다」를 인수 기준으로 두고 에뮬레이터에서 트래픽을 받아 확인한다(0.1-plan.md 인수 기준 6·6-1). 드라이브 통신은 스토어 등록 뒤에 들어온다.
 
 ---
 
@@ -31,7 +31,7 @@
 | 언어 | Kotlin | 안드로이드 표준. 파서·합치기를 순수 JVM 모듈로 떼어 SDK 없이 시험할 수 있다. |
 | UI | Jetpack Compose + Material 3, 단일 Activity, Navigation Compose | 같은 개발자의 다른 앱들과 같은 구성이라 빌드 설정과 경험을 그대로 쓴다. |
 | minSdk | **26** (Android 8.0) **[확정]** | `java.time` 을 바로 쓸 수 있고(시간대 처리에 필요), SAF·공유 시트가 다 된다. 다른 앱들과 같다. 26 미만 점유율은 무시할 만하다. 지도(9절)에 쓰는 `androidx.webkit` 1.18.0 의 minSdk 는 24 라 걸리지 않는다(AAR manifest 로 확인). |
-| compileSdk / targetSdk | **36** **[확정]** | 스토어 등록(0.5) 때 Play 가 요구하는 대상 API 를 맞춘다. 시험 VM 의 SDK 와 에뮬레이터 이미지가 API 36 이다(0.1-plan.md 「시험 환경」). 34 로 내리지는 않는다(0.5 에서 다시 올려야 한다). |
+| compileSdk / targetSdk | **36** **[확정]** | 스토어 등록(0.3) 때 Play 가 요구하는 대상 API 를 맞춘다. 시험 VM 의 SDK 와 에뮬레이터 이미지가 API 36 이다(0.1-plan.md 「시험 환경」). 34 로 내리지는 않는다(0.3 에서 다시 올려야 한다). |
 | applicationId | `com.sgshs.simple.handprint` **[확정]** | 같은 개발자의 다른 앱과 같은 규칙. 스토어 등록 뒤에는 바꿀 수 없다. `namespace` 도 같다. |
 | JDK | 17 | 개발 PC·시험 VM 둘 다 17 이 있다. `jvmToolchain(17)`. |
 | Gradle | 9.3.0 (wrapper) | 가장 최근에 만든 다른 앱들과 같은 버전이고, 개발 PC 에 이미 내려받아 둔 배포본이 있다. |
@@ -64,7 +64,7 @@
 | Gson `JsonReader` | 오래 쓰인 pull 파서, 순수 Java | 키를 매번 `String` 으로 만든다. 오류 메시지를 감싸야 한다(아래). | 차선 |
 | **Moshi `JsonReader`** (okio 기반) | pull 파서. `selectName(Options)` 로 키를 문자열 생성 없이 고른다. `skipValue()` 가 빠르다. 나중에 우리 파일을 쓸 때 `JsonWriter` 도 같은 라이브러리로 된다. | okio 가 함께 들어온다(Apache-2.0, 작다). | **채택 [확정]** |
 
-JSON 라이브러리는 **Moshi 하나만** 쓴다. 0.2 에서 드라이브에 올릴 정리본·manifest 도 Moshi `JsonWriter` 로 쓴다.
+JSON 라이브러리는 **Moshi 하나만** 쓴다. 스토어 등록 뒤 드라이브에 올릴 정리본·manifest 도 Moshi `JsonWriter` 로 쓴다.
 
 ### 파서 규칙
 - **너그럽게 읽는다.** 모르는 키는 `skipValue()` 로 건너뛴다. 모르는 구간 종류는 세기만 하고 건너뛴다. 필수 필드가 빠진 구간 하나는 건너뛰고 센다. 파일 전체를 실패시키지 않는다. 무엇이 필수인지는 6절 「필수 필드」에 있다.
@@ -196,8 +196,8 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 열거값(`semanticType`, `mode`)은 **받은 문자열 그대로** 저장한다. 화면 표시용 한국어 이름은 코드의 대응표에서 찾고, 표에 없는 값은 「기타」로 보인다. 구글이 값을 늘려도 데이터는 잃지 않는다.
 
 ### 마이그레이션 방침
-- **DB 버전 1 은 첫 출시(0.5) 전까지 스키마를 고칠 수 있다**(기기에 남은 옛 DB 가 없다고 본다). 고치면 `app/schemas/…/1.json` 도 함께 고쳐 커밋한다.
-- **버전 2 부터는 파괴적 폴백을 금지한다.** `fallbackToDestructiveMigration*` 를 쓰지 않는다 — 쓰면 사용자의 백업 원본이 조용히 지워진다(이 앱의 존재 이유를 깬다). 스키마를 바꾸는 PR 은 `Migration` 과 그 시험을 함께 낸다.
+- **0.1 태그부터는 스키마를 바꾸면 반드시 마이그레이션을 쓰고, 기존 기록을 지우는 방식은 쓰지 않는다.** 0.1 을 실제로 쓰는 기기가 있어 옛 DB 가 남아 있다. DB 버전을 올리고 새 `app/schemas/…/<버전>.json` 을 커밋하며, 이미 나간 버전의 JSON 은 고치지 않는다.
+- **파괴적 폴백은 금지한다.** `fallbackToDestructiveMigration*` 를 쓰지 않는다 — 쓰면 사용자의 백업 원본이 조용히 지워진다(이 앱의 존재 이유를 깬다). 스키마를 바꾸는 PR 은 `Migration` 과 그 시험을 함께 낸다.
 - 마이그레이션 시험: `MigrationTestHelper`(계측 시험). 스키마 JSON 은 `app/build.gradle.kts` 가 test·androidTest 의 assets 에 연결해 둔다(`app/schemas`). 버전 2 를 만드는 PR 이 첫 마이그레이션 시험을 쓴다(데이터가 든 v1 DB 를 만들어 v2 로 올리고 건수·값·id 가 그대로인지 본다).
 
 ### 나중을 위한 자리 (공유 대비 필드)
@@ -205,13 +205,13 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 | 필드 | 0.1 에서 | 비고 |
 |---|---|---|
 | `id` (UUID v7) | `place`·`visit`·`activity`·`import_record` | **한 번 정하면 바뀌지 않는다.** 다시 가져와 값이 갱신돼도 id 는 그대로다(6절). 나중에 스토리가 `visitId` 로 가리키기 때문이다. |
-| `ownerId` | `meta` 에 하나 | 설치 때 만든 UUID v7. 이메일과 무관. 0.2 에서 드라이브 manifest 에 써서 새 폰에서도 같게 한다. 행마다 두지 않는다. |
+| `ownerId` | `meta` 에 하나 | 설치 때 만든 UUID v7. 이메일과 무관. 스토어 등록 뒤 드라이브 manifest 에 써서 새 폰에서도 같게 한다. 행마다 두지 않는다. |
 | `visibility` | `visit`·`activity`, 항상 `private` | 다른 값을 읽어도 비공개로 취급한다. |
 | `locationPrecision` | `visit`·`activity`, 항상 `exact` | 나중 값: `dong`, `sigungu`, `hidden`. |
 | blur(`sigunguCode`, `dongCode`, `boundaryVersion`) | `place`·`visit`, 0.1 은 NULL | 행정구역 경계 자료를 넣는 버전(색칠 지도)에서 **가져올 때 계산해 저장**한다. NULL 인 옛 행은 그때 한 번 채운다. |
 | `isSensitive` | `place`, 0.1 은 0 | 집·회사 추정은 나중 버전. |
 | `exifGpsStripped`, `hasOriginal`, `contentHash` | 0.1 에 테이블 없음 | 사진 기능을 넣는 버전에서 `photo` 테이블과 함께 만든다. 쓰지 않는 테이블을 미리 만들면 마이그레이션만 늘어서다. 필드 이름과 뜻은 여기서 고정한다. |
-| `schemaVersion` | Room DB 버전 = 1 | 드라이브에 올리는 파일(0.2~)에는 파일마다 정수 `schemaVersion` 을 넣는다. |
+| `schemaVersion` | Room DB 버전 = 1 | 드라이브에 올리는 파일(스토어 등록 뒤)에는 파일마다 정수 `schemaVersion` 을 넣는다. |
 | `createdAt`/`updatedAt`/`deletedAt` | 모든 기록 테이블 | UTC 밀리초. 삭제는 지움 표시. |
 
 ### UUID v7
@@ -292,17 +292,17 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 |---|---|---|
 | 앱 안에서 파일 고르기 | **넣음** | `ACTION_OPEN_DOCUMENT`(SAF). 권한 불필요. 고르는 화면에는 **모든 파일**을 보인다(`*/*`): 사용자가 직접 여는 길이라 남의 공유 화면에 끼어들지 않고, 파일 앱마다 `.json` 에 붙이는 MIME 이 달라 좁히면 파일이 흐려져 못 고를 수 있다. 엉뚱한 파일은 아래 「첫머리 확인」이 거른다. |
 | 공유 시트로 받기 / 다른 앱으로 열기 | **넣음** | 인텐트 필터: `ACTION_VIEW`(스킴 `content`)는 `application/json`·`application/octet-stream`·`text/plain`, `ACTION_SEND` 는 `application/json`·`application/octet-stream`(`text/plain` 은 글 공유 전부에 앱이 뜨게 되므로 뺐다). 받은 URI 는 그 자리에서 한 번만 읽는다. |
-| 보관 폴더 자동 감지 | **0.2 이후 [확정]** | 아래 |
+| 보관 폴더 자동 감지 | **스토어 등록 뒤 [확정]** | 아래 |
 
-**자동 감지를 0.2 로 미루는 이유.**
-- 감지한 뒤 할 일이 0.1 에는 없다. 자동 감지의 값어치는 「내보내기만 하면 드라이브 올리기까지 알아서 끝난다」에 있는데, 드라이브 올리기가 0.2 다. 0.1 에서는 사용자가 앱을 열어야 볼 수 있으니, 파일 고르기와 공유로 충분하다.
+**자동 감지를 스토어 등록 뒤로 미루는 이유.**
+- 감지한 뒤 할 일이 0.1 에는 없다. 자동 감지의 값어치는 「내보내기만 하면 드라이브 올리기까지 알아서 끝난다」에 있는데, 드라이브 올리기는 스토어 등록 뒤다. 0.1 에서는 사용자가 앱을 열어야 볼 수 있으니, 파일 고르기와 공유로 충분하다.
 - 붙는 일이 많다. 폴더 권한(`ACTION_OPEN_DOCUMENT_TREE` + 지속 권한), 주기적 확인(WorkManager), 새 파일 판정, 권한이 풀렸을 때 처리가 따라온다.
 - 전제가 아직 확인되지 않았다. 내보내기 저장 위치를 기억하는지는 실기기로 확인할 항목이다.
 - MIME 이 무엇으로 오는지도 실기기에서 확인한다. 위 세 가지에 없는 MIME 이면 필터에 더한다. `*/*` 로 받으면 모든 파일 공유 화면에 앱이 끼어들어서 기본으로는 쓰지 않는다.
 
 **한 번 읽어 네 가지를 한다.** 입력 스트림을 SHA-256 계산 → 읽은 바이트 세기 → gzip 사본 쓰기 → 파서 순으로 겹쳐 한 번만 읽는다.
 - 해시: 해시는 파일을 다 읽어야 나오므로 가져오기 전에 묻지 않는다. 같은 해시의 DONE 기록이 이미 있으면 **결과 화면에** 「이미 가져온 적 있는 파일입니다」를 함께 보인다. 합치기는 그대로 탄다(건수 불변이 합치기로 보장돼야 한다. 해시로 건너뛰어 숨기지 않는다).
-- gzip 원본 사본: 앱 전용 저장소에 최근 3개까지 둔다. 파서를 고친 뒤 다시 읽거나, 0.2 에서 드라이브에 올릴 원본이 된다. 읽는 동안에는 임시 이름으로 쓰고, **트랜잭션이 커밋된 뒤에만** 사본 이름으로 바꾼다. 실패·취소면 임시 파일을 지운다. 앱이 죽어 남은 임시 파일은 다음 실행 때 지운다.
+- gzip 원본 사본: 앱 전용 저장소에 최근 3개까지 둔다. 파서를 고친 뒤 다시 읽거나, 스토어 등록 뒤 드라이브에 올릴 원본이 된다. 읽는 동안에는 임시 이름으로 쓰고, **트랜잭션이 커밋된 뒤에만** 사본 이름으로 바꾼다. 실패·취소면 임시 파일을 지운다. 앱이 죽어 남은 임시 파일은 다음 실행 때 지운다.
 
 **구현(T6, `:app` 의 `importer` 패키지).**
 - `ImportRunner.start(ImportSource)` → `ImportJob`(진행률 `StateFlow`·취소·결과 `Deferred`). 결과는 예외가 아니라 값이다: `Done`(건수·SHA-256·같은 해시 여부·직전 가져오기의 기간·사본 이름) / `UnsupportedFormat` / `Failed`(종류와 값 없는 위치) / `Cancelled`. 한 번에 하나만 돈다.
@@ -336,7 +336,7 @@ path_point        timeUtcMs, latE7, lngE7                — PK(이 셋) = 합�
 
 **가져오기 진행률의 약속(T6 검증 nit 6).** `ImportProgress.fraction`: `STARTING` 은 항상 0(크기는 IO 쪽에서 알아내므로 이때 모를 수 있다), `READING` 은 비율 또는 `null`(크기 모름), `FINISHED` 는 항상 1 — **실패·취소로 끝나도 1 이다.** 화면은 잘 끝났는지를 비율이 아니라 `ImportOutcome` 의 종류로 판단한다. 또 `import_record`(DONE)가 합치기와 같은 트랜잭션 안에서 쓰이는 것은 시험용 훅(`ImportRunner` 의 `inTransactionHook`: 기록을 쓴 직후·커밋 직전에 불린다)으로 지킨다 — 거기서 던지면 기록과 데이터가 함께 되돌아간다.
 
-**긴 작업 처리.** 0.1 의 가져오기는 화면이 떠 있는 동안 앱 범위 코루틴에서 돈다(화면 회전에도 이어진다). WorkManager·포그라운드 서비스는 쓰지 않는다. 쓰면 알림·포그라운드 서비스 권한이 따라 들어오고, 한 트랜잭션이라 중간에 끊겨도 되돌아가기만 하니 다시 하면 된다. 백그라운드 처리는 자동 올리기와 함께 0.2 에서 넣는다.
+**긴 작업 처리.** 0.1 의 가져오기는 화면이 떠 있는 동안 앱 범위 코루틴에서 돈다(화면 회전에도 이어진다). WorkManager·포그라운드 서비스는 쓰지 않는다. 쓰면 알림·포그라운드 서비스 권한이 따라 들어오고, 한 트랜잭션이라 중간에 끊겨도 되돌아가기만 하니 다시 하면 된다. 백그라운드 처리는 자동 올리기와 함께 스토어 등록 뒤에 넣는다.
 
 ---
 
@@ -475,7 +475,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 타일 요청에는 좌표·장소 ID·기록 내용이 없다. 그러나 **타일 번호(z/x/y)가 곧 지도로 본 지역**이고, 하루 화면은 그날 다닌 곳을 보여 주므로 **사용자가 그날 있던 대략의 지역, 접속 IP, User-Agent(앱 이름·버전과 이 레포 주소)가 두 제공자에게 간다** — 배경은 OpenStreetMap(타일 서버와 그 CDN, 현재 Fastly), 지형은 AWS(Mapzen 지형 타일이 있는 S3). 이 사실을 README 「데이터 처리 방식」과 처리방침에 적고, 앱 안에서도 알린다.
 - **처음 지도를 띄우기 전에 한 번 안내한다.** 사용자가 확인하기 전에는 WebView 를 만들지 않으므로 타일을 하나도 요청하지 않는다.
   - 안내의 버튼은 「지도 보기」와 「지도 없이 보기」 둘이다. 「지도 없이 보기」는 설정의 「지도 표시」를 끈 것과 같다(안내 문구에 그렇게 적는다). 다시 묻지 않는다. 나중에 설정에서 켜면 그때 안내를 한 번 더 보인다.
-- 설정에 「지도 표시」 스위치를 둔다. 끄면 지도 영역(WebView) 자체를 만들지 않으며, **지도 관련 통신이 0이 된다.** 0.1 에는 지도 말고 통신이 없으므로 0.1 에서는 앱 통신 전체가 0이다. 0.2 부터는 드라이브 통신이 따로 있다.
+- 설정에 「지도 표시」 스위치를 둔다. 끄면 지도 영역(WebView) 자체를 만들지 않으며, **지도 관련 통신이 0이 된다.** 0.1 에는 지도 말고 통신이 없으므로 0.1 에서는 앱 통신 전체가 0이다. 스토어 등록 뒤 드라이브 백업을 넣으면 드라이브 통신이 따로 생긴다.
 
 ### 비행기 모드·오프라인
 - 목록은 언제나 열린다(지도와 무관하게 로컬 DB 에서 읽는다).
@@ -493,7 +493,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 ## 10. 의존성과 라이선스
 
-레포는 MIT 다. 아래는 전부 MIT 와 함께 배포할 수 있는 허용형 라이선스다. Apache-2.0 라이브러리는 배포 때 라이선스 고지가 필요하다 → 0.5(스토어 등록) 전에 「오픈소스 라이선스」 화면을 만든다. 0.1 의 정보 화면에는 이 표의 목록을 그대로 보인다.
+레포는 MIT 다. 아래는 전부 MIT 와 함께 배포할 수 있는 허용형 라이선스다. Apache-2.0 라이브러리는 배포 때 라이선스 고지가 필요하다 → 0.3(스토어 등록) 전에 「오픈소스 라이선스」 화면을 만든다. 0.1 의 정보 화면에는 이 표의 목록을 그대로 보인다.
 
 | 의존성 | 쓰임 | 라이선스 | 배포 포함 |
 |---|---|---|---|
@@ -519,14 +519,14 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 
 **지도 엔진을 바꾸며 정리한 것(D7).**
 - MapLibre Native 와 그를 따라 들어올 예정이던 `android-sdk-geojson`·`android-sdk-turf`·`maplibre-android-gestures`·OkHttp·Timber·AndroidX fragment 는 넣지 않는다. 지금 `main` 에는 아무것도 들어와 있지 않다(MapLibre 는 T9 에서 넣을 예정이었다).
-- **OSM 타일 대리 요청에는 HTTP 라이브러리를 새로 넣지 않는다.** 플랫폼 `HttpURLConnection` 으로 충분하다. 하는 일이 본문 없는 `GET` 하나, User-Agent 지정, 받은 바이트를 WebView 에 그대로 넘기기뿐이고, 정책이 요구하는 캐시 헤더 존중과 조건부 요청은 플랫폼의 `android.net.http.HttpResponseCache`(디스크 캐시) 가 처리한다. 이 캐시는 설치하면 프로세스 전체의 `HttpURLConnection` 기본 캐시가 되므로, 0.2 에서 드라이브 통신을 넣을 때 그 요청이 이 캐시를 타지 않는지 확인한다.
-- **assets 로 넣는 JS 는 Gradle 검사에 걸리지 않는다.** `checkDependencyDenylist` 는 Gradle 의존성만 본다. 그래서 CesiumJS 판을 올릴 때는 그 `LICENSE.md` 의 제3자 목록에 GPL 계열이 없는지 사람이 보고 PR 에 적는다(1.147.0 기준 없음 — `ThirdParty.json` 의 23개가 MIT·BSD-3-Clause·Apache-2.0·ISC). 오픈소스 라이선스 화면(0.5)에는 CesiumJS 의 `LICENSE.md` 를 통째로 싣는다.
+- **OSM 타일 대리 요청에는 HTTP 라이브러리를 새로 넣지 않는다.** 플랫폼 `HttpURLConnection` 으로 충분하다. 하는 일이 본문 없는 `GET` 하나, User-Agent 지정, 받은 바이트를 WebView 에 그대로 넘기기뿐이고, 정책이 요구하는 캐시 헤더 존중과 조건부 요청은 플랫폼의 `android.net.http.HttpResponseCache`(디스크 캐시) 가 처리한다. 이 캐시는 설치하면 프로세스 전체의 `HttpURLConnection` 기본 캐시가 되므로, 스토어 등록 뒤 드라이브 통신을 넣을 때 그 요청이 이 캐시를 타지 않는지 확인한다.
+- **assets 로 넣는 JS 는 Gradle 검사에 걸리지 않는다.** `checkDependencyDenylist` 는 Gradle 의존성만 본다. 그래서 CesiumJS 판을 올릴 때는 그 `LICENSE.md` 의 제3자 목록에 GPL 계열이 없는지 사람이 보고 PR 에 적는다(1.147.0 기준 없음 — `ThirdParty.json` 의 23개가 MIT·BSD-3-Clause·Apache-2.0·ISC). 오픈소스 라이선스 화면(0.3)에는 CesiumJS 의 `LICENSE.md` 를 통째로 싣는다.
 
 ---
 
 ## 11. 백업·로그·그 밖의 안전 설정
 
-- **안드로이드 자동 백업은 끈다 [확정].** `android:allowBackup="false"`, `dataExtractionRules` 로 클라우드 백업·기기 간 이전을 모두 뺀다. 켜 두면 OS 가 앱 DB(좌표 포함)를 사용자 계정의 백업으로 올린다. 사용자 계정 안이긴 하지만 사용자가 열어 볼 수 없는 곳이라 「폰과 본인 드라이브의 보이는 폴더에만」이라는 약속과 어긋나고, 앱 데이터 백업 용량 한도(25MB)를 넘어 조용히 실패할 가능성도 크다. 우리 백업은 0.2 의 드라이브 올리기가 맡는다.
+- **안드로이드 자동 백업은 끈다 [확정].** `android:allowBackup="false"`, `dataExtractionRules` 로 클라우드 백업·기기 간 이전을 모두 뺀다. 켜 두면 OS 가 앱 DB(좌표 포함)를 사용자 계정의 백업으로 올린다. 사용자 계정 안이긴 하지만 사용자가 열어 볼 수 없는 곳이라 「폰과 본인 드라이브의 보이는 폴더에만」이라는 약속과 어긋나고, 앱 데이터 백업 용량 한도(25MB)를 넘어 조용히 실패할 가능성도 크다. 우리 백업은 0.2 의 백업 파일 만들기·되살리기와 스토어 등록 뒤의 드라이브 올리기가 맡는다.
   - 둘 다 두는 까닭: Android 12(API 31) 이상을 대상으로 하면 `allowBackup="false"` 가 **기기 간 이전은 막지 않는다.** 기기 간 이전은 `dataExtractionRules` 의 `<device-transfer>` 로만 뺄 수 있다. API 30 이하 기기는 `allowBackup="false"` 가 둘 다 막는다.
   - `dataExtractionRules` 파일(`res/xml/data_extraction_rules.xml`)에는 `<cloud-backup>` 과 `<device-transfer>` 각각에 모든 domain(`root`, `file`, `database`, `sharedpref`, `external` 과 기기 보호 저장소의 `device_root`, `device_file`, `device_database`, `device_sharedpref`)을 `exclude` 로 적는다.
 - **로그에 값을 남기지 않는다.** 좌표·장소 ID·시각을 `Log` 로 찍지 않는다. 배포 빌드는 R8 규칙으로 `Log.v/d/i` 호출을 지운다. 오류는 종류·JSON 경로·건수만 남긴다. 지도(WebView)의 콘솔 메시지는 9절 「로그」대로 logcat 에 넘기지 않는다.
@@ -565,13 +565,13 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - **빌드번호는 앱 전체에서 하나로 계속 늘어난다.** minor 가 바뀌어도 0 으로 돌리지 않는다. 예: `0.1.1` → `0.1.2` → `0.2.3`. Play 는 versionCode 가 늘기만 하면 되고, 이름만 보고도 몇 번째 빌드인지 안다.
 - 값은 레포 루트 `version.properties`(major, minor, build) 한 곳에 둔다. `app/build.gradle.kts` 가 읽는다.
 - 빌드번호는 시험자나 스토어에 **나가는 빌드마다** 1 올린다. 같은 번호로 다른 내용을 두 번 내보내지 않는다.
-- 0.5 가 스토어 첫 등록이다.
+- 0.3 이 스토어 첫 등록이다(0.3 을 그대로 올린다).
 
 ---
 
 ## 13. 다국어 (i18n)
 
-소유자 결정: **0.1 에서는 구조만 만든다. 번역은 0.4~0.5 에서 문구를 다듬은 뒤 한다.** 이 절은 지금 무엇이 되어 있고, 번역을 더할 때 무엇을 하고, 무엇이 아직 정해지지 않았는지를 적는다.
+소유자 결정: **0.1 에서는 구조만 만든다. 번역은 1.0 뒤에 문구를 다듬은 다음 한다.** 이 절은 지금 무엇이 되어 있고, 번역을 더할 때 무엇을 하고, 무엇이 아직 정해지지 않았는지를 적는다.
 
 ### 지금(0.1, T9b)의 상태
 - **문구는 한국어 하나다.** `app/src/main/res/values/strings.xml` 이 유일한 문구 파일이고 번역 파일(`values-xx/`)은 없다. 이 단계에서 번역 파일을 더하지 않는다.
@@ -604,12 +604,12 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - 바꿀 때 할 일: ① 지금의 `values/strings.xml` 을 그대로 `values-ko/strings.xml` 로 복사한다 ② `values/` 를 영어로 번역한다 ③ `translatable="false"` 자원은 `values/` 에만 둔다 ④ **한국어 문구를 글자 그대로 단언하는 시험**(`ExportGuideUiTest` 의 메뉴 경로, `MapPanelUiTest` 의 출처 문구, `LocaleDisplayTest` 의 한국어 시험)이 영어 기본에서 깨지지 않게 로케일을 `ko` 로 고정한다 ⑤ 린트 `MissingTranslation` 을 오류로 올린다.
 
 ### 앱별 언어(`localeConfig`) — 나중에
-- 0.1~0.3 에는 넣지 않는다. 앱 언어는 폰의 시스템 언어를 따른다.
-- 번역이 생기는 0.4~0.5 에서: `res/xml/locales_config.xml`(지원 언어 목록)을 만들고 manifest `<application android:localeConfig="@xml/locales_config">` 로 건다. AGP 의 `androidResources { generateLocaleConfig = true }` 와 `res/resources.properties`(`unqualifiedResLocale=…` — 위 결정의 기본 언어)로 목록을 자원 폴더에서 만들 수 있다. 이러면 안드로이드 13(API 33) 이상에서는 시스템 설정의 「앱별 언어」 화면에서 이 앱의 언어를 따로 고를 수 있다.
+- 1.0 까지는 넣지 않는다. 앱 언어는 폰의 시스템 언어를 따른다.
+- 번역이 생기는 때(1.0 뒤)에: `res/xml/locales_config.xml`(지원 언어 목록)을 만들고 manifest `<application android:localeConfig="@xml/locales_config">` 로 건다. AGP 의 `androidResources { generateLocaleConfig = true }` 와 `res/resources.properties`(`unqualifiedResLocale=…` — 위 결정의 기본 언어)로 목록을 자원 폴더에서 만들 수 있다. 이러면 안드로이드 13(API 33) 이상에서는 시스템 설정의 「앱별 언어」 화면에서 이 앱의 언어를 따로 고를 수 있다.
 - 안드로이드 12 이하에서 앱 안에서 언어를 고르게 하려면 AppCompat(`AppCompatActivity`·`AppCompatDelegate.setApplicationLocales`)가 필요한데, 지금 액티비티는 `ComponentActivity`(Compose)라 구조를 바꿔야 한다. 앱 안 언어 선택기는 소유자가 원할 때 따로 정한다.
 - 확인할 것: 앱별 언어를 켜면 `Locale.getDefault()` 를 쓰는 곳(`count()` 의 기본 인자)이 그 언어를 따르는지. 날짜·거리 표기는 구성의 언어를 직접 읽으므로 따라간다.
 
-### 번역할 때(0.4~0.5) 주의
+### 번역할 때(1.0 뒤) 주의
 - **문구를 다듬은 뒤에 번역한다.** 문구가 바뀌면 모든 언어 파일을 다시 고쳐야 한다.
 - 번호 붙은 인자(`%1$s`)의 순서는 번역에서 바꿀 수 있다. 인자 수·종류는 바꾸지 않는다.
 - **내보내기 안내의 메뉴 이름은 번역이 아니라 확인이다.** 사용자의 폰이 영어면 구글 메뉴 이름도 영어이므로(`Export Timeline data`), 각 언어의 실제 구글 메뉴 이름을 그 언어 폰에서 보고 적는다. 기계 번역으로 메뉴 이름을 만들지 않는다(확인하지 못한 메뉴 경로를 지어 적지 않는다는 원칙은 번역에서도 같다).
@@ -623,7 +623,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 구글 지도의 「타임라인 데이터 내보내기」는 시스템 저장 화면(`ACTION_CREATE_DOCUMENT`)을 띄운다. 앱은 그 화면의 **저장 위치 목록에 올라** 파일을 앱 전용 폴더(받은 파일함)로 곧바로 받고, 앱을 열면 가져오기 확인 화면으로 잇는다. 위치 권한도, 새 `uses-permission` 도 없다(제공자의 `android:permission` 은 `uses-permission` 이 아니다 — `checkPermissions` 변경 없음). 확인한 사실: 소유자의 폰에서 저장 위치 목록에 앱이 보였고, 저장 → 앱 열기 → 확인 화면 → 「가져오기」가 끝까지 됐고, **두 번째 내보내기부터는 저장 화면이 처음부터 이 앱의 위치에서 열렸다.** 옛 길(다운로드에 저장 → 파일 고르기)도 그대로 된다.
 
 ### 이름과 구성
-- `HandprintDocumentsProvider`(`DocumentsProvider`, authority `${applicationId}.documents`) — 위치 하나(`inbox-root`)와 폴더 하나(`inbox`)만 있다. 위치 이름은 문자열 자원 `app_name`(지금 `simple-handprint`)이다. 스토어 이름은 0.5 에서 정하며, 바뀌면 자원 하나만 고치면 된다.
+- `HandprintDocumentsProvider`(`DocumentsProvider`, authority `${applicationId}.documents`) — 위치 하나(`inbox-root`)와 폴더 하나(`inbox`)만 있다. 위치 이름은 문자열 자원 `app_name`(지금 `simple-handprint`)이다. 스토어 이름은 0.3(스토어 등록)에서 정하며, 바뀌면 자원 하나만 고치면 된다.
 - `Inbox`(`noBackupFilesDir/inbox`): `<id>.part`(쓰는 중) → 쓰는 쪽이 닫으면 `<id>.ready`(같은 폴더 안 이름 바꿈, 원자적) → 앱이 확인 화면에 올림 → 끝나면 지움. 표시 이름은 다듬어 `<id>.name` 에만 둔다(경로에 쓰지 않는다).
 - `MainActivity.offerInboxWhenIdle`: 화면이 보이는 동안 가져오기 입구가 한가해질 때마다 `.ready` 하나를 `ImportEntry.propose` 로 올린다. 백그라운드에서 화면을 띄우지 않는다(Android 10+ 가 막는다). 그래서 파일은 받아 두고 **앱이 열릴 때** 올린다.
 
@@ -706,6 +706,6 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 | D5 | MapLibre 아티팩트와 권한 | ~~`android-sdk-opengl`(Vulkan 필수 아님)~~ — D7 로 MapLibre 를 쓰지 않아 아티팩트 결정은 효력이 없다. 위치 둘·Wi-Fi 상태 권한을 `tools:node="remove"` 로 지우는 줄은 남긴다(11절) |
 | D6 | 합치기 키의 빈틈 | 경로 점 키 = (시각, 좌표). 한 파일 안 키 겹침은 먼저 나온 것을 쓰고 「파일 내 중복」·「키 충돌」로 센다. `hierarchyLevel` 없는 방문은 `-1` 로 넣는다(6절) |
 | D7 | 지도 엔진: MapLibre Native → CesiumJS(WebView) | 하루 지도는 **앱 안 WebView + CesiumJS**(assets 에 넣음, 실행 중 CDN 로드 없음, Cesium ion 토큰 없음) + 지형 Mapzen terrarium 타일(AWS S3) + 배경 OSM 래스터 타일(`tile.openstreetmap.org`). 이유: MapLibre Native Android 는 3D 지형을 그리지 못한다(스타일 명세 `terrain` 지원 표에서 Android ❌, maplibre-native #252). 함께 정한 것: OSM 요청은 앱이 가로채 앱 User-Agent 로 받는다, ion 로고는 띄우지 않는다, 권한 허용 목록에서 `ACCESS_NETWORK_STATE` 를 뺀다, OSM 사용량 제한은 막히면 그때 정한다(9절·10절·11절) |
-| D8 | 다국어(i18n) | **0.1 은 구조만, 번역은 0.4~0.5 에서 문구를 다듬은 뒤.** 화면 문구는 전부 문자열 자원(`HardcodedUiStringsTest` 가 지킴), 날짜·시각·숫자는 기기 언어를 따름, 건수·시간은 plurals. 번역 파일이 생길 때 `values/` 기본을 영어로 하자는 제안은 소유자 확인 대기, 앱별 언어(`localeConfig`)는 그때 같이(13절) |
+| D8 | 다국어(i18n) | **0.1 은 구조만, 번역은 1.0 뒤에 문구를 다듬은 다음.** 화면 문구는 전부 문자열 자원(`HardcodedUiStringsTest` 가 지킴), 날짜·시각·숫자는 기기 언어를 따름, 건수·시간은 plurals. 번역 파일이 생길 때 `values/` 기본을 영어로 하자는 제안은 소유자 확인 대기, 앱별 언어(`localeConfig`)는 그때 같이(13절) |
 | D9 | 내보내기 안내 | **글로만 안내한다**(구글 화면 캡처·로고 없음). 확인된 메뉴 길 둘(A: 위치 → 위치 서비스 → 타임라인, B: 위치 정보 → 맨 아래 타임라인)과 「메뉴 이름은 폰·판마다 다를 수 있음」을 적고, 확인하지 못한 설정(자동 삭제·구글 백업)의 메뉴 경로는 지어 적지 않는다. 「위치 설정 열기」는 `ACTION_LOCATION_SOURCE_SETTINGS` → `ACTION_SETTINGS` → 안내 문구 순이고 구글 앱 내부 화면으로 가는 비공식 인텐트·권한은 쓰지 않는다(0.1-plan.md T9b) |
 | D10 | 저장 위치 제공자 | 구글 내보내기의 저장 화면에서 이 앱을 저장 위치로 고르면 앱 전용 받은 파일함(`noBackupFilesDir/inbox`)에 받고, **앱을 열면 확인 화면에서 멈춘다**(곧바로 가져오지 않는다 — 저장 화면은 다른 앱도 띄울 수 있다). 목록은 언제나 비고 읽기는 거절, `MANAGE_DOCUMENTS`, 2GiB·4개, 가져온 뒤 지움. 「새 폴더」 단추는 가릴 수 없어 정중히 거절(14절) |
