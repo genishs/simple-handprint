@@ -296,6 +296,32 @@ class BackupRunnerTest {
         assertTrue(docs.openModes.none { it.startsWith("w") })
     }
 
+    /**
+     * 읽는 쪽에는 기록 하나의 상한(4MiB)이 있고 쓰는 쪽에는 없다. 만든 파일을 검사하는 단계가 있어, 되살리지 못할 파일은 내보내지 않는다.
+     * 제어 문자는 JSON 에서 6바이트가 되므로 DB 행은 작게 두고(기기의 `CursorWindow` 는 2MB) 파일 속 기록만 키운다.
+     */
+    @Test
+    fun aRecordTooLargeToBeReadBackFailsBeforeAnythingIsWritten() {
+        db.seedBackupRows(3)
+        rememberOldBackup()
+        fun label(chars: Int) =
+            db.openHelper.writableDatabase.execSQL("UPDATE place SET userLabel = ? WHERE id = 'place-0'", arrayOf<Any>("\u0001".repeat(chars)))
+
+        label(600_000) // 파일에서 3.6MB: 상한 아래.
+        assertTrue(run(runner(), docs.createFile()) is BackupResult.Completed)
+
+        rememberOldBackup()
+        docs.openModes.clear()
+        label(800_000) // 4.8MB: 상한 위.
+        val before = db.snapshot()
+        val steps = ArrayList<BackupStep>()
+        val uri = docs.createFile()
+        assertFailedAndCleaned(run(runner(stepHook = { steps.add(it) }), uri), BackupFailure.CREATE, uri)
+        assertEquals("DB 는 읽었고 검사에서 걸린다", listOf(BackupStep.CREATING, BackupStep.CHECKING), steps)
+        assertTrue(docs.openModes.none { it.startsWith("w") })
+        assertEquals(before, db.snapshot())
+    }
+
     // ---- 실패: 쓰기 ----
 
     private fun assertFailedAndCleaned(result: BackupResult, reason: BackupFailure, uri: Uri) {
