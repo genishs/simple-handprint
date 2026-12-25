@@ -276,12 +276,14 @@ class MergerTest {
     }
 
     @Test
-    fun aPathPointWhoseInheritedOffsetChangedIsUpdatedAcrossImports() {
+    fun aPathPointWithTheSameKeyIsUnchangedEvenWhenItsOffsetAndDateDiffer() {
+        // 오프셋·날짜는 합친 뒤에 다시 계산하는 값이다(7절). 저장된(계산을 마친) 값을 파일의 임시값이 덮지 않는다.
         val db = InMemoryDb()
         db.import { it.mergePathPoints(listOf(point(offset = 540, date = 20250310))) }
         val m = db.import { it.mergePathPoints(listOf(point(offset = 780, date = 20250311))) }
-        assertEquals(1L, m.pathPoints.updated)
-        assertEquals(780, db.pathPoints.values.single().offsetMinutes)
+        assertEquals(0L, m.pathPoints.updated)
+        assertEquals(1L, m.pathPoints.unchanged)
+        assertEquals(540, db.pathPoints.values.single().offsetMinutes)
     }
 
     @Test
