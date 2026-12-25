@@ -98,6 +98,7 @@ internal class ResolverBackupDocument(private val resolver: ContentResolver, pri
         val descriptor = resolver.openAssetFileDescriptor(uri, "r") ?: throw IOException("cannot open")
         val source = descriptor.parcelFileDescriptor
         // 통로로 주는 제공자가 도중에 실패해도 끝(EOF)처럼 보인다. 오류로 바꿔야 「내용이 다르다」나 「비어 있다」로 잘못 읽지 않는다.
+        // API 36 의 `createInputStream` 은 끝에서 같은 검사를 스스로 한다. 공개 문서에 없는 동작이라 여기서도 부른다.
         return object : FilterInputStream(descriptor.createInputStream()) {
             override fun read(): Int = super.read().also { if (it < 0) source.throwIfPeerFailed() }
 
