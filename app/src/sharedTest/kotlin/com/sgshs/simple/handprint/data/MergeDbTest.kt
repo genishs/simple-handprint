@@ -109,13 +109,15 @@ class MergeDbTest {
             it.mergeActivities(listOf(activity(distance = 99.0)))
             it.mergePathPoints(listOf(point(offset = 780, date = 20250311)))
         }
-        assertEquals(1L, m.visits.updated); assertEquals(1L, m.activities.updated); assertEquals(1L, m.pathPoints.updated)
+        assertEquals(1L, m.visits.updated); assertEquals(1L, m.activities.updated)
+        // 경로 점은 키가 같으면 같은 점이다. 오프셋·날짜는 합친 뒤 다시 계산한다(PathDatesTest).
+        assertEquals(0L, m.pathPoints.updated); assertEquals(1L, m.pathPoints.unchanged)
         val v1 = db.visitDao().all().single(); val a1 = db.activityDao().all().single()
         assertEquals(v0.id, v1.id); assertEquals(a0.id, a1.id)
         assertEquals(0.2, v1.probability!!, 0.0); assertEquals(99.0, a1.distanceMeters!!, 0.0)
         assertEquals(v0.createdAt, v1.createdAt); assertTrue(v1.updatedAt > v0.updatedAt)
         assertEquals(v0.firstImportId, v1.firstImportId); assertEquals("import-2", v1.lastImportId)
-        assertEquals(780, db.pathPointDao().all().single().offsetMin)
+        assertEquals(540, db.pathPointDao().all().single().offsetMin)
         // 장소가 바뀌면 방문이 새 장소를 가리킨다
         val placeB = db.placeDao().all().single { it.googlePlaceId == "SYNTH-B" }
         assertEquals(placeB.id, v1.placeRef)

@@ -49,8 +49,10 @@ open class TimelineRepository(private val db: AppDatabase, private val io: Corou
         val marks = HashSet<Int>()
         val spans = db.visitDao().spansOverlapping(from, to) + db.activityDao().spansOverlapping(from, to)
         for (span in spans) {
-            // 둘 다 같은 달 안으로 줄이면 날짜 정수가 하루씩 이어진다.
-            for (d in maxOf(span.startDate, from)..minOf(span.endDate, to)) marks += d
+            // 날짜변경선을 넘으면 끝 날이 앞설 수 있다. 작은 쪽~큰 쪽을 같은 달 안으로 줄이면 날짜 정수가 하루씩 이어진다.
+            val first = minOf(span.startDate, span.endDate)
+            val last = maxOf(span.startDate, span.endDate)
+            for (d in maxOf(first, from)..minOf(last, to)) marks += d
         }
         marks += db.pathPointDao().datesIn(from, to)
         return marks
