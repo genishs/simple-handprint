@@ -53,10 +53,11 @@ tasks.register<JavaExec>("generateSynthetic") {
 
 // 기본 시험에서 큰 파일 시험을 뺀다(느리다). 아래 largeFileTest 가 따로 돌린다. 0.1-plan.md 「합성 대형 파일 메모리 시험」.
 tasks.test {
-    exclude("**/LargeFileTest*")
+    exclude("**/*LargeFileTest*")
 }
 
 // 합성 대형 파일(150MB)을 만들어 읽는 메모리 시험. 힙 상한 64MB — 통째로 읽는 방식이면 여기서 죽는다.
+// 백업 파일을 그 규모로 쓰고 읽는 시험(BackupLargeFileTest)도 여기서 돈다.
 //   ./gradlew :core:largeFileTest
 tasks.register<Test>("largeFileTest") {
     group = "verification"
@@ -64,7 +65,7 @@ tasks.register<Test>("largeFileTest") {
     val testSourceSet = sourceSets["test"]
     testClassesDirs = testSourceSet.output.classesDirs
     classpath = testSourceSet.runtimeClasspath
-    include("**/LargeFileTest*")
+    include("**/*LargeFileTest*")
     maxHeapSize = "64m"
     // 큰 파일은 build/ 아래에 만들고 시험이 지운다. 매번 새로 돌게 한다.
     outputs.upToDateWhen { false }
