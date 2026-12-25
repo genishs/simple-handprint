@@ -130,6 +130,57 @@ class BackupRoundTripTest {
         assertFails(BackupErrorKind.BROKEN, badRecords)
     }
 
+    /** 기본값이 아닌 공개 범위·정밀도는 어떤 글자든 그대로 돌아온다. 빠지면 `private`·`exact` 로 되살아난다. */
+    @Test
+    fun everyNonDefaultVisibilityAndPrecisionSurvives() {
+        val values = listOf("private", "exact", "dong", "sigungu", "hidden", "")
+        val records = sample().copy(
+            visits = values.mapIndexed { i, v -> bareVisit().copy(id = "v$i", visibility = v, locationPrecision = v) },
+            activities = values.mapIndexed { i, v -> bareActivity().copy(id = "a$i", visibility = v, locationPrecision = v) },
+        )
+        assertEquals(records, read(backupBytes(records).first).first)
+    }
+
+    // ---- 크기 ----
+
+    /** 상한은 기록 하나의 것이다. 배열 전체가 그보다 커도 읽는다. */
+    @Test
+    fun anArrayBiggerThanTheSingleRecordLimitIsRead() {
+        val places = List(3000) { barePlace().copy(id = "p$it", userLabel = "a".repeat(2000)) }
+        val records = sample().copy(places = places + fullPlace())
+        assertTrue(places.size * 2000L > BackupReader.MAX_RECORD_BYTES)
+        assertEquals(records, read(backupBytes(records).first).first)
+    }
+
+    @Test
+    fun bigRecordsAreHandedOverBeforeTheBatchIsFull() {
+        val label = "a".repeat(3_000_000)
+        val records = Records(places = List(8) { barePlace().copy(id = "p$it", userLabel = label) })
+        val sink = Collecting()
+        withTempFile(backupBytes(records).first) { BackupReader().read(it, sink) }
+        assertEquals(records.places, sink.places)
+        assertEquals("8MiB 를 넘는 셋째 건에서 끊는다", listOf(1 to 3, 1 to 3, 1 to 2), sink.calls)
+    }
+
+    /** 긴 id 는 지문으로 견준다. 끝 글자나 짝 없는 서로게이트만 달라도 다른 장소다. */
+    @Test
+    fun longPlaceIdsAreStillMatchedExactly() {
+        val long = "p".repeat(20_000)
+        val ids = listOf("${long}a", "${long}b", "$long\uD800", "$long?", "p".repeat(64), "p".repeat(65))
+        val records = Records(
+            places = ids.map { barePlace().copy(id = it) },
+            visits = ids.mapIndexed { i, id -> bareVisit().copy(id = "v$i", placeRef = id) },
+        )
+        val (bytes, _) = backupBytes(records)
+        assertEquals(records, read(bytes).first)
+        val text = unzip(bytes).getValue("records.json").toString(Charsets.UTF_8)
+        for (other in listOf("${long}c", "p".repeat(66))) {
+            val changed = text.replaceFirst("\"placeRef\":\"${long}a\"", "\"placeRef\":\"$other\"")
+            assertTrue(changed != text)
+            assertFails(BackupErrorKind.BROKEN, craft(changed, BackupCounts(0, 6, 6, 0, 0)), "없는 장소")
+        }
+    }
+
     // ---- 같은 번호의 모르는 것은 건너뛴다 ----
 
     @Test
@@ -158,6 +209,21 @@ class BackupRoundTripTest {
         val huge = "x".repeat((BackupReader.MAX_RECORD_BYTES * 2).toInt())
         val text = sampleRecordsText().replaceFirst("{\"imports\"", "{\"thumbnails\":[\"$huge\"],\"imports\"")
         assertEquals(sample(), read(craft(text)).first)
+    }
+
+    /** 기록 안에서 흘려보낸 뒤에도 그 기록의 남은 값을 읽는다. 흘려보낸 크기는 기록의 상한에 들지 않는다. */
+    @Test
+    fun aBigUnknownValueInTheMiddleOfARecordIsSkipped() {
+        // 모르는 값 앞뒤의 것이 라이브러리의 버퍼(약 8KB)보다 길어야 한다.
+        val records = sample().copy(places = listOf(fullPlace().copy(userLabel = "b".repeat(100_000)), barePlace()))
+        val (bytes, manifest) = backupBytes(records)
+        val text = unzip(bytes).getValue("records.json").toString(Charsets.UTF_8)
+        val big = "x".repeat(BackupReader.MAX_RECORD_BYTES.toInt() + 100_000)
+        for (value in listOf("\"$big\"", "[\"$big\",1]", "{\"k\":\"$big\"}")) {
+            val changed = text.replaceFirst("\"latE7\":", "\"future\":$value,\"latE7\":")
+            assertTrue(changed != text)
+            assertEquals(records, read(craft(changed, manifest.counts)).first)
+        }
     }
 
     @Test
