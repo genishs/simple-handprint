@@ -6,6 +6,7 @@ import androidx.annotation.PluralsRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -55,27 +57,42 @@ fun <T> rememberLoad(vararg keys: Any?, block: suspend () -> T): State<Load<T>> 
 /**
  * 모든 화면의 틀: 위에 「뒤로」와 제목, 아래에 내용. 안전 영역(상태 표시줄·내비게이션 막대) 안에 그린다.
  * 글꼴이 커져도 제목이 잘리지 않도록 「뒤로」와 제목을 두 줄로 쌓는다. 내용의 스크롤은 각 화면이 정한다.
+ * [compactHeader] 는 높이가 낮은 화면(가로)용으로 둘을 한 줄에 둔다(제목은 남는 폭에서 줄바꿈한다).
  */
 @Composable
 fun ScreenScaffold(
     title: String,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    compactHeader: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-            if (onBack != null) {
-                val backDesc = stringResource(R.string.back_desc)
-                TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = backDesc }) {
-                    Text("← " + stringResource(R.string.back))
+            val backButton: @Composable () -> Unit = {
+                if (onBack != null) {
+                    val backDesc = stringResource(R.string.back_desc)
+                    TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = backDesc }) {
+                        Text("← " + stringResource(R.string.back))
+                    }
                 }
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
-            )
+            val titleText: @Composable (Modifier) -> Unit = { titleModifier ->
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = titleModifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
+                )
+            }
+            if (compactHeader) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    backButton()
+                    titleText(Modifier.weight(1f))
+                }
+            } else {
+                backButton()
+                titleText(Modifier.fillMaxWidth())
+            }
             content()
         }
     }

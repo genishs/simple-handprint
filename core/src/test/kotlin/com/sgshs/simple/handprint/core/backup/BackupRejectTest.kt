@@ -9,6 +9,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
@@ -178,6 +180,37 @@ class BackupRejectTest {
     @Test
     fun aFileWithoutRecordsIsBroken() {
         assertFails(BackupErrorKind.BROKEN, zipOf("manifest.json" to manifest(goodSample)))
+    }
+
+    /** ZIP 은 CRC 를 스스로 보지 않고 manifest 에는 해시가 없다. 여기서 견주지 않으면 바뀐 값이 그대로 나간다. */
+    @Test
+    fun aManifestThatDoesNotMatchItsCrcIsBroken() {
+        val data = records(goodSample)
+        val text = manifestText(data).toByteArray()
+        val stored = ByteArrayOutputStream()
+        ZipOutputStream(stored).use { zip ->
+            zip.putNextEntry(ZipEntry("records.json"))
+            zip.write(data)
+            zip.closeEntry()
+            // 압축 없이 담아 manifest 의 글자를 파일에서 바로 고친다.
+            zip.putNextEntry(ZipEntry("manifest.json").apply {
+                method = ZipEntry.STORED
+                size = text.size.toLong()
+                crc = CRC32().apply { update(text) }.value
+            })
+            zip.write(text)
+            zip.closeEntry()
+        }
+        val bytes = stored.toByteArray()
+        assertEquals(sample(), read(bytes).first)
+        for ((from, to) in listOf("1798156800000" to "1798156800001", "\"format\"" to "\"formaT\"", "\"schemaVersion\":1" to "\"schemaVersion\":2")) {
+            val at = String(bytes, Charsets.ISO_8859_1).indexOf(from)
+            assertTrue(from, at > 0)
+            val bad = bytes.clone()
+            to.toByteArray().copyInto(bad, at)
+            assertFails(BackupErrorKind.BROKEN, bad, to)
+            withTempFile(bad) { f -> assertThrowsKind(BackupErrorKind.BROKEN, to) { BackupReader().readManifest(f) } }
+        }
     }
 
     // ---- records.json 의 모양 ----
@@ -351,6 +384,79 @@ class BackupRejectTest {
         assertFails(BackupErrorKind.BROKEN, backupBytes(huge).first)
         val key = "k".repeat(BackupReader.MAX_RECORD_BYTES.toInt() + 100_000)
         assertFails(BackupErrorKind.BROKEN, craft(sampleRecordsText().replaceFirst("{\"imports\"", "{\"$key\":1,\"imports\"")), "긴 키")
+    }
+
+    /** 모르는 값을 흘려보낸 것으로 기록의 상한이 새로 시작되지 않는다. 그러면 한 기록이 큰 값을 여러 개 붙든다. */
+    @Test
+    fun unknownKeysBetweenValuesDoNotRaiseTheRecordLimit() {
+        val part = "a".repeat(BackupReader.MAX_RECORD_BYTES.toInt() * 5 / 8)
+        val place = barePlace().copy(userLabel = part, sigunguCode = part)
+        val text = unzip(backupBytes(Records(places = listOf(place))).first).getValue("records.json").toString(Charsets.UTF_8)
+        val changed = text.replaceFirst("\"sigunguCode\":", "\"zz\":1,\"sigunguCode\":")
+        assertTrue(changed != text)
+        assertFails(BackupErrorKind.BROKEN, craft(changed, BackupCounts(0, 1, 0, 0, 0)))
+    }
+
+    /** 숫자와 `:` 뒤의 공백은 흘려보내기 전에 통째로 메모리에 담긴다. 모르는 키의 것이어도 상한을 본다. */
+    @Test
+    fun anEndlessUnknownNumberOrGapIsBroken() {
+        val long = BackupReader.MAX_RECORD_BYTES.toInt() + 100_000
+        val text = sampleRecordsText()
+        for (value in listOf("1".repeat(long), " ".repeat(long) + "1")) {
+            assertFails(BackupErrorKind.BROKEN, craft(text.replaceFirst("{\"imports\"", "{\"zz\":$value,\"imports\"")), "최상위")
+            assertFails(BackupErrorKind.BROKEN, craft(text.replaceFirst("\"latE7\":", "\"zz\":$value,\"latE7\":")), "기록 안")
+            assertFails(BackupErrorKind.BROKEN, craft(text.replaceFirst(",540,0]", ",540,0,$value]")), "경로 점 뒤")
+        }
+    }
+
+    // ---- 숫자 ----
+
+    /** 값이 1 이지만 [length] 글자인 표기. */
+    private fun one(length: Int) = "1." + "0".repeat(length - 2)
+
+    @Test
+    fun aWholeNumberLongerThanTheLimitIsBroken() {
+        val text = sampleRecordsText()
+        val longColumns = listOf(
+            "\"startedAt\":1741400000000" to "\"startedAt\":${one(65)}",
+            "\"sizeBytes\":2048" to "\"sizeBytes\":${one(65)}",
+            "\"startUtcMs\":1741392000000" to "\"startUtcMs\":${one(65)}",
+            "[1741395660000,375663000" to "[${one(65)},375663000",
+            ",540,0]" to ",540,0.${"0".repeat(63)}]",
+        )
+        for ((from, to) in longColumns) {
+            val changed = text.replaceFirst(from, to)
+            assertTrue(from, changed != text)
+            assertFails(BackupErrorKind.BROKEN, craft(changed), to)
+        }
+    }
+
+    /** 상한 안에서는 값이 정수인 다른 표기도 전처럼 받는다. */
+    @Test
+    fun otherNotationsOfAWholeNumberAreStillRead() {
+        val text = sampleRecordsText()
+        for ((written, value) in listOf(
+            "1.0" to 1L, "1e3" to 1000L, "1.5E+3" to 1500L, "-0" to 0L, "2000e-3" to 2L, one(64) to 1L,
+            "9223372036854775807" to Long.MAX_VALUE, "-9223372036854775808" to Long.MIN_VALUE,
+        )) {
+            val changed = text.replaceFirst("\"sizeBytes\":2048", "\"sizeBytes\":$written")
+            assertTrue(changed != text)
+            assertEquals(written, value, read(craft(changed)).first.imports.first().sizeBytes)
+        }
+        for (written in listOf("1e999999999", "1e-999999999", "9223372036854775808", "0.5")) {
+            assertFails(BackupErrorKind.BROKEN, craft(text.replaceFirst("\"sizeBytes\":2048", "\"sizeBytes\":$written")), written)
+        }
+    }
+
+    // ---- 긴 id ----
+
+    /** 가져오기 id 는 경로 점이 가리키므로 끝까지 담는다. 긴 것의 합이 끝없이 늘지 않게 막는다. */
+    @Test
+    fun tooManyLongImportIdsAreBroken() {
+        val long = "a".repeat(3_000_000)
+        fun imports(n: Int) = Records(imports = List(n) { doneImport().copy(id = "i$it-$long") })
+        assertEquals(imports(2), read(backupBytes(imports(2)).first).first)
+        assertFails(BackupErrorKind.BROKEN, backupBytes(imports(3)).first)
     }
 
     // ---- 파일이 아닌 것 ----
