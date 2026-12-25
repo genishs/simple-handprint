@@ -32,7 +32,10 @@ sealed interface BackupResult {
         override fun toString() = "Completed(counts=$counts)"
     }
 
-    /** 쓰기는 끝났는데 다시 읽을 수 없었다. 문서는 그대로 둔다. */
+    /**
+     * 쓰기는 끝났는데 확인하지 못했다: 다시 읽을 수 없었거나, 통로(pipe)로 넘긴 것이 아직(또는 끝내) 같게 읽히지 않았다.
+     * 문서는 그대로 둔다.
+     */
     data object Unverified : BackupResult
 
     /**
@@ -55,6 +58,6 @@ enum class BackupFailure {
     /** 고른 곳에 쓰지 못했다(제공자 오류, 그곳의 공간 부족 등). */
     WRITE,
 
-    /** 다시 읽은 값이 만든 파일과 다르다(잘림·바뀜·찌꺼기). */
+    /** 보통 파일로 썼는데 여러 번 다시 읽어도 만든 파일과 다르다(잘림·바뀜·찌꺼기). */
     MISMATCH,
 }

@@ -63,6 +63,7 @@ class BackupJob internal constructor() {
  * @param pageSize DB 를 한 번에 읽는 행 수.
  * @param stepHook 시험용. 단계에 들어갈 때 불린다.
  * @param pageHook 시험용. 트랜잭션 안에서 한 묶음을 넘긴 뒤에 불린다.
+ * @param confirmDelaysMs 다시 읽은 것이 다를 때 다음에 또 읽기까지 쉬는 시간들. 시험에서 짧게 바꾼다.
  */
 class BackupRunner(
     private val db: AppDatabase,
@@ -75,6 +76,7 @@ class BackupRunner(
     private val pageSize: Int = PAGE_SIZE,
     private val stepHook: (BackupStep) -> Unit = {},
     private val pageHook: () -> Unit = {},
+    private val confirmDelaysMs: List<Long> = CONFIRM_DELAYS_MS,
 ) {
     private val active = AtomicReference<BackupJob?>(null)
     private val dirLock = Any()
@@ -154,7 +156,7 @@ class BackupRunner(
             // 여는 것만으로도 내용이 비워질 수 있어, 열기 전에 「건드렸다」로 둔다.
             touched = true
             var length = 0L
-            document.write { out ->
+            val plainFile = document.write { out ->
                 temp.inputStream().use { input ->
                     val buffer = ByteArray(BUFFER_BYTES)
                     while (true) {
@@ -171,7 +173,7 @@ class BackupRunner(
             job.throwIfCancelled()
 
             job.enter(BackupStep.CONFIRMING, length)
-            return when (compare(document, length, digest.digest(), job)) {
+            return when (confirm(document, length, digest.digest(), job)) {
                 Reread.SAME -> {
                     recordLastBackup(manifest.createdAtUtcMs)
                     BackupResult.Completed(manifest.createdAtUtcMs, manifest.counts)
@@ -179,7 +181,13 @@ class BackupRunner(
 
                 Reread.UNREADABLE -> BackupResult.Unverified
 
-                Reread.DIFFERENT -> BackupResult.Failed(BackupFailure.MISMATCH, discard(document, before, touched))
+                // 통로로 넘긴 것은 받는 쪽이 아직 처리 중인지 깨진 것인지 알 수 없다. 멀쩡히 올라가는 중인 백업을 지우지 않는다.
+                Reread.DIFFERENT ->
+                    if (plainFile) {
+                        BackupResult.Failed(BackupFailure.MISMATCH, discard(document, before, touched))
+                    } else {
+                        BackupResult.Unverified
+                    }
             }
         } catch (_: Cancelled) {
             return BackupResult.Cancelled(discard(document, before, touched))
@@ -238,6 +246,32 @@ class BackupRunner(
 
     private enum class Reread { SAME, DIFFERENT, UNREADABLE }
 
+    /**
+     * 같아질 때까지 [confirmDelaysMs] 만큼씩 쉬며 다시 읽는다. 제공자는 닫은 **뒤에** 저장할 수 있어, 직후에는 덜 쓰였거나 옛 내용일 수 있다.
+     * 마지막으로 읽은 결과를 돌려준다.
+     */
+    private fun confirm(document: BackupDocument, length: Long, sha256: ByteArray, job: BackupJob): Reread {
+        var result = compare(document, length, sha256, job)
+        for (wait in confirmDelaysMs) {
+            if (result == Reread.SAME) break
+            pause(wait, job)
+            result = compare(document, length, sha256, job)
+        }
+        return result
+    }
+
+    /** [ms] 만큼 쉰다. 쉬는 동안에도 취소를 듣는다. */
+    private fun pause(ms: Long, job: BackupJob) {
+        var left = ms
+        while (left > 0) {
+            job.throwIfCancelled()
+            val slice = minOf(left, CANCEL_CHECK_MS)
+            Thread.sleep(slice)
+            left -= slice
+        }
+        job.throwIfCancelled()
+    }
+
     /** 고른 곳을 처음부터 끝까지 다시 읽는다. 더 길면 끝까지 읽지 않고 다르다고 한다. */
     private fun compare(document: BackupDocument, length: Long, sha256: ByteArray, job: BackupJob): Reread {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -285,11 +319,15 @@ class BackupRunner(
             BackupDocument.ContentState.UNKNOWN -> true
         }
 
-    private companion object {
-        const val TEMP_NAME = "backup.tmp"
-        const val BUFFER_BYTES = 64 * 1024
+    internal companion object {
+        /** 다시 읽기 사이에 쉬는 시간. 점점 늘리고 합쳐서 15초 남짓(읽는 시간은 따로). */
+        val CONFIRM_DELAYS_MS = listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L)
+
+        private const val CANCEL_CHECK_MS = 100L
+        private const val TEMP_NAME = "backup.tmp"
+        private const val BUFFER_BYTES = 64 * 1024
 
         /** 표를 한 번에 읽는 행 수. */
-        const val PAGE_SIZE = 2_000
+        private const val PAGE_SIZE = 2_000
     }
 }

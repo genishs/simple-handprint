@@ -13,9 +13,12 @@ import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
 import androidx.annotation.RequiresApi
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.FileNotFoundException
 import java.io.RandomAccessFile
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /**
  * 오류를 흉내 내는 문서 제공자(백업 만들기·되살리기·입구 시험용). 문서는 [dir] 안의 진짜 파일이라 `ParcelFileDescriptor` 를 그대로 거친다.
@@ -54,6 +57,43 @@ class FakeDocumentsProvider : DocumentsProvider() {
 
     /** 지우기를 거절한다. */
     var refuseDelete = false
+
+    /** 쓴 뒤 처음 이 횟수만큼은 덜 저장된 것(앞 절반)을 읽어 준다. 그다음부터는 온전하다(늦게 저장). */
+    var staleReads = 0
+
+    /** 쓴 뒤 처음 이 횟수만큼은 다시 열기를 거절한다. */
+    var refuseReopenTimes = 0
+
+    /**
+     * 통로(reliable pipe)로 받는다. **진짜 통로가 있는 기기·에뮬레이터에서만** 쓴다(Robolectric 의 통로는 파일이라 다르게 움직인다).
+     */
+    var pipe: Pipe? = null
+
+    /** [Pipe.LATE] 에서 다 받고 나서 저장하기까지 걸리는 시간. */
+    var pipeDelayMs = 700L
+
+    /** 읽을 때 통로로 주고, 절반만 준 뒤 오류로 끝낸다(내려받기 실패). 쓰기 전의 읽기에도 적용된다. */
+    var readEndsInError = false
+
+    enum class Pipe {
+        /** 다 받고 늦게 저장한다. 결국 같아진다. */
+        LATE,
+
+        /** 다 받고 다른 내용(앞 절반)을 저장한다. */
+        STORES_HALF,
+
+        /** 다 받고 버린다. 문서는 그대로다. */
+        ABANDONS,
+
+        /** 받지 않고 오류로 닫는다: 쓰는 쪽에서 쓰기가 깨진다. */
+        REFUSES_BYTES,
+
+        /** 바이트는 다 받아 가지만 오류를 알린다: 쓰기 자체는 성공해 `checkError` 로만 드러난다. */
+        REPORTS_ERROR,
+
+        /** 통로를 떼어 내어(`detachFd`) 받는다. 고장이 아니다. */
+        DETACHES,
+    }
 
     /** 받은 열기 방식(순서대로). */
     val openModes = ArrayList<String>()
@@ -99,13 +139,81 @@ class FakeDocumentsProvider : DocumentsProvider() {
         if (!f.isFile) throw FileNotFoundException("missing")
         if (!mode.startsWith("w")) {
             if (refuseRead || (refuseReopen && documentId in written)) throw FileNotFoundException("refused")
-            if (documentId in written) damage(f)
+            if (documentId in written) {
+                if (refuseReopenTimes > 0) {
+                    refuseReopenTimes--
+                    throw FileNotFoundException("refused")
+                }
+                damage(f)
+                if (staleReads > 0) {
+                    staleReads--
+                    val stale = File(dir, "$documentId.stale").apply { writeBytes(f.readBytes().let { it.copyOf(it.size / 2) }) }
+                    return ParcelFileDescriptor.open(stale, ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+            }
+            if (readEndsInError) return failingSource(f)
             return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
         }
         if (refuseWrite || (refuseWt && mode == "wt")) throw UnsupportedOperationException("refused")
         if (writeFails) return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
         written.add(documentId)
+        pipe?.let { return sink(f, it) }
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode))
+    }
+
+    /** 쓰는 쪽에 줄 통로. 받는 쪽은 다른 스레드에서 [kind] 대로 움직인다. */
+    private fun sink(f: File, kind: Pipe): ParcelFileDescriptor {
+        val (read, write) = ParcelFileDescriptor.createReliablePipe()
+        var source = read
+        when (kind) {
+            Pipe.REFUSES_BYTES -> {
+                read.closeWithError("synthetic")
+                return write
+            }
+
+            Pipe.REPORTS_ERROR -> {
+                // 알림 통로가 없는 복사본을 남겨 바이트는 계속 받는다. 알림은 지금 바로 간다.
+                source = read.dup()
+                read.closeWithError("synthetic")
+            }
+
+            Pipe.DETACHES -> source = ParcelFileDescriptor.adoptFd(read.detachFd())
+
+            else -> Unit
+        }
+        thread(isDaemon = true) {
+            try {
+                val bytes = ParcelFileDescriptor.AutoCloseInputStream(source).use { it.readBytes() }
+                when (kind) {
+                    Pipe.LATE -> {
+                        Thread.sleep(pipeDelayMs)
+                        f.writeBytes(bytes)
+                    }
+
+                    Pipe.STORES_HALF -> f.writeBytes(bytes.copyOf(bytes.size / 2))
+                    Pipe.DETACHES -> f.writeBytes(bytes)
+                    else -> Unit
+                }
+            } catch (_: IOException) {
+                // 시험이 끝나 문서 폴더가 지워진 뒤에야 저장하려 한 경우.
+            }
+        }
+        return write
+    }
+
+    private fun failingSource(f: File): ParcelFileDescriptor {
+        val (read, write) = ParcelFileDescriptor.createReliablePipe()
+        thread(isDaemon = true) {
+            val bytes = f.readBytes()
+            val out = FileOutputStream(write.fileDescriptor)
+            try {
+                out.write(bytes, 0, bytes.size / 2)
+                write.closeWithError("synthetic")
+            } catch (_: IOException) {
+                // 읽는 쪽이 먼저 닫았다.
+            }
+        }
+        return read
     }
 
     private fun damage(f: File) {

@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -74,9 +76,10 @@ class BackupRunnerTest {
         stepHook: (BackupStep) -> Unit = {},
         pageHook: () -> Unit = {},
         dir: File = workDir,
+        confirmDelaysMs: List<Long> = listOf(1L, 2L, 3L),
     ) = BackupRunner(
         db = db, resolver = resolver, workDir = dir, ownAuthority = ownAuthority, appVersion = { "0.0-test" }, scope = scope,
-        clock = { CREATED_AT }, pageSize = pageSize, stepHook = stepHook, pageHook = pageHook,
+        clock = { CREATED_AT }, pageSize = pageSize, stepHook = stepHook, pageHook = pageHook, confirmDelaysMs = confirmDelaysMs,
     )
 
     private fun run(runner: BackupRunner, uri: Uri): BackupResult = runBlocking { runner.start(uri).await() }
@@ -448,6 +451,88 @@ class BackupRunnerTest {
     }
 
     // ---- 확인하지 못함 ----
+
+    // ---- 늦게 저장하는 제공자 ----
+
+    @Test
+    fun theDefaultWaitsGrowAndAddUpToAboutFifteenSeconds() {
+        val waits = BackupRunner.CONFIRM_DELAYS_MS
+        assertEquals(waits.sorted(), waits)
+        assertTrue("${waits.sum()}", waits.sum() in 12_000L..18_000L)
+    }
+
+    @Test
+    fun aDocumentThatIsSavedLateIsReadAgainUntilItMatches() {
+        db.seedBackupRows(5)
+        for (asPipe in listOf(false, true)) {
+            rememberOldBackup()
+            docs.staleReads = 2
+            val uri = docs.createFile()
+            val document = HookedDocument(document(uri), asPipe = asPipe)
+            assertTrue(run(runner(), document) is BackupResult.Completed)
+            assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
+            assertEquals(CREATED_AT, lastBackupAt())
+        }
+    }
+
+    @Test
+    fun aDocumentThatCanBeReopenedOnlyAfterAWhileIsCompleted() {
+        db.seedBackupRows(3)
+        docs.refuseReopenTimes = 3
+        val uri = docs.createFile()
+        assertTrue(run(runner(), uri) is BackupResult.Completed)
+        assertEquals(CREATED_AT, lastBackupAt())
+    }
+
+    @Test
+    fun whatWentThroughAPipeAndNeverMatchesIsUnverifiedAndKept() {
+        db.seedBackupRows(5)
+        rememberOldBackup()
+        docs.staleReads = Int.MAX_VALUE
+        val uri = docs.createFile()
+        val document = HookedDocument(document(uri), asPipe = true)
+        assertEquals(BackupResult.Unverified, run(runner(), document))
+        // 쓴 뒤 처음 한 번과 쉴 때마다 한 번씩 읽는다(쓰기 전에 내용을 보는 열기는 여기 세지 않는다).
+        assertEquals(1 + 3, document.opens)
+        assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
+        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertEquals(emptyList<String>(), tempFiles())
+    }
+
+    @Test
+    fun whatWasWrittenToAPlainFileAndNeverMatchesFailsAfterAllTheRetries() {
+        db.seedBackupRows(5)
+        rememberOldBackup()
+        docs.staleReads = Int.MAX_VALUE
+        val uri = docs.createFile()
+        val document = HookedDocument(document(uri))
+        assertFailedAndCleaned(run(runner(), document), BackupFailure.MISMATCH, uri)
+        assertEquals(1 + 3, document.opens)
+    }
+
+    @Test
+    fun cancellingWhileWaitingToReadAgainStopsPromptly() {
+        db.seedBackupRows(3)
+        rememberOldBackup()
+        docs.staleReads = Int.MAX_VALUE
+        val uri = docs.createFile()
+        val document = HookedDocument(document(uri), asPipe = true)
+        val job = runner(confirmDelaysMs = listOf(120_000L)).start(document)
+        val result = runBlocking {
+            withTimeout(30_000) {
+                // 첫 다시 읽기가 지나 쉬는 중일 때 취소한다.
+                while (document.opens < 1) delay(5)
+                delay(300)
+                job.cancel()
+                job.await()
+            }
+        }
+        assertEquals(BackupResult.Cancelled(mayHaveLeftover = false), result)
+        assertEquals(1, document.opens)
+        assertNull(docs.bytes(uri))
+        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertEquals(emptyList<String>(), tempFiles())
+    }
 
     @Test
     fun whenTheDocumentCannotBeReopenedTheResultIsUnverifiedAndTheFileIsKept() {

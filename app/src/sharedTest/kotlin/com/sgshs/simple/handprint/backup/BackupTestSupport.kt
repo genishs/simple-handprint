@@ -111,8 +111,15 @@ internal class HookedDocument(
     private val base: BackupDocument,
     private val beforeWrite: (bytesSoFar: Int) -> Unit = {},
     private val beforeRead: (bytesSoFar: Int) -> Unit = {},
+    /** 쓰기가 통로였던 것처럼 알린다(Robolectric 에서 통로의 결과 판정을 시험한다). */
+    private val asPipe: Boolean = false,
 ) : BackupDocument by base {
-    override fun write(block: (OutputStream) -> Unit) = base.write { out ->
+    /** 다시 읽기를 연 횟수. */
+    @Volatile
+    var opens = 0
+        private set
+
+    override fun write(block: (OutputStream) -> Unit): Boolean = base.write { out ->
         block(object : OutputStream() {
             var total = 0
 
@@ -132,9 +139,10 @@ internal class HookedDocument(
 
             override fun flush() = out.flush()
         })
-    }
+    } && !asPipe
 
     override fun openRead(): InputStream {
+        opens++
         val input = base.openRead()
         return object : InputStream() {
             var total = 0
