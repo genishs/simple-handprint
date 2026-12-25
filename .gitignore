@@ -7,6 +7,8 @@ Timeline*.json
 Records.json
 location-history*.json
 *.json.gz
+# 앱이 만든 백업 파일(기록 전체)
+*.handprint
 
 # === Android 일반 ===
 .gradle/

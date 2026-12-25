@@ -1,0 +1,13 @@
+{
+  "format": "com.sgshs.simple.handprint.backup",
+  "schemaVersion": 1,
+  "createdAtUtcMs": 1798156800000,
+  "appVersion": "0.2.1",
+  "ownerId": "01900000-0000-7000-8000-000000000001",
+  "records": {
+    "sha256": "ab399dc50b459e2ee3d5213141ffd3cfcc4a2bcc33d9ec00a79ab1527c05614b",
+    "bytes": 4159
+  },
+  "counts": { "imports": 2, "places": 2, "visits": 2, "activities": 2, "pathPoints": 3 },
+  "range": { "startUtcMs": 1741392000000, "endUtcMs": 1741402800000 }
+}

@@ -1,0 +1,54 @@
+{
+  "imports": [
+    {"id":"01900000-0000-7000-8000-0000000000a1","startedAt":1741400000000,"finishedAt":1741400009000,"status":"DONE",
+     "sourceName":"합성 표본 🚶.json","sizeBytes":2048,"sha256":"00000000000000000000000000000000000000000000000000000000000000a1",
+     "formatKind":"DEVICE_EXPORT","rangeStartUtcMs":1741392000000,"rangeEndUtcMs":1741399200000,
+     "visitsNew":2,"visitsUpdated":1,"visitsUnchanged":3,"visitsInFileDup":4,"visitsKeyConflict":5,
+     "activitiesNew":6,"activitiesUpdated":7,"activitiesUnchanged":8,"activitiesInFileDup":9,"activitiesKeyConflict":10,
+     "pathPointsNew":11,"pathPointsUpdated":12,"pathPointsUnchanged":13,"pathPointsInFileDup":14,
+     "visitsNoLevel":15,"skippedSegments":16,"unknownKinds":17,"memoriesSeen":18},
+    {"id":"01900000-0000-7000-8000-0000000000a2","startedAt":1741500000000,"status":"FAILED",
+     "visitsNew":0,"visitsUpdated":0,"visitsUnchanged":0,"visitsInFileDup":0,"visitsKeyConflict":0,
+     "activitiesNew":0,"activitiesUpdated":0,"activitiesUnchanged":0,"activitiesInFileDup":0,"activitiesKeyConflict":0,
+     "pathPointsNew":0,"pathPointsUpdated":0,"pathPointsUnchanged":0,"pathPointsInFileDup":0,
+     "visitsNoLevel":0,"skippedSegments":0,"unknownKinds":0,"memoriesSeen":0}
+  ],
+  "places": [
+    {"id":"01900000-0000-7000-8000-0000000000b1","googlePlaceId":"SYNTH_cityhall","latE7":375663000,"lngE7":1269779000,
+     "userLabel":"시청 \"앞\" ☕","isSensitive":true,"sigunguCode":"SYNTH_11140","dongCode":"SYNTH_1114055000","boundaryVersion":"SYNTH_2025",
+     "createdAt":1741400001000,"updatedAt":1741400001001,"deletedAt":1741400001002},
+    {"id":"01900000-0000-7000-8000-0000000000b2","googlePlaceId":"SYNTH_south_west","latE7":-375663000,"lngE7":-1269779000,
+     "createdAt":1741400001000,"updatedAt":1741400001000}
+  ],
+  "visits": [
+    {"id":"01900000-0000-7000-8000-0000000000c1","startUtcMs":1741392000000,"endUtcMs":1741395600000,"hierarchyLevel":0,
+     "startOffsetMin":540,"endOffsetMin":540,"placeRef":"01900000-0000-7000-8000-0000000000b1",
+     "latE7":375663000,"lngE7":1269779000,"semanticType":"UNKNOWN","probability":0.9,"candidateProbability":0.8,
+     "visibility":"SYNTH_other","locationPrecision":"dong",
+     "sigunguCode":"SYNTH_11140","dongCode":"SYNTH_1114055000","boundaryVersion":"SYNTH_2025",
+     "firstImportId":"01900000-0000-7000-8000-0000000000a1","lastImportId":"01900000-0000-7000-8000-0000000000a1",
+     "createdAt":1741400001000,"updatedAt":1741400001001,"deletedAt":1741400001002},
+    {"id":"01900000-0000-7000-8000-0000000000c2","startUtcMs":1741392000000,"endUtcMs":1741395600000,"hierarchyLevel":-1,
+     "startOffsetMin":-210,"endOffsetMin":345,"latE7":-1,"lngE7":-1800000000,
+     "firstImportId":"01900000-0000-7000-8000-0000000000a1","lastImportId":"01900000-0000-7000-8000-0000000000a1",
+     "createdAt":1741400001000,"updatedAt":1741400001000}
+  ],
+  "activities": [
+    {"id":"01900000-0000-7000-8000-0000000000d1","startUtcMs":1741395600000,"endUtcMs":1741399200000,
+     "startOffsetMin":540,"endOffsetMin":480,"startLatE7":375663000,"startLngE7":1269779000,"endLatE7":-375663000,"endLngE7":-1269779000,
+     "distanceMeters":1234.5678,"mode":"WALKING","modeProbability":0.30000000000000004,"probability":1.0E-7,
+     "parkingLatE7":375000000,"parkingLngE7":-1270000000,"parkingUtcMs":1741399100000,
+     "visibility":"SYNTH_other","locationPrecision":"hidden",
+     "firstImportId":"01900000-0000-7000-8000-0000000000a1","lastImportId":"01900000-0000-7000-8000-0000000000a2",
+     "createdAt":1741400001000,"updatedAt":1741400001001,"deletedAt":1741400001002},
+    {"id":"01900000-0000-7000-8000-0000000000d2","startUtcMs":1741399200000,"endUtcMs":1741402800000,
+     "startOffsetMin":0,"endOffsetMin":0,"startLatE7":0,"startLngE7":0,"endLatE7":1,"endLngE7":1,
+     "firstImportId":"01900000-0000-7000-8000-0000000000a1","lastImportId":"01900000-0000-7000-8000-0000000000a1",
+     "createdAt":1741400001000,"updatedAt":1741400001000}
+  ],
+  "pathPoints": [
+    [1741395660000,375663000,1269779000,540,0],
+    [1741395660000,375664000,1269780000,540,1],
+    [1741395600000,-375664000,-1269780000,-210,-1]
+  ]
+}

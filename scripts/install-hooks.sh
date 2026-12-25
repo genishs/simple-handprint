@@ -1,5 +1,5 @@
 #!/bin/sh
-# 로컬 pre-commit 훅 설치 — 개인 위치기록(private-data/, 타임라인 JSON) 커밋 차단.
+# 로컬 pre-commit 훅 설치 — 개인 위치기록(private-data/, 타임라인 JSON, 백업 파일) 커밋 차단.
 # .git/hooks 는 레포에 커밋되지 않으므로, 클론한 뒤 한 번 실행한다:
 #   sh scripts/install-hooks.sh
 
@@ -32,7 +32,7 @@ for f in $files; do
 
   if [ -z "$reason" ]; then
     case "$base" in
-      timeline*.json|*timeline*.json|records.json|location-history*.json|*.json.gz)
+      timeline*.json|*timeline*.json|records.json|location-history*.json|*.json.gz|*.handprint)
         reason="타임라인/위치기록 파일 이름 패턴" ;;
     esac
   fi
