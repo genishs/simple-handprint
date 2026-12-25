@@ -33,6 +33,7 @@
 | minSdk | **26** (Android 8.0) **[확정]** | `java.time` 을 바로 쓸 수 있고(시간대 처리에 필요), SAF·공유 시트가 다 된다. 다른 앱들과 같다. 26 미만 점유율은 무시할 만하다. 지도(9절)에 쓰는 `androidx.webkit` 1.18.0 의 minSdk 는 24 라 걸리지 않는다(AAR manifest 로 확인). |
 | compileSdk / targetSdk | **36** **[확정]** | 스토어 등록(0.3) 때 Play 가 요구하는 대상 API 를 맞춘다. 시험 VM 의 SDK 와 에뮬레이터 이미지가 API 36 이다(0.1-plan.md 「시험 환경」). 34 로 내리지는 않는다(0.3 에서 다시 올려야 한다). |
 | applicationId | `com.sgshs.simple.handprint` **[확정]** | 같은 개발자의 다른 앱과 같은 규칙. 스토어 등록 뒤에는 바꿀 수 없다. `namespace` 도 같다. |
+| 표시 이름 | **심플 손자취** **[확정]** | 소유자 결정. 화면에 보이는 이름(`app_name`·`home_title`)만 바꾼다. 레포·패키지·`applicationId`·authority·타일 요청의 User-Agent 는 `simple-handprint`·`com.sgshs.simple.handprint` 그대로다. |
 | JDK | 17 | 개발 PC·시험 VM 둘 다 17 이 있다. `jvmToolchain(17)`. |
 | Gradle | 9.3.0 (wrapper) | 가장 최근에 만든 다른 앱들과 같은 버전이고, 개발 PC 에 이미 내려받아 둔 배포본이 있다. |
 | AGP | 9.0.x (T1 에서 9.0.1 로 확정) | 위와 같다. AGP 9 는 Kotlin 지원이 내장돼 `kotlin-android` 플러그인이 필요 없다. |
@@ -623,7 +624,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 구글 지도의 「타임라인 데이터 내보내기」는 시스템 저장 화면(`ACTION_CREATE_DOCUMENT`)을 띄운다. 앱은 그 화면의 **저장 위치 목록에 올라** 파일을 앱 전용 폴더(받은 파일함)로 곧바로 받고, 앱을 열면 가져오기 확인 화면으로 잇는다. 위치 권한도, 새 `uses-permission` 도 없다(제공자의 `android:permission` 은 `uses-permission` 이 아니다 — `checkPermissions` 변경 없음). 확인한 사실: 소유자의 폰에서 저장 위치 목록에 앱이 보였고, 저장 → 앱 열기 → 확인 화면 → 「가져오기」가 끝까지 됐고, **두 번째 내보내기부터는 저장 화면이 처음부터 이 앱의 위치에서 열렸다.** 옛 길(다운로드에 저장 → 파일 고르기)도 그대로 된다.
 
 ### 이름과 구성
-- `HandprintDocumentsProvider`(`DocumentsProvider`, authority `${applicationId}.documents`) — 위치 하나(`inbox-root`)와 폴더 하나(`inbox`)만 있다. 위치 이름은 문자열 자원 `app_name`(지금 `simple-handprint`)이다. 스토어 이름은 0.3(스토어 등록)에서 정하며, 바뀌면 자원 하나만 고치면 된다.
+- `HandprintDocumentsProvider`(`DocumentsProvider`, authority `${applicationId}.documents`) — 위치 하나(`inbox-root`)와 폴더 하나(`inbox`)만 있다. 위치 이름은 문자열 자원 `app_name`(지금 「심플 손자취」)이다. 스토어 이름은 0.3(스토어 등록)에서 정하며, 바뀌면 자원 하나만 고치면 된다.
 - `Inbox`(`noBackupFilesDir/inbox`): `<id>.part`(쓰는 중) → 쓰는 쪽이 닫으면 `<id>.ready`(같은 폴더 안 이름 바꿈, 원자적) → 앱이 확인 화면에 올림 → 끝나면 지움. 표시 이름은 다듬어 `<id>.name` 에만 둔다(경로에 쓰지 않는다).
 - `MainActivity.offerInboxWhenIdle`: 화면이 보이는 동안 가져오기 입구가 한가해질 때마다 `.ready` 하나를 `ImportEntry.propose` 로 올린다. 백그라운드에서 화면을 띄우지 않는다(Android 10+ 가 막는다). 그래서 파일은 받아 두고 **앱이 열릴 때** 올린다.
 
