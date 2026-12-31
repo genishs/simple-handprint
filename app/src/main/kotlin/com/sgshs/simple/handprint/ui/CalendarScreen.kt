@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +45,7 @@ import com.sgshs.simple.handprint.data.TimelineRepository
 
 /**
  * 달력(0.1-plan.md T8): 월 단위, 기록 있는 날 표시, 월 이동, 첫·마지막 기록 달로 바로 가기. 기록이 있는 날을 누르면 그날의 하루 화면으로 간다.
+ * 달 제목 옆 「이 달 요약」은 보고 있는 달의 요약([SummaryScreen])으로 간다.
  * 보고 있는 달은 회전·되돌아오기에도 남는다. 달을 옮기면 그 달 표시를 DB 에서 읽는다(IO). 읽는 동안에도 달력 틀은 바로 보인다.
  */
 @Composable
@@ -50,6 +54,7 @@ fun CalendarScreen(
     dataVersion: Int,
     onOpenDay: (Int) -> Unit,
     onBack: () -> Unit,
+    onOpenSummary: (Int) -> Unit = {},
 ) {
     val overview by rememberLoad(dataVersion) { repo.overview() }
     // 보고 있는 달(연·100 + 월). 아직 정하지 않았으면 마지막 기록의 달로 시작한다.
@@ -78,10 +83,12 @@ fun CalendarScreen(
         onLast = { last?.let { shown = it / 100 } },
         onOpenDay = onOpenDay,
         onBack = onBack,
+        onOpenSummary = { onOpenSummary(ym) },
     )
 }
 
 /** 상태를 받아 그리기만 하는 달력(시험이 직접 그린다). [marks] 가 `null` 이면 아직 읽는 중이라 표시 없이 틀만 보인다. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarContent(
     year: Int,
@@ -99,6 +106,7 @@ fun CalendarContent(
     onLast: () -> Unit,
     onOpenDay: (Int) -> Unit,
     onBack: () -> Unit,
+    onOpenSummary: () -> Unit = {},
 ) {
     ScreenScaffold(title = stringResource(R.string.calendar_title), onBack = onBack) {
         Column(
@@ -113,12 +121,20 @@ fun CalendarContent(
                 OutlinedButton(onClick = onPrev, enabled = canPrev, modifier = Modifier.weight(1f).testTag("calendar-prev")) { Text(stringResource(R.string.calendar_prev), textAlign = TextAlign.Center) }
                 OutlinedButton(onClick = onNext, enabled = canNext, modifier = Modifier.weight(1f).testTag("calendar-next")) { Text(stringResource(R.string.calendar_next), textAlign = TextAlign.Center) }
             }
-            Text(
-                text = DisplayFormat.monthYear(year, month, LocalContext.current.displayStyle().locale),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.fillMaxWidth().testTag("calendar-month"),
-                textAlign = TextAlign.Center,
-            )
+            // 큰 글꼴·좁은 화면에서는 단추가 제목 아래 줄로 넘어간다.
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                Text(
+                    text = DisplayFormat.monthYear(year, month, LocalContext.current.displayStyle().locale),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.align(Alignment.CenterVertically).testTag("calendar-month"),
+                    textAlign = TextAlign.Center,
+                )
+                if (!loading) {
+                    TextButton(onClick = onOpenSummary, modifier = Modifier.align(Alignment.CenterVertically).testTag("calendar-summary")) {
+                        Text(stringResource(R.string.calendar_month_summary), textAlign = TextAlign.Center)
+                    }
+                }
+            }
             MonthGrid(year, month, marks, onOpenDay)
             if (marksFailed) Text(stringResource(R.string.load_failed))
             Text(stringResource(R.string.calendar_hint), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 8.dp))

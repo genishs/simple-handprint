@@ -209,6 +209,14 @@ tasks.register<CheckDependencyDenylist>("checkDependencyDenylist") {
     )
 }
 
+// 오픈소스 고지: 릴리스 런타임 의존성이 앱 안 고지 목록(res/raw/oss_libraries.txt)에 모두 있는지 본다(docs/tech/0.3-plan.md T6).
+tasks.register<CheckLicenseNotices>("checkLicenseNotices") {
+    group = "verification"
+    description = "릴리스 의존성에 있는데 앱 안 오픈소스 고지에 없는 것이 있으면 실패한다."
+    components.set(runtimeComponentLicenses("releaseRuntimeClasspath"))
+    noticeFile.set(layout.projectDirectory.file("src/main/res/raw/oss_libraries.txt"))
+}
+
 // 병합 manifest 검사: 변형(debug·release)마다 만들고, checkPermissions 하나로 묶는다.
 val checkPermissions = tasks.register("checkPermissions") {
     group = "verification"

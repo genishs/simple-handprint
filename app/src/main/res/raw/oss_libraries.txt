@@ -1,0 +1,15 @@
+# 오픈소스 고지 목록. 앱의 「오픈소스 고지」 화면과 빌드 검사(:app:checkLicenseNotices)가 이 파일 하나를 함께 읽는다.
+# 한 줄에 하나: 화면에 보일 이름 | 라이선스 | 좌표(group 또는 group:artifact, 여럿은 쉼표)
+# 릴리스 의존성 가운데 여기에 없는 것이 있으면 검사가 실패한다. 더 이상 들어 있지 않은 줄이 남아 있어도 실패한다.
+# 전문이 앱에 든 라이선스는 Apache-2.0 뿐이다(res/raw/license_apache_2_0.txt). 다른 라이선스는 전문과 화면을 먼저 더해야 한다.
+# Gradle 의존성이 아닌 것(assets 의 CesiumJS, 지도 자료)은 여기에 적지 않고 화면이 따로 보인다.
+Kotlin standard library | Apache-2.0 | org.jetbrains.kotlin
+kotlinx.coroutines · kotlinx.serialization | Apache-2.0 | org.jetbrains.kotlinx
+JetBrains annotations | Apache-2.0 | org.jetbrains:annotations
+AndroidX (core, activity, lifecycle, navigation, webkit, window, transition 등) | Apache-2.0 | androidx.activity, androidx.annotation, androidx.arch.core, androidx.autofill, androidx.collection, androidx.concurrent, androidx.core, androidx.customview, androidx.documentfile, androidx.dynamicanimation, androidx.emoji2, androidx.graphics, androidx.interpolator, androidx.legacy, androidx.lifecycle, androidx.loader, androidx.localbroadcastmanager, androidx.navigation, androidx.navigationevent, androidx.print, androidx.profileinstaller, androidx.savedstate, androidx.startup, androidx.tracing, androidx.transition, androidx.versionedparcelable, androidx.webkit, androidx.window
+Jetpack Compose · Material 3 | Apache-2.0 | androidx.compose, androidx.compose.animation, androidx.compose.foundation, androidx.compose.material, androidx.compose.material3, androidx.compose.runtime, androidx.compose.ui
+Room · SQLite | Apache-2.0 | androidx.room, androidx.sqlite
+Moshi | Apache-2.0 | com.squareup.moshi
+Okio | Apache-2.0 | com.squareup.okio
+Guava ListenableFuture | Apache-2.0 | com.google.guava:listenablefuture
+JSpecify | Apache-2.0 | org.jspecify

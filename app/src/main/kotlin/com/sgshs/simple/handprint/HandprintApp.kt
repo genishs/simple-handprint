@@ -11,6 +11,7 @@ import com.sgshs.simple.handprint.backup.readLastBackup
 import com.sgshs.simple.handprint.backup.RestoreRunner
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
+import com.sgshs.simple.handprint.data.SummaryRepository
 import com.sgshs.simple.handprint.data.TimelineRepository
 import com.sgshs.simple.handprint.data.recalculatePathDatesOnce
 import com.sgshs.simple.handprint.importer.ImportEntry
@@ -130,6 +131,9 @@ class HandprintApp : Application() {
 
     /** 화면이 기록을 읽는 곳. */
     val timeline: TimelineRepository by lazy { TimelineRepository(database) }
+
+    /** 요약·장소 화면이 읽는 곳. 저장해 두는 것이 없다. */
+    val summaries: SummaryRepository by lazy { SummaryRepository(database) }
 
     /** 지도 설정(「지도 표시」 스위치·첫 안내 확인 여부). 기록이 아니라 설정이라 전부 지우기가 지우지 않는다. */
     val mapSettings: MapSettings by lazy { MapSettings(getSharedPreferences(MapSettings.PREFS_NAME, MODE_PRIVATE)) }

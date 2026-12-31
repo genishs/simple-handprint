@@ -183,6 +183,22 @@ class AppFlowUiTest {
     }
 
     @Test
+    fun theAboutScreenOpensFeedbackAndTheNoticesAndComesBack() {
+        rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+        waitForText(s(R.string.home_empty))
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
+        waitForTag("about-version")
+        rule.onNodeWithTag("about-feedback").performScrollTo().performClick()
+        waitForTag("feedback-open")
+        back()
+        waitForTag("about-version")
+        rule.onNodeWithTag("about-licenses").performScrollTo().performClick()
+        waitForTag("licenses-list")
+        back()
+        waitForTag("about-version")
+    }
+
+    @Test
     fun cancelingAtTheConfirmScreenReturnsToWhereTheUserWas() {
         rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
         waitForText(s(R.string.home_empty))

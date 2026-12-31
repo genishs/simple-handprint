@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertCountEquals
@@ -59,6 +60,7 @@ import com.sgshs.simple.handprint.importer.ImportEnd
 import com.sgshs.simple.handprint.importer.ImportProgress
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.MergeCounts
+import com.sgshs.simple.handprint.importer.BACKUP_FORMAT_KIND
 import com.sgshs.simple.handprint.importer.UtcRange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -510,7 +512,7 @@ class ScreensUiTest {
     ) {
         rule.setContent {
             AppTheme {
-                CalendarContent(2025, 3, marks, false, hasRecords, loading, canPrev, canNext, true, onPrev, onNext, onFirst, onLast, onDay) {}
+                CalendarContent(2025, 3, marks, false, hasRecords, loading, canPrev, canNext, true, onPrev, onNext, onFirst, onLast, onDay, onBack = {})
             }
         }
     }
@@ -767,30 +769,64 @@ class ScreensUiTest {
     }
 
     @Test
-    fun theAboutScreenListsWhatIsReallyInThisBuildIncludingTheMapProvidersAndTheirCredits() {
+    fun theAboutScreenKeepsTheImportantFactsInSightAndTheRestOneTapAway() {
         rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}) } }
         rule.onNodeWithText(s(R.string.about_version, "0.1.1", "1")).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_data_title)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_licenses_title)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_license_item, "Room", "Apache-2.0")).performScrollTo().assertIsDisplayed()
-        // 지도(T9): 두 제공자와 그곳에 가는 것, 엔진·데이터 라이선스, 지형 출처 전문, OSM 링크, 타일 캐시 지우기
-        rule.onNodeWithText(s(R.string.about_map_title)).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("about-map-body").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_license_item, "CesiumJS (지도 엔진, 앱에 포함)", "Apache-2.0")).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.about_license_item, "OpenStreetMap 데이터(배경 타일)", "ODbL")).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("about-osm-copyright").performScrollTo().assertHasClickAction()
-        rule.onNodeWithTag("about-osm-fixthemap").performScrollTo().assertHasClickAction()
-        rule.onNodeWithTag("about-clear-tiles").performScrollTo().assertHasClickAction()
+        for (line in listOf(R.string.about_key_records, R.string.about_key_map, R.string.about_key_delete)) {
+            rule.onNodeWithText(s(line)).performScrollTo().assertIsDisplayed()
+        }
+        // 접혀 있을 때는 긴 글이 없다
+        for (tag in listOf("about-data-body", "about-map-body", "about-delete-body")) rule.onAllNodesWithTag(tag).assertCountEquals(0)
+        rule.onNodeWithTag("about-more").performScrollTo().performClick()
+        for (tag in listOf("about-data-body", "about-map-body", "about-delete-body")) rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.about_map_cache_desc)).performScrollTo().assertIsDisplayed()
+        for (tag in listOf("about-privacy", "about-what", "about-feedback", "about-licenses", "about-clear-tiles", "about-wipe")) {
+            rule.onNodeWithTag(tag).performScrollTo().assertHasClickAction()
+        }
+    }
+
+    @Test
+    fun theLicensesScreenListsWhatIsReallyInThisBuildAndTheMapDataCredits() {
+        rule.setContent { AppTheme { LicensesScreen(onBack = {}) } }
+        val list = rule.onNodeWithTag("licenses-list")
+        fun see(text: String) {
+            list.performScrollToNode(hasText(text))
+            rule.onNodeWithText(text).assertIsDisplayed()
+        }
+        see(s(R.string.about_license_item, "OpenStreetMap 데이터(배경 타일)", "ODbL"))
+        see(s(R.string.about_license_item, "Room · SQLite", "Apache-2.0"))
+        see(s(R.string.about_license_item, "JSpecify", "Apache-2.0"))
+        see(s(R.string.about_license_item, "CesiumJS (지도 엔진, 앱에 포함)", "Apache-2.0"))
+        for (tag in listOf("about-osm-copyright", "about-osm-fixthemap")) {
+            list.performScrollToNode(hasTestTag(tag))
+            rule.onNodeWithTag(tag).assertHasClickAction()
+        }
     }
 
     @Test
     fun theTerrainCreditListIsTheFullEnglishTextFromTheTilezenAttributionDocument() {
-        rule.setContent { AppTheme { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}) } }
+        rule.setContent { AppTheme { LicensesScreen(onBack = {}) } }
+        val list = rule.onNodeWithTag("licenses-list")
         for (line in com.sgshs.simple.handprint.map.MapConfig.TERRAIN_ATTRIBUTIONS) {
-            rule.onNodeWithText("• $line").performScrollTo().assertIsDisplayed()
+            list.performScrollToNode(hasText("• $line"))
+            rule.onNodeWithText("• $line").assertIsDisplayed()
         }
         assertEquals(12, com.sgshs.simple.handprint.map.MapConfig.TERRAIN_ATTRIBUTIONS.size)
-        rule.onNodeWithText("• United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.", substring = false).performScrollTo().assertIsDisplayed()
+        val usgs = "• United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey."
+        list.performScrollToNode(hasText(usgs))
+        rule.onNodeWithText(usgs, substring = false).assertIsDisplayed()
+    }
+
+    @Test
+    fun aRestoreIsShownAsRestoredInTheHistoryWhileAnImportStaysImported() {
+        val records = listOf(
+            record("a", "DONE", BACKUP_FORMAT_KIND, "my.backup"),
+            record("b", "DONE", "DEVICE_EXPORT", "my-export.json"),
+        )
+        rule.setContent { AppTheme { HistoryContent(Load.Ready(records), {}) } }
+        rule.onAllNodesWithText(s(R.string.history_status_restored)).assertCountEquals(1)
+        rule.onAllNodesWithText(s(R.string.history_status_done)).assertCountEquals(1)
+        assertEquals("되살림", s(R.string.history_status_restored))
     }
 
     @Test

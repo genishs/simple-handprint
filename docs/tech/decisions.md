@@ -525,7 +525,7 @@ CesiumJS 는 기본으로 화면 귀퉁이에 「Cesium ion」 로고(`Assets/Im
 - `com.google.firebase`, `com.google.android.gms`, `com.google.android.datatransport`, `com.crashlytics`, `io.sentry`, `com.bugsnag` 등 통계·오류 수집·광고
 - GPL·LGPL·AGPL 라이선스 라이브러리
 
-새 의존성을 넣을 때는 이 표에 한 줄을 더하는 것을 PR 조건으로 한다. 따라 들어오는 의존성도 같다(T9 에서 `:app:dependencies` 로 위 표와 대조한다).
+새 의존성을 넣을 때는 이 표에 한 줄을 더하는 것을 PR 조건으로 한다. 따라 들어오는 의존성도 같다(T9 에서 `:app:dependencies` 로 위 표와 대조한다). 앱 안 「오픈소스 고지」의 라이브러리 목록은 `app/src/main/res/raw/oss_libraries.txt` 한 곳이고, 릴리스 의존성과 어긋나면 `:app:checkLicenseNotices` 가 실패한다(따라 들어오는 guava `listenablefuture`·JSpecify·JetBrains annotations·kotlinx-serialization 도 목록에 있다).
 
 **지도 엔진을 바꾸며 정리한 것(D7).**
 - MapLibre Native 와 그를 따라 들어올 예정이던 `android-sdk-geojson`·`android-sdk-turf`·`maplibre-android-gestures`·OkHttp·Timber·AndroidX fragment 는 넣지 않는다. 지금 `main` 에는 아무것도 들어와 있지 않다(MapLibre 는 T9 에서 넣을 예정이었다).

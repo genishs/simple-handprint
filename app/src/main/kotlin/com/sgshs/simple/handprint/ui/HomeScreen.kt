@@ -36,7 +36,7 @@ import com.sgshs.simple.handprint.importer.ImportUiState
 
 /**
  * 홈 화면(0.1-plan.md T8, 0.2-plan.md T6). 한 화면에서 무엇이 중요한지 보이게 덜어 냈다.
- * - 기록이 있으면: 「가진 기록」 카드의 「날짜별로 보기」(가장 큰 단추) → 백업 카드 → 「파일 고르기」와 내보내는 법 → 작은 글 단추.
+ * - 기록이 있으면: 「가진 기록」 카드의 「날짜별로 보기」(가장 큰 단추)와 그 아래 「요약 보기」 → 백업 카드 → 「파일 고르기」와 내보내는 법 → 작은 글 단추.
  * - 비었으면: 안내 카드(첫 단계) → 「파일 고르기」 → 「백업 파일에서 되살리기」 → 작은 글 단추.
  * 가져오기 진행·결과는 이 화면이 아니라 가져오기 화면([ImportFlowScreen])이 보인다. 「가져오기 기록」은 설정에 있다.
  * [lastBackup] 이 `null`(아직 읽는 중)이면 백업 카드를 띄우지 않는다.
@@ -58,6 +58,7 @@ fun HomeScreen(
     onRestoreBackup: () -> Unit = {},
     leftBehind: ImportUiState.Leavable? = null,
     onReturnToWork: () -> Unit = {},
+    onOpenSummary: () -> Unit = {},
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -78,7 +79,7 @@ fun HomeScreen(
             when {
                 overview == Load.Loading -> Text(stringResource(R.string.loading))
                 overview == Load.Failed -> Text(stringResource(R.string.load_failed))
-                records != null -> RecordsCard(records, onOpenCalendar)
+                records != null -> RecordsCard(records, onOpenCalendar, onOpenSummary)
                 else -> EmptyCard(onOpenExportGuide, onOpenWhatItDoes)
             }
             if (records != null && lastBackup != null) BackupCard(lastBackup, onMakeBackup)
@@ -145,7 +146,7 @@ private fun EmptyCard(onOpenExportGuide: () -> Unit, onOpenWhatItDoes: () -> Uni
 }
 
 @Composable
-private fun RecordsCard(o: Overview, onOpenCalendar: () -> Unit) {
+private fun RecordsCard(o: Overview, onOpenCalendar: () -> Unit, onOpenSummary: () -> Unit) {
     val context = LocalContext.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,6 +159,9 @@ private fun RecordsCard(o: Overview, onOpenCalendar: () -> Unit) {
             Text(Labels.counts(context.resources, o.visits, o.activities, o.pathPoints))
             Button(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("home-calendar")) {
                 Text(stringResource(R.string.home_open_calendar), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            }
+            OutlinedButton(onClick = onOpenSummary, modifier = Modifier.fillMaxWidth().testTag("home-summary")) {
+                Text(stringResource(R.string.home_open_summary), textAlign = TextAlign.Center)
             }
             val li = o.lastImport
             if (li != null) {

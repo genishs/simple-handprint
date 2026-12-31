@@ -75,7 +75,7 @@ class WhatItDoesUiTest {
         // 문구를 못 박는다: 약속이 바뀌거나 지워지면 알아챈다
         assertEquals("구글 타임라인은 그대로, 사본만 간직합니다.", s(R.string.what_headline))
         assertEquals("건드리지 않습니다. 이 앱에서 기록을 지워도 구글 타임라인은 그대로입니다.", s(R.string.what_3_body))
-        assertEquals("이 폰 안에 있습니다. 개발자는 볼 수 없습니다. 백업 파일을 만들면 직접 고른 곳에도 저장됩니다.", s(R.string.what_4_body))
+        assertEquals("이 폰 안에 있습니다. 개발자는 볼 수 없습니다. 백업 파일을 만들면 직접 고른 곳에도 저장됩니다. 지도를 켜면, 지도로 본 지역은 지도를 내주는 곳에 전달됩니다.", s(R.string.what_4_body))
         assertEquals("기록도 함께 사라집니다. 백업 파일을 만들어 드라이브처럼 폰 밖에 두세요. 새 폰에서 그 파일을 열면 되살아납니다.", s(R.string.what_5_body))
         assertEquals("앱을 지우면 앱 안의 기록도 지워집니다. 지우기 전에 백업 파일을 열어 확인하세요.", s(R.string.what_more_uninstall))
         assertEquals("백업 파일에는 기록만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.", s(R.string.what_more_backup_contents))

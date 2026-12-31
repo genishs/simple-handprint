@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.ui
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,12 @@ internal object Routes {
     const val CALENDAR = "calendar"
     const val DAY = "day/{date}"
     const val HISTORY = "history"
+
+    /** 요약. `month`(`yyyyMM`)는 처음 보일 달이고, 0 이면 마지막 기록이 있는 달이다. */
+    const val SUMMARY = "summary?month={month}"
+
+    /** 장소. `key` 는 앱이 붙인 번호(`place.id`), `period` 는 기간의 수([code])다. 좌표와 구글의 장소 ID 는 주소에 넣지 않는다. */
+    const val PLACE = "place/{key}?period={period}"
     const val SETTINGS = "settings"
 
     /** 내보내기 안내(구글 타임라인에서 파일을 내보내는 법). 홈의 링크·빈 홈의 버튼에서 온다. */
@@ -35,15 +42,22 @@ internal object Routes {
     /** 「이 앱이 하는 일」(T9d). 홈(빈 홈의 버튼·기록이 있는 홈의 링크)과 정보 화면에서 온다. */
     const val WHAT_IT_DOES = "what-it-does"
 
-    /** 정보. 인자 `terrain=1` 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 스크롤한다. */
-    const val ABOUT = "about?terrain={terrain}"
-    const val ABOUT_PLAIN = "about?terrain=0"
-    const val ABOUT_TERRAIN = "about?terrain=1"
+    const val ABOUT = "about"
+
+    /** 「의견 보내기」 앞 화면. 정보 화면에서 온다. */
+    const val FEEDBACK = "feedback"
+
+    /** 「오픈소스 고지」. 정보 화면과 지도 위 「지형: Mapzen, USGS 외」에서 온다. */
+    const val LICENSES = "licenses"
 
     /** 가져오기 화면(확인·진행·결과·지우기). 입구 상태가 [ImportUiState.Idle] 이 아닐 때 홈 위에 열린다. */
     const val IMPORT = "import"
 
     fun day(date: Int) = "day/$date"
+
+    fun summary(month: Int = 0) = "summary?month=$month"
+
+    fun place(key: String, periodCode: Int) = "place/${Uri.encode(key)}?period=$periodCode"
 }
 
 /**
@@ -84,8 +98,9 @@ fun AppRoot(
                 overview = overview,
                 onPickFile = onPickFile,
                 onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
+                onOpenSummary = { nav.navigate(Routes.summary()) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
+                onOpenAbout = { nav.navigate(Routes.ABOUT) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
                 lastBackup = lastBackup,
@@ -101,6 +116,30 @@ fun AppRoot(
                 dataVersion = dataVersion,
                 onOpenDay = { nav.navigate(Routes.day(it)) },
                 onBack = { nav.popBackStack() },
+                onOpenSummary = { nav.navigate(Routes.summary(it)) },
+            )
+        }
+        composable(Routes.SUMMARY, arguments = listOf(navArgument("month") { type = NavType.IntType; defaultValue = 0 })) { backStack ->
+            SummaryScreen(
+                repo = app.summaries,
+                timeline = app.timeline,
+                dataVersion = dataVersion,
+                initialMonth = backStack.arguments?.getInt("month")?.takeIf { it > 0 },
+                onOpenPlace = { key, period -> nav.navigate(Routes.place(key, period.code())) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(
+            Routes.PLACE,
+            arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("period") { type = NavType.IntType; defaultValue = 0 }),
+        ) { backStack ->
+            PlaceScreen(
+                repo = app.summaries,
+                dataVersion = dataVersion,
+                placeKey = backStack.arguments?.getString("key").orEmpty(),
+                period = periodOfCode(backStack.arguments?.getInt("period") ?: 0),
+                onOpenDay = { nav.navigate(Routes.day(it)) },
+                onBack = { nav.popBackStack() },
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.IntType })) { backStack ->
@@ -111,7 +150,7 @@ fun AppRoot(
                 onBack = { nav.popBackStack() },
                 map = app.mapEnv,
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenTerrainCredits = { nav.navigate(Routes.ABOUT_TERRAIN) },
+                onOpenTerrainCredits = { nav.navigate(Routes.LICENSES) },
             )
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }
@@ -131,10 +170,9 @@ fun AppRoot(
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
             )
         }
-        composable(
-            Routes.ABOUT,
-            arguments = listOf(navArgument("terrain") { type = NavType.IntType; defaultValue = 0 }),
-        ) { backStack ->
+        composable(Routes.FEEDBACK) { FeedbackScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.ABOUT) {
             val overview by rememberLoad(dataVersion) { app.timeline.overview() }
             AboutScreen(
                 // 기록이 없거나 백업이 최신인 것을 알 때만 덜 말한다(모르면 말하는 쪽).
@@ -143,8 +181,9 @@ fun AppRoot(
                 onWipe = { entry.startWipe { app.dataWiper.wipe() } },
                 onBack = { nav.popBackStack() },
                 onClearTileCache = { withContext(Dispatchers.IO) { app.mapCaches.clearMapCaches() } },
-                scrollToTerrain = backStack.arguments?.getInt("terrain") == 1,
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
+                onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
+                onOpenLicenses = { nav.navigate(Routes.LICENSES) },
             )
         }
         composable(Routes.IMPORT) {
