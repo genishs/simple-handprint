@@ -21,6 +21,7 @@ import com.sgshs.simple.handprint.backup.writeBackup
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
 import com.sgshs.simple.handprint.importer.BytesSource
 import com.sgshs.simple.handprint.importer.ImportEnv
+import com.sgshs.simple.handprint.importer.ImportSource
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.synthBytes
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,11 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * 백업 파일이 진짜 화면의 네 길로 들어오는 것과 저장 화면(0.2-plan.md T5·T8). `content://` 주소와 내용은 합성이다.
@@ -197,6 +202,55 @@ class MainActivityBackupTest {
             shadowOf(activity).receiveResult(intent, Activity.RESULT_CANCELED, null)
             waitUntil { app.importEntry.state.value == ImportUiState.Idle }
             waitUntil { rule.onAllNodesWithTag("home-backup").fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    // ---- 응답 없는 제공자 ----
+
+    /** 첫 네 바이트만 주고 [open] 이 될 때까지 멈춘다. */
+    private fun stuck(bytes: ByteArray, open: CountDownLatch) = object : ImportSource {
+        override val displayName = "stuck.handprint"
+        override val sizeBytes: Long? = null
+        override fun open(): InputStream = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            var given = 0
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (given >= 4) open.await(30, TimeUnit.SECONDS)
+                val n = super.read(b, off, if (given < 4) minOf(len, 4 - given) else len)
+                if (n > 0) given += n
+                return n
+            }
+        }
+    }
+
+    private fun tagExists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun leavingAStuckCheckShowsItOnTheHomeScreenAndLeadsBack() {
+        val open = CountDownLatch(1)
+        val bytes = backup
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                waitUntil { tagExists("home-restore") }
+                assertTrue(app.importEntry.submit(stuck(bytes, open)))
+                waitForText(s(R.string.restore_checking))
+                tap(R.string.import_cancel)
+                tap(R.string.working_leave)
+                waitUntil { tagExists("home-left-behind") }
+                assertTrue(exists(s(R.string.home_check_cancelling)))
+
+                tap(R.string.home_return_to_work)
+                waitForText(s(R.string.working_cancelling))
+                tap(R.string.working_leave)
+                waitUntil { tagExists("home-left-behind") }
+
+                open.countDown()
+                waitUntil { app.importEntry.state.value == ImportUiState.Idle }
+                waitUntil { tagExists("home-restore") && !tagExists("home-left-behind") }
+                noCopies()
+            }
+        } finally {
+            open.countDown()
         }
     }
 
