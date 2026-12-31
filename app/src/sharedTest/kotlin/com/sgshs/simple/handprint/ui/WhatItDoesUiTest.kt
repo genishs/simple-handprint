@@ -78,7 +78,7 @@ class WhatItDoesUiTest {
         assertEquals("이 폰 안에 있습니다. 개발자는 볼 수 없습니다. 백업 파일을 만들면 직접 고른 곳에도 저장됩니다. 지도를 켜면, 지도로 본 지역은 지도를 내주는 곳에 전달됩니다.", s(R.string.what_4_body))
         assertEquals("기록도 함께 사라집니다. 백업 파일을 만들어 드라이브처럼 폰 밖에 두세요. 새 폰에서 그 파일을 열면 되살아납니다.", s(R.string.what_5_body))
         assertEquals("앱을 지우면 앱 안의 기록도 지워집니다. 지우기 전에 백업 파일을 열어 확인하세요.", s(R.string.what_more_uninstall))
-        assertEquals("백업 파일에는 기록만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.", s(R.string.what_more_backup_contents))
+        assertEquals("백업 파일에는 기록과 붙인 이름만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.", s(R.string.what_more_backup_contents))
         assertEquals("쌓이기만 하던 발자취에 사진과 이야기를 더해, 추억과 생명을 불어넣겠습니다. 새로운 데이터를 다루는 기능은 먼저 설명하고, 동의하신 경우에만 켭니다.", s(R.string.what_6_body))
         assertEquals("같은 기록은 두 번 쌓이지 않습니다. 구글에서 내용이 바뀐 기록은 새 내용으로 바뀝니다.", s(R.string.what_more_merge))
         assertTrue(s(R.string.what_more_drive).contains("예정입니다"))

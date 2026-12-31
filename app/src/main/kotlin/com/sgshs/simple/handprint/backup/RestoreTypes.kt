@@ -42,14 +42,22 @@ data class RecordCounts(val visits: Long, val activities: Long, val pathPoints: 
  * @property onlyOnPhone 이 폰에만 있는 기록(M). 폰에는 보이는데 파일에는 지움 표시로만 있는 기록도 여기에 센다.
  * @property changedOnPhone 키는 파일에도 있지만 **값이 다른** 방문·이동의 수. 되살리기는 폰의 값을 둔다.
  *   이 파일로 새 폰에 되살리면 폰의 지금 값이 아니라 파일의 값이 된다. 폰에서 지웠는데 파일에는 남아 있는 것,
- *   가리키는 장소나 그 장소에 붙인 값이 다른 방문도 여기에 센다.
+ *   가리키는 장소나 그 장소에 붙인 값이 다른 방문도 여기에 센다. **붙인 이름의 차이는 여기에 세지 않는다**([namesNotInFile]).
+ * @property namesNotInFile 이 폰에서 이름을 붙인 장소 가운데 파일에 **같은 이름이 없는** 것의 수(파일에 장소가 없거나, 이름이 비었거나 다르다).
+ *   되살리기는 폰의 이름을 둔다.
  */
-data class RestoreComparison(val onlyInFile: RecordCounts, val onlyOnPhone: RecordCounts, val changedOnPhone: Long) {
+data class RestoreComparison(
+    val onlyInFile: RecordCounts,
+    val onlyOnPhone: RecordCounts,
+    val changedOnPhone: Long,
+    val namesNotInFile: Long = 0,
+) {
     /**
-     * 「이 폰의 기록이 모두 이 파일에 있습니다」를 보일 수 있는가: 폰의 모든 방문·이동·경로 점이 파일에 있고 값도 같다.
+     * 폰의 모든 방문·이동·경로 점이 파일에 있고 값도 같으며, 폰에서 붙인 이름도 모두 파일에 있다.
      * 사용자는 이 말을 믿고 앱을 지운다. 되살리기가 「마지막 백업」 날짜를 적는 조건도 이 값이다.
+     * (폰에 이름이 없고 파일에만 있는 것은 폰이 잃을 것이 없어 여기에 걸리지 않는다. 다만 그때 화면은 「모두 있습니다」를 말하지 않는다.)
      */
-    val allPhoneRecordsInFile: Boolean get() = onlyOnPhone.total == 0L && changedOnPhone == 0L
+    val allPhoneRecordsInFile: Boolean get() = onlyOnPhone.total == 0L && changedOnPhone == 0L && namesNotInFile == 0L
 }
 
 /**
@@ -70,9 +78,14 @@ class RestorePreview internal constructor(
     internal val file: File,
     internal val sourceName: String?,
     internal val recordsBytes: Long,
+    /** 폰에 있는데 이름이 빈 장소 가운데 파일의 이름이 채워질 곳의 수. */
+    val namesToFill: Long = 0,
 ) {
-    /** 되살리면 더해지는 건수. 0 이면 「되살리기」 단추 없이 「닫기」만 둔다. */
+    /** 되살리면 더해지는 건수. */
     val toAdd: RecordCounts get() = comparison?.onlyInFile ?: inFile
+
+    /** 되살릴 것이 있다(더할 기록이나 채울 이름). 없으면 「되살리기」 단추 없이 「닫기」만 둔다. */
+    val canRestore: Boolean get() = toAdd.total > 0 || namesToFill > 0
 
     private val used = AtomicBoolean(false)
 
@@ -121,8 +134,14 @@ sealed interface CheckOutcome {
  * @property alreadyThere 이미 있어서 그대로 둔 건수.
  * @property backupDateRecorded 이 폰에만 있거나 값이 다른 기록이 없어([RestoreComparison.allPhoneRecordsInFile]) 「마지막 백업」 날짜를
  *   이 파일의 것으로 맞췄다(이미 더 늦은 값이 있으면 그대로 뒀다).
+ * @property namesFilled 이름이 비어 있던 폰의 장소에 파일의 이름을 채운 곳의 수.
  */
-data class RestoreResult(val added: RecordCounts, val alreadyThere: RecordCounts, val backupDateRecorded: Boolean)
+data class RestoreResult(
+    val added: RecordCounts,
+    val alreadyThere: RecordCounts,
+    val backupDateRecorded: Boolean,
+    val namesFilled: Long = 0,
+)
 
 /**
  * [RestoreRunner.restore] 의 끝. [Done] 이 아니면 기록(`place`·`visit`·`activity`·`path_point`)과 `meta` 는 이전과 같고,

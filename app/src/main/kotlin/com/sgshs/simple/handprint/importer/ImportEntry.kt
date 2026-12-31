@@ -15,11 +15,15 @@ import com.sgshs.simple.handprint.backup.RestoreProgress
 import com.sgshs.simple.handprint.backup.RestoreResult
 import com.sgshs.simple.handprint.backup.RestoreRunner
 import com.sgshs.simple.handprint.backup.UriGrants
+import com.sgshs.simple.handprint.data.RenameResult
 import com.sgshs.simple.handprint.data.WipeReport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -183,6 +187,9 @@ class ImportEntry(
     private var checkJob: RestoreJob<CheckOutcome>? = null
     private var restoreJob: RestoreJob<RestoreOutcome>? = null
 
+    // 장소 이름을 쓰는 중([rename]). 화면의 상태는 바꾸지 않지만 그동안 다른 일을 시작하지 않는다. [lock] 으로만 만진다.
+    private var renaming = false
+
     // [propose] 로 받아 사용자의 확인을 기다리는 소스.
     private var pending: ImportSource? = null
 
@@ -194,7 +201,7 @@ class ImportEntry(
     internal var beforeRegisterHook: () -> Unit = {}
 
     /** 다른 일을 시작할 수 없는 상태. [ImportUiState.Confirm]·[ImportUiState.BackupReady] 는 아직 시작 전이라 여기에 없다. */
-    private fun busy(s: ImportUiState) = s is ImportUiState.Opening || s is ImportUiState.Running || s is ImportUiState.Wiping ||
+    private fun busy(s: ImportUiState) = renaming || s is ImportUiState.Opening || s is ImportUiState.Running || s is ImportUiState.Wiping ||
         s is ImportUiState.BackingUp || s is ImportUiState.CheckingBackup || s is ImportUiState.Preview || s is ImportUiState.Restoring
 
     /** 사용자의 대답이나 저장할 곳을 기다리는 중. 전부 지우기와 새 백업 준비를 받지 않는다(새 파일은 자리를 대신한다). */
@@ -232,7 +239,7 @@ class ImportEntry(
         val source: ImportSource
         synchronized(lock) {
             val s = _state.value
-            if (s !is ImportUiState.Confirm || s.overLimit) return
+            if (s !is ImportUiState.Confirm || s.overLimit || renaming) return
             source = pending ?: return
             pending = null
             cancelWhileOpening.set(false)
@@ -295,6 +302,33 @@ class ImportEntry(
             onDataChanged()
         }
         return true
+    }
+
+    // ---- 장소 이름 ----
+
+    /**
+     * 장소 이름 저장도 「한 번에 하나」를 지난다. 다른 일이 도는 중(떠나온 「취소하는 중」과 미리 보기도)이면 [action] 을 부르지 않고
+     * [RenameResult.BUSY] 다 — 백업이 읽은 뒤에 바뀐 이름이 「최신」으로 남거나, 미리 보기의 셈이 어긋나지 않게 한다.
+     * 화면의 상태는 바꾸지 않는다(가져오기 화면이 열리지 않는다). [action] 은 IO 에서 돌고, 부른 화면이 없어져도 끝까지 돈다.
+     */
+    fun rename(action: () -> RenameResult): Deferred<RenameResult> {
+        synchronized(lock) {
+            if (busy(_state.value)) return CompletableDeferred(RenameResult.BUSY)
+            renaming = true
+        }
+        return scope.async(io) {
+            val result = try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                RenameResult.FAILED
+            } finally {
+                synchronized(lock) { renaming = false }
+            }
+            if (result == RenameResult.SAVED) onDataChanged()
+            result
+        }
     }
 
     // ---- 백업 만들기 ----
@@ -406,12 +440,12 @@ class ImportEntry(
         }
     }
 
-    /** 미리 보기의 「되살리기」. 더할 기록이 없으면 아무것도 안 한다(화면에도 단추가 없다). */
+    /** 미리 보기의 「되살리기」. 더할 기록도 채울 이름도 없으면 아무것도 안 한다(화면에도 단추가 없다). */
     fun confirmRestore(): Boolean {
         val runner = restores ?: return false
         synchronized(lock) {
             val s = _state.value as? ImportUiState.Preview ?: return false
-            if (s.preview.toAdd.total == 0L) return false
+            if (!s.preview.canRestore) return false
             val started = try {
                 runner.restore(s.preview)
             } catch (_: IllegalStateException) {

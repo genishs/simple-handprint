@@ -310,9 +310,14 @@ class RestoreRunnerTest {
 
         assertEquals(RecordCounts(1, 1, 1), result.added)
         val after = phone.db.dumpAll()
-        for (table in listOf("import_record", "place", "visit", "activity", "path_point")) {
+        for (table in listOf("import_record", "visit", "activity", "path_point")) {
             assertEquals("$table: 있던 행은 그대로", before.getValue(table), after.getValue(table).take(before.getValue(table).size))
         }
+        // 장소의 있던 행에서 바뀌는 것은 비어 있던 이름(과 그 행을 고친 때)뿐이다(0.3 「되살리기」). 좌표·만든 때는 그대로다.
+        fun named(rows: List<Map<String, Any?>>) = rows.map { it + ("userLabel" to "old") - "updatedAt" }
+        assertEquals(named(before.getValue("place")), named(after.getValue("place").take(before.getValue("place").size)))
+        assertTrue(after.getValue("place").take(before.getValue("place").size).all { it["userLabel"] == "old" })
+        assertEquals(before.getValue("place").size.toLong(), result.namesFilled)
         assertEquals(before.getValue("visit").size + 1, after.getValue("visit").size)
         assertEquals(before.getValue("activity").size + 1, after.getValue("activity").size)
         assertEquals(before.getValue("path_point").size + 1, after.getValue("path_point").size)
@@ -480,7 +485,7 @@ class RestoreRunnerTest {
      * 백업을 만든 뒤 폰의 기록이 [change] 로 바뀌면: 문장이 거짓이고 되살려도 「마지막 백업」 날짜가 그대로다.
      * 새 백업을 만들면 둘 다 돌아온다.
      */
-    private fun assertTheOldFileIsNoLongerABackup(change: () -> Unit) {
+    private fun assertTheOldFileIsNoLongerABackup(changedRecords: Long = 1L, missingNames: Long = 0L, change: () -> Unit) {
         commonRecords(source, "s")
         commonRecords(phone, "p")
         change()
@@ -491,7 +496,8 @@ class RestoreRunnerTest {
         val c = old.comparison!!
         assertEquals(RecordCounts.ZERO, c.onlyInFile)
         assertEquals(RecordCounts.ZERO, c.onlyOnPhone)
-        assertEquals(1L, c.changedOnPhone)
+        assertEquals(changedRecords, c.changedOnPhone)
+        assertEquals(missingNames, c.namesNotInFile)
         assertFalse(c.allPhoneRecordsInFile)
         val done = restore(old, runner) as RestoreOutcome.Done
         assertFalse(done.result.backupDateRecorded)
@@ -499,6 +505,7 @@ class RestoreRunnerTest {
 
         val fresh = preview(backup(phone, name = "fresh"), runner)
         assertEquals(0L, fresh.comparison!!.changedOnPhone)
+        assertEquals(0L, fresh.comparison!!.namesNotInFile)
         assertTrue(fresh.comparison!!.allPhoneRecordsInFile)
         assertTrue((restore(fresh, runner) as RestoreOutcome.Done).result.backupDateRecorded)
         assertEquals(BACKUP_AT.toString(), meta(phone, MetaStore.LAST_BACKUP_AT))
@@ -520,7 +527,7 @@ class RestoreRunnerTest {
 
     @Test
     fun aVisitWhosePlaceGotANameMakesTheFileNoLongerABackup() =
-        assertTheOldFileIsNoLongerABackup { phone.db.sql("UPDATE place SET userLabel = 'synthetic name'") }
+        assertTheOldFileIsNoLongerABackup(changedRecords = 0, missingNames = 1) { phone.db.sql("UPDATE place SET userLabel = 'synthetic name'") }
 
     /**
      * 표의 **모든 열**을 하나씩 바꿔 본다. 세지 않는 열은 여기 적힌 것뿐이다: 열이 늘면 「다름」에 들어야 통과한다.
@@ -542,8 +549,10 @@ class RestoreRunnerTest {
         place(phone, "p-other", "SYNTH_other")
         val file = backup()
         val runner = runner()
-        fun changed() = preview(file, runner).comparison!!.changedOnPhone
-        assertEquals(0L, changed())
+        fun comparison() = preview(file, runner).comparison!!
+        // 방문의 값이 다르면 changedOnPhone, 장소 이름이 파일에 없으면 namesNotInFile 로 센다(이름 하나를 방문 수만큼 세지 않는다).
+        fun changed() = comparison().let { it.changedOnPhone to it.namesNotInFile }
+        assertEquals(0L to 0L, changed())
 
         for ((table, skip) in ignored) {
             val where = if (table == "place") " WHERE id = 'p-p'" else ""
@@ -562,11 +571,16 @@ class RestoreRunnerTest {
                 }
                 phone.db.sql("UPDATE $table SET $column = ?$where", other)
                 // 키 열을 바꾸면 다른 기록(「폰에만 있음」)이라 여기서도 0 이다.
-                assertEquals("$table.$column", if (column in skip) 0L else 1L, changed())
+                val expected = when {
+                    column in skip -> 0L to 0L
+                    column == "userLabel" -> 0L to 1L
+                    else -> 1L to 0L
+                }
+                assertEquals("$table.$column", expected, changed())
                 phone.db.sql("UPDATE $table SET $column = ?$where", value)
             }
         }
-        assertEquals(0L, changed())
+        assertEquals(0L to 0L, changed())
     }
 
     /**

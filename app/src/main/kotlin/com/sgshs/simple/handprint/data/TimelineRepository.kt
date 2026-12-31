@@ -12,7 +12,8 @@ import kotlinx.coroutines.withContext
 /**
  * 화면이 기록을 읽는 곳(0.1-plan.md T8). DAO 는 일부러 blocking 이라 여기서 IO 로 감싼다(메인 스레드에서 DB 를 읽지 않는다).
  *
- * **화면에 가는 모델에는 좌표·장소 ID 가 없다.** 하루 목록은 장소 종류·시각·머문 시간·이동 수단·거리만 보인다(장소 이름이 없다 — decisions.md 4절).
+ * **화면에 가는 모델에는 좌표와 구글의 장소 ID 가 없다.** 하루 목록은 붙인 이름·장소 종류·시각·머문 시간·이동 수단·거리만 보인다
+ * (내보내기 파일에는 장소 이름이 없다 — decisions.md 4절). 장소는 앱이 붙인 번호(`place.id`)로만 가리킨다.
  * 좌표는 지도(T9)가 [mapDay] 로 따로 읽는다(`open` 인 것은 시험이 「지도가 꺼져 있으면 부르지 않는다」를 세려고 갈아 끼우기 위해서다). 모든 모델의 `toString` 은 값을 싣지 않는다(로그·예외 메시지로 새지 않게, decisions.md 11절).
  */
 open class TimelineRepository(private val db: AppDatabase, private val io: CoroutineDispatcher = Dispatchers.IO) {
@@ -59,11 +60,15 @@ open class TimelineRepository(private val db: AppDatabase, private val io: Corou
     }
 
     fun dayBlocking(date: Int): DayData {
+        // 붙인 이름은 그날 나온 장소만, 장소마다 한 번 읽는다.
+        val names = HashMap<String, String?>()
+        fun nameOf(placeId: String) = if (placeId in names) names[placeId] else db.shownPlaceName(placeId).also { names[placeId] = it }
         val merged = mergedDay(date).map {
             when (it) {
                 is VisitEntity -> VisitItem(
                     it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
                     hierarchyLevel = it.hierarchyLevel, semanticType = it.semanticType,
+                    placeKey = it.placeRef, userLabel = it.placeRef?.let(::nameOf),
                 )
                 is ActivityEntity -> ActivityItem(
                     it.startUtcMs, it.endUtcMs, it.startOffsetMin, it.endOffsetMin, it.startLocalDate, it.endLocalDate,
@@ -135,7 +140,10 @@ sealed interface DayItem {
     val endLocalDate: Int
 }
 
-/** 방문. [hierarchyLevel] 은 `-1` 이면 「모름」이다(decisions.md 6절). [semanticType] 은 받은 문자열 그대로다. */
+/**
+ * 방문. [hierarchyLevel] 은 `-1` 이면 「모름」이다(decisions.md 6절). [semanticType] 은 받은 문자열 그대로다.
+ * [placeKey] 는 앱이 붙인 장소 번호(`place.id`, 장소를 모르면 `null`), [userLabel] 은 그 장소에 붙인 이름이다.
+ */
 data class VisitItem(
     override val startUtcMs: Long,
     override val endUtcMs: Long,
@@ -145,6 +153,8 @@ data class VisitItem(
     override val endLocalDate: Int,
     val hierarchyLevel: Int,
     val semanticType: String?,
+    val placeKey: String? = null,
+    val userLabel: String? = null,
 ) : DayItem {
     override fun toString() = "VisitItem(<redacted>)"
 }

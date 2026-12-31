@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,7 +46,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * 하루(0.1-plan.md T8): 시간순 방문·이동 목록(현지 시각, 머문 시간, 장소 종류, 이동 수단·거리), 그날 경로 점 수, 이전·다음 날.
- * **장소는 이름이 없어(decisions.md 4절) 종류와 시각으로 보인다 — 좌표·장소 ID 는 화면에 내지 않는다.**
+ * **내보내기 파일에는 장소 이름이 없어(decisions.md 4절) 종류와 시각으로 보이고, 붙인 이름이 있으면 그것이 제목이다. 좌표·구글의 장소 ID 는
+ * 화면에 내지 않는다.** 방문 카드의 작은 단추([onNamePlace])는 그 장소의 화면으로 가서 이름을 붙이게 한다. 카드를 누르는 일(지도로 날아가기)과 따로다.
  * 지도 자리는 [MapPanel] 이다(0.1-plan.md T9): 목록의 보조 영역이라 지도를 껐거나 못 그려도 목록은 그대로다.
  * 지도가 떠 있을 때 목록 항목을 누르면 그 지점으로 날아간다.
  * 이전·다음 날은 같은 화면에서 날짜만 바꾼다(뒤로 가기는 달력으로 간다). 보고 있는 날은 회전에도 남는다.
@@ -59,6 +62,7 @@ fun DayScreen(
     map: MapEnv? = null,
     onOpenSettings: () -> Unit = {},
     onOpenTerrainCredits: () -> Unit = {},
+    onNamePlace: ((String) -> Unit)? = null,
 ) {
     var date by rememberSaveable { mutableIntStateOf(initialDate) }
     val overview by rememberLoad(dataVersion) { repo.overview() }
@@ -80,6 +84,7 @@ fun DayScreen(
         onNext = { date = DisplayFormat.addDays(date, 1) },
         onBack = onBack,
         onItemClick = if (mapActive) { index -> fly = FlyRequest(index, (fly?.seq ?: 0) + 1) } else null,
+        onNamePlace = onNamePlace,
         mapSlot = {
             if (map != null) {
                 val loaded = mapDay
@@ -117,6 +122,7 @@ fun DayContent(
     onBack: () -> Unit,
     onItemClick: ((Int) -> Unit)? = null,
     mapSlot: @Composable () -> Unit = {},
+    onNamePlace: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val title = DisplayFormat.dayTitle(date, context.displayStyle().locale)
@@ -134,7 +140,7 @@ fun DayContent(
             when (day) {
                 Load.Loading -> Text(stringResource(R.string.loading), modifier = Modifier.padding(24.dp))
                 Load.Failed -> Text(stringResource(R.string.load_failed), modifier = Modifier.padding(24.dp))
-                is Load.Ready -> DayList(date, day.value, listState, summaryScrolls = landscape, onItemClick)
+                is Load.Ready -> DayList(date, day.value, listState, summaryScrolls = landscape, onItemClick, onNamePlace)
             }
         }
         if (landscape) {
@@ -155,7 +161,14 @@ fun DayContent(
 
 /** 건수 줄과 목록. [summaryScrolls] 면(가로) 건수 줄이 목록과 함께 넘어가 낮은 화면에서 목록에 자리를 내준다. */
 @Composable
-private fun DayList(date: Int, data: DayData, listState: LazyListState, summaryScrolls: Boolean, onItemClick: ((Int) -> Unit)?) {
+private fun DayList(
+    date: Int,
+    data: DayData,
+    listState: LazyListState,
+    summaryScrolls: Boolean,
+    onItemClick: ((Int) -> Unit)?,
+    onNamePlace: ((String) -> Unit)?,
+) {
     val res = LocalContext.current.resources
     val summary: @Composable (Modifier) -> Unit = { modifier ->
         Text(
@@ -181,7 +194,7 @@ private fun DayList(date: Int, data: DayData, listState: LazyListState, summaryS
             itemsIndexed(data.items) { index, item ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (summaryInList && index == 0) summary(Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
-                    DayItemCard(date, item, onClick = onItemClick?.let { click -> { click(index) } })
+                    DayItemCard(date, index, item, onClick = onItemClick?.let { click -> { click(index) } }, onNamePlace)
                 }
             }
         }
@@ -189,7 +202,7 @@ private fun DayList(date: Int, data: DayData, listState: LazyListState, summaryS
 }
 
 @Composable
-private fun DayItemCard(shownDate: Int, item: DayItem, onClick: (() -> Unit)?) {
+private fun DayItemCard(shownDate: Int, index: Int, item: DayItem, onClick: (() -> Unit)?, onNamePlace: ((String) -> Unit)?) {
     val context = LocalContext.current
     val res = context.resources
     val start = Labels.time(context, shownDate, item.startUtcMs, item.startOffsetMin, item.startLocalDate)
@@ -201,11 +214,30 @@ private fun DayItemCard(shownDate: Int, item: DayItem, onClick: (() -> Unit)?) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (item) {
                 is VisitItem -> {
-                    Text(
-                        stringResource(R.string.day_visit, stringResource(Labels.visitType(item.semanticType))),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    val name = item.userLabel
+                    val type = stringResource(Labels.visitType(item.semanticType))
+                    if (name == null) {
+                        Text(stringResource(R.string.day_visit, type), style = MaterialTheme.typography.titleMedium)
+                    } else {
+                        Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("day-place-name"))
+                        // 구글의 표시는 작은 글씨로 남긴다. 「알 수 없는 장소」·「기타」는 이름을 붙인 곳에는 뜻이 없다.
+                        val marked = Labels.isPlaceMark(item.semanticType)
+                        Text(
+                            if (marked) stringResource(R.string.day_visit, type) else stringResource(R.string.day_visit_plain),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     Text("$range · $duration")
+                    val placeKey = item.placeKey
+                    if (placeKey != null && onNamePlace != null) {
+                        // 화면 읽기에는 어느 방문의 단추인지까지 말한다.
+                        val description = if (name == null) stringResource(R.string.day_name_add_desc, range)
+                        else stringResource(R.string.day_name_edit_desc, name)
+                        TextButton(
+                            onClick = { onNamePlace(placeKey) },
+                            modifier = Modifier.testTag("day-name-$index").semantics { contentDescription = description },
+                        ) { Text(stringResource(if (name == null) R.string.place_name_add else R.string.place_name_edit)) }
+                    }
                 }
                 is ActivityItem -> {
                     Text(

@@ -27,6 +27,12 @@ object Labels {
         else -> R.string.type_other
     }
 
+    /** 구글이 장소에 붙인 표시가 있는가(「집」「직장」「검색한 주소」). */
+    fun isPlaceMark(semanticType: String?): Boolean = when (semanticType) {
+        "HOME", "WORK", "INFERRED_HOME", "INFERRED_WORK", "SEARCHED_ADDRESS" -> true
+        else -> false
+    }
+
     @StringRes
     fun activityMode(mode: String?): Int = when (mode) {
         "WALKING" -> R.string.mode_walking

@@ -28,7 +28,7 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
      */
     fun backupLacksRecords(): Boolean = db.metaDao().get(BACKUP_LACKS_RECORDS) != NOTHING_LACKING
 
-    /** 기록을 더하거나 바꾼 일(가져오기·되살리기)이 **그 트랜잭션 안에서** 부른다. */
+    /** 기록을 더하거나 바꾼 일(가져오기·되살리기·장소 이름 바꾸기)이 **그 트랜잭션 안에서** 부른다. */
     fun noteRecordsChanged() = put(BACKUP_LACKS_RECORDS, SOMETHING_LACKING)
 
     /** [madeAtUtcMs] 에 만든 파일이 지금 폰의 기록을 모두 담고 있다: 그 파일이 마지막 백업이다. 트랜잭션 안에서 부른다. */

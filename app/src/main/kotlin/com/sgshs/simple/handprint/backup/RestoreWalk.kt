@@ -8,6 +8,7 @@ import com.sgshs.simple.handprint.core.backup.BackupPathPoint
 import com.sgshs.simple.handprint.core.backup.BackupPlace
 import com.sgshs.simple.handprint.core.backup.BackupSink
 import com.sgshs.simple.handprint.core.backup.BackupVisit
+import com.sgshs.simple.handprint.core.place.PlaceName
 import com.sgshs.simple.handprint.core.time.LocalDates
 import com.sgshs.simple.handprint.data.ActivityEntity
 import com.sgshs.simple.handprint.data.AppDatabase
@@ -22,7 +23,9 @@ import com.sgshs.simple.handprint.data.VisitEntity
  *
  * - **「바뀐 기록」**: 시작할 때 폰에 있던 방문·이동 가운데 파일에도 키가 있는데 [content] 가 다른 것. 방문은 가리키는 장소
  *   (`googlePlaceId`)와 그 장소의 [content] 도 본다. [apply] 여도 센다(「마지막 백업」 날짜를 적을지가 여기에 달렸다).
- * - **이미 있는 행은 읽기만 한다.** `UPDATE`·`REPLACE`·삭제가 여기에는 없다.
+ * - **이미 있는 행은 읽기만 한다.** `REPLACE`·삭제는 없고, `UPDATE` 는 하나뿐이다: 폰의 장소에 **이름이 비어 있을 때만** 파일의 이름을 채운다
+ *   (0.3-plan.md 「장소에 이름 붙이기」). 파일의 이름은 [PlaceName.normalize] 를 거친다.
+ * - **붙인 이름**은 방문과 따로 견준다: 방문이 가리키지 않는 장소의 이름도 잃으면 안 되고, 이름 하나를 방문 수백 건으로 세지 않는다.
  * - `INSERT OR IGNORE` 의 -1 은 키 겹침일 수도 `id` 겹침일 수도 있다: 키로 다시 찾아 있으면 「이미 있음」, 없으면 [BackupErrorKind.BROKEN].
  *   그냥 넘기면 기록이 소리 없이 빠진다.
  * - 「폰에만 있는 기록」은 `처음의 행 수 − 파일의 키가 닿은 행 수`다. 닿은 행은 `rowid` 로 **한 번만** 센다
@@ -34,12 +37,26 @@ import com.sgshs.simple.handprint.data.VisitEntity
 internal class RestoreWalk(
     private val db: AppDatabase,
     private val apply: Boolean,
+    private val clock: () -> Long = System::currentTimeMillis,
     /** 묶음을 받을 때마다 먼저 불린다(시험용). */
     private val onBatch: () -> Unit = {},
 ) : BackupSink {
     private val visitsBefore = db.visitDao().count()
     private val activitiesBefore = db.activityDao().count()
     private val pointsBefore = db.pathPointDao().count()
+    private val placesBefore = db.placeDao().count()
+
+    /** 시작할 때 폰에서 이름이 붙어 있던 장소: `googlePlaceId` → 이름. */
+    private val phoneNames: Map<String, String> = db.placeDao().named().associate { it.googlePlaceId to it.userLabel }
+
+    /** [phoneNames] 가운데 파일에 같은 이름이 있는 것. */
+    private val keptNames = HashSet<String>()
+
+    /** 파일의 이름이 채워지는(채워진) 폰 장소의 `googlePlaceId`. */
+    private val filledNames = HashSet<String>()
+
+    /** 이번에 넣은 장소의 `googlePlaceId`. 파일에 같은 장소가 두 번 있어도 새 장소를 「채움」으로 세지 않는다. */
+    private val insertedPlaces = HashSet<String>()
 
     // 이 번호보다 큰 rowid 는 이번에 넣은 행이다(파일 안 키 겹침). 「원래 있던 행」으로 세지 않는다.
     private val lastVisitRow = db.visitDao().maxRowId() ?: Long.MIN_VALUE
@@ -85,7 +102,13 @@ internal class RestoreWalk(
         pointsBefore - matchedPoints.size,
     )
 
-    fun comparison() = RestoreComparison(added(), onlyOnPhone(), changedVisits.size + changedActivities.size)
+    fun comparison() = RestoreComparison(
+        added(), onlyOnPhone(), changedVisits.size + changedActivities.size,
+        namesNotInFile = (phoneNames.size - keptNames.size).toLong(),
+    )
+
+    /** 폰의 빈 이름 가운데 파일의 것이 채워지는 곳의 수([apply] 면 채운 수). */
+    fun namesFilled() = filledNames.size.toLong()
 
     override fun onImports(batch: List<BackupImport>) {
         onBatch()
@@ -101,14 +124,35 @@ internal class RestoreWalk(
         for (p in batch) {
             requireReadable(p.id, p.googlePlaceId, p.userLabel, p.sigunguCode, p.dongCode, p.boundaryVersion)
             googleIds[p.id] = p.googlePlaceId
-            // 견줄 방문이 없는 폰의 확인에서는 장소를 찾을 일이 없다.
-            val mine = if (apply || visitsBefore > 0L) dao.byGoogleId(p.googlePlaceId) else null
+            // 장소가 하나도 없는 폰의 확인에서는 장소를 찾을 일이 없다.
+            val mine = if (apply || placesBefore > 0L) dao.byGoogleId(p.googlePlaceId) else null
             if (mine != null && mine.content() != p.toEntity().content()) changedPlaces.add(p.id)
+            compareName(p, mine)
             if (!apply) continue
-            val local = mine?.id
-                ?: if (dao.insertIgnore(p.toEntity()) != -1L) p.id else dao.idOf(p.googlePlaceId) ?: broken()
+            var local = mine?.id
+            if (local == null) {
+                if (dao.insertIgnore(p.toEntity()) != -1L) {
+                    local = p.id
+                    insertedPlaces.add(p.googlePlaceId)
+                } else {
+                    local = dao.idOf(p.googlePlaceId) ?: broken()
+                }
+            }
             localPlaceIds[p.id] = local
         }
+    }
+
+    /** 붙인 이름을 견주고, [apply] 면 폰의 빈 이름을 채운다. [mine] 은 폰의 같은 장소다. */
+    private fun compareName(p: BackupPlace, mine: PlaceEntity?) {
+        val fileName = PlaceName.normalize(p.userLabel)
+        val phoneName = phoneNames[p.googlePlaceId]
+        if (phoneName != null) {
+            // 둘 다 있고 다르면 폰의 것을 둔다.
+            if (PlaceName.normalize(phoneName) == fileName) keptNames.add(p.googlePlaceId)
+            return
+        }
+        if (fileName == null || mine == null || p.googlePlaceId in insertedPlaces) return
+        if (filledNames.add(p.googlePlaceId) && apply) db.placeDao().fillLabel(mine.id, fileName, clock())
     }
 
     override fun onVisits(batch: List<BackupVisit>) {
@@ -238,8 +282,12 @@ private fun ActivityEntity.content() = copy(
     modeProbability = modeProbability?.plus(0.0), probability = probability?.plus(0.0),
 )
 
-/** 장소의 대표 좌표는 「마지막으로 본 방문의 좌표」라 보지 않는다(방문의 좌표는 방문에서 견준다). */
-private fun PlaceEntity.content() = copy(id = "", latE7 = 0, lngE7 = 0, createdAt = 0, updatedAt = 0, deletedAt = deletedAt?.let { 0L })
+/**
+ * 장소의 대표 좌표는 「마지막으로 본 방문의 좌표」라 보지 않는다(방문의 좌표는 방문에서 견준다).
+ * 붙인 이름도 여기서는 보지 않는다 — [RestoreWalk] 가 장소마다 따로 센다.
+ */
+private fun PlaceEntity.content() =
+    copy(id = "", latE7 = 0, lngE7 = 0, userLabel = null, createdAt = 0, updatedAt = 0, deletedAt = deletedAt?.let { 0L })
 
 // ---- 파일의 기록 → DB 행. 모든 열을 옮긴다. 파일에 없는 열(현지 날짜·원본 사본 이름)은 여기서 만든다. ----
 
