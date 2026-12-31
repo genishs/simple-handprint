@@ -37,18 +37,41 @@ abstract class AppDatabase : RoomDatabase() {
      * 백그라운드 스레드에서 부른다. [importId] 는 이 가져오기의 `import_record.id` 다.
      */
     fun <R> mergeImport(importId: String, clock: () -> Long = System::currentTimeMillis, ids: UuidV7 = UuidV7.shared, block: (Merger) -> R): R =
-        runInTransaction(
-            Callable {
-                val merger = Merger(
-                    importId,
-                    VisitMergeTable(visitDao(), placeDao(), ids),
-                    ActivityMergeTable(activityDao(), ids),
-                    PathPointMergeTable(pathPointDao()),
-                    clock,
-                )
-                block(merger)
-            },
-        )
+        runInTransactionKeepingCause {
+            val merger = Merger(
+                importId,
+                VisitMergeTable(visitDao(), placeDao(), ids),
+                ActivityMergeTable(activityDao(), ids),
+                PathPointMergeTable(pathPointDao()),
+                clock,
+            )
+            block(merger)
+        }
+
+    /**
+     * [runInTransaction] 과 같되, **안에서 난 첫 예외를 그대로 던진다.** 저장공간이 차면(`SQLITE_FULL`) SQLite 가 스스로 되돌리고,
+     * 이어진 `endTransaction` 의 `cannot rollback - no transaction is active` 가 원래 예외를 덮어써 「공간이 모자람」을 알 수 없게 된다.
+     * 확정하다 난 예외(안에서는 아무 일도 없었다)는 그대로 나간다. 뒤에 난 예외는 원래 것에 딸려 둔다.
+     */
+    fun <R> runInTransactionKeepingCause(block: () -> R): R {
+        var first: Throwable? = null
+        try {
+            return runInTransaction(
+                Callable {
+                    try {
+                        block()
+                    } catch (t: Throwable) {
+                        first = t
+                        throw t
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            val original = first ?: throw t
+            if (original !== t) original.addSuppressed(t)
+            throw original
+        }
+    }
 
     /**
      * WAL 파일을 비운다(`PRAGMA wal_checkpoint(TRUNCATE)`). 한 파일 가져오기는 한 트랜잭션이라 WAL 이 그 크기만큼 자란다.

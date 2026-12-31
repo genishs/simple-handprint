@@ -56,6 +56,7 @@ internal val MAP_DATA_LICENSES: List<Pair<Int, Int>> = listOf(
 /**
  * 정보 화면(0.1-plan.md T8·T9): 버전, 「이 앱이 하는 일」 링크(T9d), 데이터 처리 방식, **지도 고지(두 제공자와 그곳에 가는 것)**, 지도 자료 출처와 라이선스(지형 출처 전문·OSM 링크),
  * 타일 캐시 지우기, 오픈소스 라이선스 목록, 「기기 안 데이터 전부 지우기」(확인 2단계).
+ * [unbackedRecords] 면(백업한 적이 없거나 마지막 백업 뒤에 새 기록이 있으면) 첫 확인에 그 사실을 더 말한다.
  * [scrollToTerrain] 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 바로 스크롤한다.
  */
 @Composable
@@ -66,6 +67,7 @@ fun AboutScreen(
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
     onOpenWhatItDoes: () -> Unit,
+    unbackedRecords: Boolean = false,
 ) {
     val context = LocalContext.current
     val info = remember(context) {
@@ -84,6 +86,7 @@ fun AboutScreen(
         onClearTileCache = onClearTileCache,
         scrollToTerrain = scrollToTerrain,
         onOpenWhatItDoes = onOpenWhatItDoes,
+        unbackedRecords = unbackedRecords,
     )
 }
 
@@ -98,6 +101,7 @@ fun AboutContent(
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
     onOpenWhatItDoes: () -> Unit = {},
+    unbackedRecords: Boolean = false,
 ) {
     // 지우기 확인 단계: 0 = 닫힘, 1 = 첫 확인, 2 = 마지막 확인. 회전해도 남는다.
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -174,7 +178,15 @@ fun AboutContent(
         AlertDialog(
             onDismissRequest = { step = 0 },
             title = { Text(stringResource(R.string.wipe_confirm1_title)) },
-            text = { Text(stringResource(R.string.wipe_confirm1_body)) },
+            text = {
+                // 글꼴이 크거나 화면이 낮아도 끝까지 읽을 수 있게 스크롤한다.
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.wipe_confirm1_body))
+                    if (unbackedRecords) {
+                        Text(stringResource(R.string.wipe_confirm1_unbacked), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("wipe-unbacked"))
+                    }
+                }
+            },
             confirmButton = { TextButton(onClick = { step = 2 }, modifier = Modifier.testTag("wipe-step1-next")) { Text(stringResource(R.string.wipe_confirm1_next)) } },
             dismissButton = { TextButton(onClick = { step = 0 }) { Text(stringResource(R.string.wipe_cancel)) } },
         )

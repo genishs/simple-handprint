@@ -40,7 +40,7 @@ class ImportFlowBackTest {
 
     @Test
     fun backDoesNothingWhileOpening() {
-        assertEquals(emptyList<String>(), pressBackOn(ImportUiState.Opening))
+        assertEquals(emptyList<String>(), pressBackOn(ImportUiState.Opening()))
     }
 
     @Test

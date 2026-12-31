@@ -325,7 +325,13 @@ class BackupRunner(
     /** 확인까지 끝난 파일은 이 기록이 실패해도 그대로 둔다(그때는 마지막 백업 날짜가 예전 값이거나, 열기 전에 지웠으면 없다). */
     private fun recordLastBackup(createdAtUtcMs: Long) {
         try {
-            MetaStore(db).put(MetaStore.LAST_BACKUP_AT, createdAtUtcMs.toString())
+            db.runInTransaction {
+                val meta = MetaStore(db)
+                meta.put(MetaStore.LAST_BACKUP_AT, createdAtUtcMs.toString())
+                // 지금의 기록 전체로 만든 파일이다: 되살리기가 남긴 표시는 끝났다.
+                meta.remove(MetaStore.BACKUP_LACKS_RECORDS)
+                meta.remove(MetaStore.BACKUP_COVERS_UNTIL)
+            }
         } catch (_: Exception) {
         }
     }

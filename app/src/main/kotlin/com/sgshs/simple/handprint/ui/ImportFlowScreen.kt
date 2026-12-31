@@ -39,7 +39,7 @@ import com.sgshs.simple.handprint.importer.ImportUiState
  * 홈 위에 겹쳐 열리고, 끝 안내를 닫으면 [ImportUiState.Idle] 이 되어 닫힌다. 백업 쪽 내용은 `BackupFlowContent.kt` 다.
  *
  * 뒤로 가기: 확인·「저장 전」·미리 보기에서는 닫기(취소), 끝 안내에서는 닫기다. **일이 도는 중에는 막는다** — 일은 앱 범위에서 계속 도는데
- * 화면만 닫히면 사용자가 진행을 볼 수도 멈출 수도 없게 되기 때문이다(멈추려면 「취소」 버튼). 예외는 「취소하는 중」인 백업·확인이다:
+ * 화면만 닫히면 사용자가 진행을 볼 수도 멈출 수도 없게 되기 때문이다(멈추려면 「취소」 버튼). 예외는 「취소하는 중」인 열기·백업·확인이다:
  * 취소가 듣지 않을 수 있어 떠날 수 있고([onLeave]), 홈이 그 일을 알린다.
  */
 @Composable
@@ -76,7 +76,7 @@ fun ImportFlowScreen(
                     is BackupResult.Cancelled -> R.string.backup_cancelled_title
                 },
             )
-            is ImportEnd.CheckFailed -> stringResource(R.string.preview_title)
+            is ImportEnd.CheckFailed -> stringResource(R.string.preview_failed_title)
             is ImportEnd.Restored -> stringResource(R.string.restore_done_title)
             is ImportEnd.RestoreFailed -> stringResource(R.string.restore_failed_title)
             ImportEnd.RestoreCancelled -> stringResource(R.string.restore_cancelled_title)
@@ -94,7 +94,7 @@ fun ImportFlowScreen(
         ) {
             when (state) {
                 ImportUiState.Idle -> {}
-                ImportUiState.Opening -> Opening(onCancel)
+                is ImportUiState.Opening -> Opening(state.cancelling, onCancel, onLeave)
                 is ImportUiState.Confirm -> ConfirmContent(state, onConfirm, onCancel)
                 is ImportUiState.Running -> Running(state.progress, onCancel)
                 ImportUiState.Wiping -> Text(stringResource(R.string.wipe_running), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -110,12 +110,13 @@ fun ImportFlowScreen(
 }
 
 @Composable
-private fun Opening(onCancel: () -> Unit) {
+private fun Opening(cancelling: Boolean, onCancel: () -> Unit, onLeave: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.import_opening))
+        Text(stringResource(if (cancelling) R.string.working_cancelling else R.string.import_opening), style = MaterialTheme.typography.titleMedium)
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     }
-    CancelButton(onCancel)
+    // 파일을 주는 쪽이 응답하지 않으면 취소가 끝나지 않는다: 그때도 화면을 떠날 수 있다.
+    if (cancelling) CancelOrLeave(cancelling = true, onCancel = onCancel, onLeave = onLeave) else CancelButton(onCancel)
 }
 
 @Composable
@@ -191,7 +192,10 @@ private fun EndedContent(end: ImportEnd, onDismiss: () -> Unit, onOpenCalendar: 
         is ImportEnd.CheckFailed -> RestoreErrorContent(end.error)
         is ImportEnd.Restored -> RestoredContent(end.result, onOpenCalendar)
         is ImportEnd.RestoreFailed -> RestoreErrorContent(end.error)
-        ImportEnd.RestoreCancelled -> Text(stringResource(R.string.restore_cancelled_body), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        ImportEnd.RestoreCancelled -> {
+            StatusMark(Mark.STOPPED)
+            Text(stringResource(R.string.restore_cancelled_body), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         else -> Text(problemText(end), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
     OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_ok)) }
@@ -205,6 +209,7 @@ private fun problemText(end: ImportEnd): String = when (end) {
         when (end.kind) {
             FailureKind.TRUNCATED, FailureKind.SYNTAX, FailureKind.STRUCTURE, FailureKind.EMPTY -> R.string.import_failed_broken
             FailureKind.TOO_LARGE -> R.string.import_too_large
+            FailureKind.NO_SPACE -> R.string.import_no_space
             FailureKind.IO, FailureKind.OTHER -> R.string.import_failed_other
         },
     )
@@ -246,7 +251,7 @@ fun DoneContent(summary: ImportDoneSummary) {
     }
 }
 
-/** 건수 줄들. 파일 내 중복·키 충돌·계층 없음·건너뜀은 0 이 아닐 때만 보인다. 가져오기 이력의 펼침도 같은 줄을 쓴다. */
+/** 건수 줄들. 파일 내 중복·키 충돌·건너뜀은 0 이 아닐 때만 보인다. */
 @Composable
 fun CountsLines(c: ImportCounts) {
     Text(stringResource(R.string.result_row_new, count(c.visits.new), count(c.activities.new), count(c.pathPoints.new)))
@@ -255,7 +260,6 @@ fun CountsLines(c: ImportCounts) {
     val res = LocalContext.current.resources
     if (c.inFileDup > 0) Text(res.plural(R.plurals.result_in_file_dup, c.inFileDup, count(c.inFileDup)))
     if (c.keyConflict > 0) Text(res.plural(R.plurals.result_key_conflict, c.keyConflict, count(c.keyConflict)))
-    if (c.visitsNoLevel > 0) Text(res.plural(R.plurals.result_no_level, c.visitsNoLevel, count(c.visitsNoLevel)))
     if (c.skippedSegments > 0) Text(res.plural(R.plurals.result_skipped, c.skippedSegments, count(c.skippedSegments)))
     if (c.unknownKinds > 0) Text(res.plural(R.plurals.result_unknown_kinds, c.unknownKinds, count(c.unknownKinds)))
 }

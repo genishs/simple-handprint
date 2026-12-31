@@ -261,7 +261,7 @@ class RestoreRunner internal constructor(
         val startedAt = clock()
         val size = file.length()
         val result = try {
-            db.runInTransaction(Callable { apply(preview, startedAt, size, job) })
+            db.runInTransactionKeepingCause { apply(preview, startedAt, size, job) }
         } catch (t: Throwable) {
             val error = errorOf(t)
             // 되돌려도 WAL 은 자란 크기 그대로 남는다(공간이 모자라 실패했으면 남은 자리를 쥔다). 먼저 비우고 이력을 쓴 뒤, 이력 몫도 비운다.
@@ -301,16 +301,11 @@ class RestoreRunner internal constructor(
             meta.put(MetaEntity(MetaStore.OWNER_ID, owner))
             meta.putIfAbsent(MetaEntity(MetaStore.DB_CREATED_AT, now.toString()))
         }
-        // 폰에만 있는 기록도 값이 다른 기록도 없으면 이 파일이 곧 이 폰의 백업이다. 시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 지금을 넘기지 않는다.
-        val complete = walk.comparison().allPhoneRecordsInFile
-        if (complete) {
-            val made = minOf(manifest.createdAtUtcMs, now)
-            val known = MetaStore(db).lastBackupAt()
-            if (known == null || made > known) MetaStore(db).put(MetaStore.LAST_BACKUP_AT, made.toString())
-        }
-
         val added = walk.added()
         val there = walk.alreadyThere()
+        val complete = walk.comparison().allPhoneRecordsInFile
+        noteLastBackup(manifest.createdAtUtcMs, now, complete, added)
+
         // 파일의 가져오기 이력을 넣은 **뒤에** 쓴다(rowid 가 뒤라야 다시 내보낼 때 경로 점의 가져오기 번호가 밀리지 않는다).
         db.importRecordDao().insert(
             record(ImportStatus.DONE, startedAt, preview, size).copy(
@@ -324,6 +319,27 @@ class RestoreRunner internal constructor(
         // 취소를 마지막으로 보는 곳. 이 뒤에는 확정된다.
         checkCancelled()
         return RestoreResult(added, there, complete)
+    }
+
+    /**
+     * 되살린 뒤의 「마지막 백업」(트랜잭션 안).
+     * - 폰에만 있는 기록도 값이 다른 기록도 없고([complete]) 파일이 알던 마지막 백업보다 오래되지 않았으면 **이 파일이 곧 이 폰의 백업**이다.
+     *   그 전에 들어온 기록은 모두 파일에 있으므로 「뒤에 새 기록」으로 세지 않게 지금 시각까지 덮였다고 적는다.
+     *   시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 파일의 날짜는 지금을 넘기지 않는다.
+     * - 그렇지 않은데 기록이 늘었으면, 마지막 백업 파일에는 늘어난 기록이 없다. 그 표시를 남긴다(새 백업을 만들면 지워진다).
+     * - 늘어난 것이 없으면 아무것도 바꾸지 않는다.
+     */
+    private fun noteLastBackup(createdAtUtcMs: Long, now: Long, complete: Boolean, added: RecordCounts) {
+        val meta = MetaStore(db)
+        val made = minOf(createdAtUtcMs, now)
+        val known = meta.lastBackupAt()
+        if (complete && (known == null || made >= known)) {
+            meta.put(MetaStore.LAST_BACKUP_AT, made.toString())
+            meta.put(MetaStore.BACKUP_COVERS_UNTIL, now.toString())
+            meta.remove(MetaStore.BACKUP_LACKS_RECORDS)
+        } else if (added.total > 0) {
+            meta.put(MetaStore.BACKUP_LACKS_RECORDS, "1")
+        }
     }
 
     /** 확정 뒤의 일은 최선을 다할 뿐이다 — 데이터는 이미 안전하다. */

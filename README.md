@@ -14,10 +14,10 @@
 건드리지 않습니다. 이 앱에서 기록을 지워도 구글 타임라인은 그대로입니다.
 
 **4. 기록은 어디에 있나요**\
-이 폰 안에만 있습니다. 개발자도 볼 수 없습니다.
+이 폰 안에 있습니다. 개발자는 볼 수 없습니다. 백업 파일을 만들면 직접 고른 곳에도 저장됩니다.
 
 **5. 폰을 잃어버리면요**\
-기록도 함께 사라집니다. 한 번 더 내보내 구글 드라이브에도 저장해 두세요. 단, 구글에 남아 있는 기록만 담깁니다. 백업 파일을 만드는 기능을 준비하고 있습니다.
+기록도 함께 사라집니다. 백업 파일을 만들어 드라이브처럼 폰 밖에 두세요. 새 폰에서 그 파일을 열면 되살아납니다.
 
 **6. 앞으로는**\
 쌓이기만 하던 발자취에 사진과 이야기를 더해, 추억과 생명을 불어넣겠습니다. 새로운 데이터를 다루는 기능은 먼저 설명하고, 동의하신 경우에만 켭니다.
@@ -28,7 +28,7 @@
 
 구글 지도 타임라인 내보내기 파일을 사용자 본인의 폰에 보관하고, 앱 안에서 다시 보는 안드로이드 앱이다. 서버는 없다.
 
-**지금 만드는 0.1 은 기록을 폰 안에만 보관한다. 백업 파일 만들기와 되살리기(0.2 예정), 본인 구글 드라이브 자동 백업(스토어 등록 뒤 계획)은 아직 없다.**
+**기록은 폰 안에 보관하고, 0.2 부터는 백업 파일을 만들어 원하는 곳에 두었다가 되살릴 수 있다. 본인 구글 드라이브 자동 백업(스토어 등록 뒤 계획)은 아직 없다.**
 
 구글에서는 오래된 기록이 자동으로 지워질 수 있지만, 이 앱에 가져온 기록은 남는다.
 
@@ -37,6 +37,8 @@
 - 위치를 직접 수집하지 않고, 위치 권한도 요청하지 않는다.
 - 다른 앱은 이 앱의 기록을 볼 수 없다.
 - 가져온 파일의 원본도 최근 3개까지 압축해 함께 둔다.
+- 앱을 지우면 앱 안의 기록도 지워진다. 지우기 전에 백업 파일을 열어 확인한다.
+- 백업 파일에는 기록만 담긴다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않는다. 암호가 없으니 나만 볼 수 있는 곳에 둔다.
 - 본인 구글 드라이브에 자동으로 백업하는 기능도 넣을 예정이다. 직접 연결했을 때만 동작하고, 이 앱이 만든 파일만 다룬다.
 - 사진은 어디에서 어느 쪽을 바라보고 찍었는지까지 3D 지도에 남기는 것이 목표다(아직 만들지 않았다). 이 이야기도 앱에 보관한 사본 위에 만든다. 앱이 구글 타임라인을 직접 읽거나 고칠 수 있는 공식 API 는 [찾지 못했다](docs/planning/03-revision-backup-first.md).
 
@@ -46,16 +48,16 @@
 
 ## 데이터 처리 방식 (투명성)
 
-- 위치기록은 **사용자의 폰 안에만** 저장된다(0.1). 백업 기능을 넣은 뒤에는 사용자가 직접 만든 백업 파일(저장할 곳은 사용자가 고른다)과, 직접 연결한 경우의 **사용자 본인의 구글 드라이브**가 더해진다. 둘 다 아직 없는 기능이다.
+- 위치기록은 **사용자의 폰 안에** 저장된다. 그 밖에는 사용자가 직접 만든 백업 파일(저장할 곳은 사용자가 고른다)에만 담긴다. 직접 연결한 경우의 **사용자 본인의 구글 드라이브** 자동 백업은 아직 없는 기능이다.
 - 개발자는 서버를 운영하지 않는다. 사용자의 위치기록·사진·드라이브 파일을 **받을 수도, 볼 수도 없다.**
-- 0.1 은 드라이브에 연결하지 않는다. 드라이브 백업(스토어 등록 뒤 계획)은 「이 앱이 만든 파일만」 접근하는 가장 좁은 범위(`drive.file`)만 쓴다.
-- 앱은 **위치 권한을 요청하지 않는다.** 사용자가 직접 내보낸 파일만 읽는다.
+- 앱은 드라이브에 직접 연결하지 않는다. 드라이브 백업(스토어 등록 뒤 계획)은 「이 앱이 만든 파일만」 접근하는 가장 좁은 범위(`drive.file`)만 쓴다.
+- 앱은 **위치 권한을 요청하지 않는다.** 사용자가 직접 고르거나 보낸 파일만 읽는다.
 - 구글 지도의 「타임라인 데이터 내보내기」 저장 화면에서 이 앱이 **저장 위치 후보로 보인다.** 그렇다고 다른 앱이 이 앱에 든 것을 볼 수 있는 것은 아니다. 저장 위치로 보이는 폴더는 **언제나 빈 것처럼** 보이고, 저장된 파일을 읽어 가는 길은 없다(이미 가져온 기록·원본 사본·DB 도 보이지 않는다). 저장된 파일은 앱을 열어 사용자가 「열기」를 눌러야 들어오고, 가져오기가 끝나거나 취소하면 지워진다.
 - 하루 화면의 지도는 두 곳에서 타일을 받아 온다. 배경은 [OpenStreetMap](https://www.openstreetmap.org/copyright) 의 타일 서버(와 그 CDN), 지형 높이는 AWS 에 있는 [Mapzen 지형 타일](https://registry.opendata.aws/terrain-tiles/)이다. 이때 **지도로 본 지역(타일 번호)과 접속 IP, 앱 이름·버전과 이 레포 주소(User-Agent `simple-handprint/<버전> (+https://github.com/genishs/simple-handprint)`)가 그 두 제공자에게 전달된다.** 좌표·장소 ID·기록 내용은 보내지 않는다. 타일은 WebView 가 아니라 앱이 직접 받기 때문에, 두 제공자에게 가는 헤더는 앱이 정한 것(User-Agent 와 받을 형식)뿐이다 — 앱 패키지 이름(`X-Requested-With`)·기기 언어·브라우저 정보(Client Hints)·쿠키는 가지 않는다. 지도 엔진(CesiumJS)은 앱 안에 들어 있어 따로 받아 오지 않고, Cesium 의 클라우드 서비스(Cesium ion)는 쓰지 않는다. 처음 지도를 띄우기 전에 알리고, 설정에서 지도를 끄면 지도 관련 통신은 하지 않는다.
 - 이 약속을 누구나 코드로 확인할 수 있도록 전체 소스를 공개한다.
 - 사용 통계는 아직 쓰지 않는다. 추가하게 되면 좌표가 없는 익명 집계만 쓰고, 이 문서와 처리방침에 먼저 밝힌다.
 
-**English summary:** The goal is to bring memories and life to a trail of footsteps that otherwise just keeps piling up. The app keeps its own copy of the Timeline file you export and shows it by day; it never edits or deletes your Google Timeline. A goal that is not built yet: adding your own notes and photos to your days, including where each photo was taken from and which way it faced on the 3D map; anything that handles new data, such as reading photos or sharing, will be explained first and turned on only if you agree. In version 0.1 your location history stays on your phone only; saving and restoring a backup file (planned for 0.2) and automatic backup to your own Google Drive (planned after the store release) are not available yet. There is no server, and the developer cannot receive or see your data. The planned Drive backup will use only the narrowest scope (`drive.file`, files created by this app). The app does not request the location permission, and reads only the export file you provide. The day-view map loads tiles from two providers: the background from the [OpenStreetMap](https://www.openstreetmap.org/copyright) tile servers (and their CDN), and terrain elevation from the [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) hosted on AWS. This reveals the map area you view (tile numbers), your IP address and the app name and version plus this repository's address (the User-Agent `simple-handprint/<version> (+https://github.com/genishs/simple-handprint)`) to those two providers, but never your coordinates, place IDs or records. The app downloads the tiles itself instead of letting the WebView do it, so the only headers those providers receive are the ones the app chooses (User-Agent and the accepted type): no app package name (`X-Requested-With`), device language, browser hints (Client Hints) or cookies. The map engine (CesiumJS) is bundled in the app, and Cesium's cloud service (Cesium ion) is not used. You are told before the first map loads, and turning the map off in settings stops all map-related network traffic. This app shows up as a save location in the save dialog of the Timeline export, but other apps cannot see anything stored in it: the folder always looks empty, there is no way to read a saved file back, and imported records, original copies and the database are not exposed. A saved file is imported only after you open the app and tap Import, and it is deleted once the import ends or is cancelled. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
+**English summary:** The goal is to bring memories and life to a trail of footsteps that otherwise just keeps piling up. The app keeps its own copy of the Timeline file you export and shows it by day; it never edits or deletes your Google Timeline. A goal that is not built yet: adding your own notes and photos to your days, including where each photo was taken from and which way it faced on the 3D map; anything that handles new data, such as reading photos or sharing, will be explained first and turned on only if you agree. Your location history is kept on your phone. From version 0.2 you can save it to a backup file in a place you choose and restore from that file; the file has no password. Automatic backup to your own Google Drive (planned after the store release) is not available yet. There is no server, and the developer cannot receive or see your data. The planned Drive backup will use only the narrowest scope (`drive.file`, files created by this app). The app does not request the location permission, and reads only the files you choose or send to it. The day-view map loads tiles from two providers: the background from the [OpenStreetMap](https://www.openstreetmap.org/copyright) tile servers (and their CDN), and terrain elevation from the [Mapzen terrain tiles](https://registry.opendata.aws/terrain-tiles/) hosted on AWS. This reveals the map area you view (tile numbers), your IP address and the app name and version plus this repository's address (the User-Agent `simple-handprint/<version> (+https://github.com/genishs/simple-handprint)`) to those two providers, but never your coordinates, place IDs or records. The app downloads the tiles itself instead of letting the WebView do it, so the only headers those providers receive are the ones the app chooses (User-Agent and the accepted type): no app package name (`X-Requested-With`), device language, browser hints (Client Hints) or cookies. The map engine (CesiumJS) is bundled in the app, and Cesium's cloud service (Cesium ion) is not used. You are told before the first map loads, and turning the map off in settings stops all map-related network traffic. This app shows up as a save location in the save dialog of the Timeline export, but other apps cannot see anything stored in it: the folder always looks empty, there is no way to read a saved file back, and imported records, original copies and the database are not exposed. A saved file is imported only after you open the app and tap Import, and it is deleted once the import ends or is cancelled. The full source is public so anyone can verify this. No usage analytics today; if ever added, only anonymous aggregates without coordinates, announced here and in the privacy policy first.
 
 ## 로드맵
 

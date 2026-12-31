@@ -86,6 +86,9 @@ enum class FailureKind {
     /** 그 밖의 오류(DB 오류·메모리 부족 등). */
     OTHER,
 
+    /** 합치는 도중 저장공간이 찼다(`SQLITE_FULL`). */
+    NO_SPACE,
+
     /** 읽은 바이트가 [ImportLimits.MAX_BYTES] 를 넘었다(제공자가 알린 크기와 상관없이 실제로 읽은 양으로 막는다). */
     TOO_LARGE,
     ;

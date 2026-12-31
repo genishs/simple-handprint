@@ -36,9 +36,6 @@ sealed interface ImportUiState {
     /** 아무것도 안 하는 중. */
     data object Idle : ImportUiState
 
-    /** 파일을 열어 첫머리를 확인하는 중(아직 가져오기 전) — 또는 외부 인텐트로 받은 파일의 이름·크기를 알아보는 중. */
-    data object Opening : ImportUiState
-
     /**
      * 외부 앱(공유·「다른 앱으로 열기」)이 보낸 파일을 **사용자가 확인하기를 기다리는 중**(0.1-plan.md T8, T7 검증 nit 3).
      * 확인([ImportEntry.confirm]) 전에는 파일을 열지도 않는다. [overLimit] 면 가져올 수 없고 닫기만 된다.
@@ -69,6 +66,9 @@ sealed interface ImportUiState {
         val cancelling: Boolean
         val away: Boolean
     }
+
+    /** 파일을 열어 첫머리를 확인하는 중(아직 가져오기 전) — 또는 외부 인텐트로 받은 파일의 이름·크기를 알아보는 중. */
+    data class Opening(override val cancelling: Boolean = false, override val away: Boolean = false) : Leavable
 
     /** 백업 만드는 중. [progress] 의 단계가 [com.sgshs.simple.handprint.backup.BackupStep.CONFIRMING] 이면 「저장한 파일을 확인하는 중」이다. */
     data class BackingUp(val progress: BackupProgress, override val cancelling: Boolean = false, override val away: Boolean = false) : Leavable
@@ -206,7 +206,7 @@ class ImportEntry(
             if (busy(_state.value)) return false
             replacePending() // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
-            _state.value = ImportUiState.Opening
+            _state.value = ImportUiState.Opening()
         }
         scope.launch { run(source) }
         return true
@@ -221,7 +221,7 @@ class ImportEntry(
             if (busy(_state.value)) return false
             replacePending() // 대체: 받아 둔 파일은 지우지 않는다(받은 파일함에 남아 다시 올라온다).
             cancelWhileOpening.set(false)
-            _state.value = ImportUiState.Opening
+            _state.value = ImportUiState.Opening()
         }
         scope.launch { prepare(source) }
         return true
@@ -236,7 +236,7 @@ class ImportEntry(
             source = pending ?: return
             pending = null
             cancelWhileOpening.set(false)
-            _state.value = ImportUiState.Opening
+            _state.value = ImportUiState.Opening()
         }
         scope.launch { run(source) }
     }
@@ -459,7 +459,10 @@ class ImportEntry(
     fun cancel() {
         synchronized(lock) {
             when (val s = _state.value) {
-                is ImportUiState.Opening -> cancelWhileOpening.set(true)
+                is ImportUiState.Opening -> {
+                    cancelWhileOpening.set(true)
+                    _state.value = s.copy(cancelling = true)
+                }
                 is ImportUiState.Running -> job?.cancel()
                 is ImportUiState.Confirm -> {
                     dropPending()
@@ -496,6 +499,7 @@ class ImportEntry(
     private fun setAway(away: Boolean) {
         synchronized(lock) {
             when (val s = _state.value) {
+                is ImportUiState.Opening -> if (s.cancelling) _state.value = s.copy(away = away)
                 is ImportUiState.BackingUp -> if (s.cancelling) _state.value = s.copy(away = away)
                 is ImportUiState.CheckingBackup -> if (s.cancelling) _state.value = s.copy(away = away)
                 else -> {}
@@ -543,8 +547,9 @@ class ImportEntry(
             job = null
             checkJob = null
             val now = _state.value
-            settled = if (now is ImportUiState.CheckingBackup && now.cancelling) {
-                // 취소를 눌렀는데 확인이 이미 끝났다: 미리 보기도 안내도 띄우지 않는다.
+            // 취소를 눌렀는데 확인이 이미 끝났거나, 여는 중에 취소하고 화면을 떠났다: 미리 보기도 안내도 띄우지 않는다.
+            val dropped = (now is ImportUiState.CheckingBackup && now.cancelling) || (now is ImportUiState.Opening && now.away)
+            settled = if (dropped) {
                 if (next is ImportUiState.Preview) restores?.discard(next.preview)
                 ImportUiState.Idle
             } else {

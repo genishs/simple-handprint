@@ -22,6 +22,12 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
     /** 마지막으로 **확인까지 끝난** 백업 파일을 만든 때(UTC 밀리초). 한 번도 없으면 `null`. */
     fun lastBackupAt(): Long? = db.metaDao().get(LAST_BACKUP_AT)?.toLongOrNull()
 
+    /** 마지막 백업 파일이 이 시각까지 들어온 기록을 모두 담고 있다(그 파일로 되살린 때). 없으면 `null`. */
+    fun backupCoversUntil(): Long? = db.metaDao().get(BACKUP_COVERS_UNTIL)?.toLongOrNull()
+
+    /** 되살리기가 넣은 기록 가운데 마지막 백업 파일에 없는 것이 있다. */
+    fun backupLacksRecords(): Boolean = db.metaDao().get(BACKUP_LACKS_RECORDS) != null
+
     fun dbCreatedAt(): Long? = db.metaDao().get(DB_CREATED_AT)?.toLongOrNull()
 
     /** 있으면 바꾸고 없으면 넣는다. */
@@ -35,6 +41,8 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
 
     companion object {
         const val LAST_BACKUP_AT = "lastBackupAt"
+        const val BACKUP_COVERS_UNTIL = "backupCoversUntil"
+        const val BACKUP_LACKS_RECORDS = "backupLacksRecords"
         const val OWNER_ID = "ownerId"
         const val DB_CREATED_AT = "dbCreatedAt"
         const val PATH_OFFSET_RULE = "pathOffsetRule"

@@ -35,11 +35,11 @@ class MapDisclosureAndManifestTest {
 
     @Test
     fun bothMapNoticesSayThatTheRepoAddressGoesToTheProvidersAndNotJustTheAppNameAndVersion() {
-        // README 「데이터 처리 방식」: 「앱 이름·버전과 이 레포 주소」. 실제 UA 는 MapConfig.userAgent.
+        // README 「데이터 처리 방식」: 「앱 이름·버전과 이 레포 주소」(화면에서는 「이 앱의 공개 주소」). 실제 UA 는 MapConfig.userAgent.
         assertEquals("simple-handprint/0.1.1 (+https://github.com/genishs/simple-handprint)", MapConfig.userAgent("0.1.1"))
         for (id in listOf(R.string.map_notice_body, R.string.about_map_body)) {
             val text = context.getString(id)
-            assertTrue("앱 이름·버전과 이 레포 주소: $text", text.contains("앱 이름·버전과 이 레포 주소"))
+            assertTrue("앱 이름·버전과 공개 주소: $text", text.contains("앱 이름·버전과 이 앱의 공개 주소"))
         }
         // 정보 화면은 UA 문자열 자체도 보인다.
         assertTrue(context.getString(R.string.about_map_body).contains("+${MapConfig.REPO_URL}"))

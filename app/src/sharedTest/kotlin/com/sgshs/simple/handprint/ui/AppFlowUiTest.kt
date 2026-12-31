@@ -108,10 +108,14 @@ class AppFlowUiTest {
         back()
         waitForText(s(R.string.home_summary_title))
 
-        // 7. 가져오기 이력: 방금 가져온 한 줄
-        rule.onNodeWithText(s(R.string.home_open_history)).performScrollTo().performClick()
+        // 7. 설정 → 가져오기 이력: 방금 가져온 한 줄
+        rule.onNodeWithTag("home-settings").performScrollTo().performClick()
+        waitForTag("settings-history")
+        rule.onNodeWithTag("settings-history").performScrollTo().performClick()
         waitForText(s(R.string.history_status_done))
         rule.onNodeWithText("from-another-app.json").assertIsDisplayed()
+        back()
+        waitForTag("settings-history")
         back()
         waitForText(s(R.string.home_summary_title))
 

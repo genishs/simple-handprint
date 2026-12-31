@@ -165,7 +165,6 @@ class ScreensUiTest {
         // 0 이 아닐 때만 보이는 줄들
         rule.onAllNodesWithText(p(R.plurals.result_in_file_dup, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(p(R.plurals.result_key_conflict, 0, "0"), substring = true).assertCountEquals(0)
-        rule.onAllNodesWithText(p(R.plurals.result_no_level, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(p(R.plurals.result_skipped, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(p(R.plurals.result_unknown_kinds, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(s(R.string.import_already)).assertCountEquals(0)
@@ -173,13 +172,15 @@ class ScreensUiTest {
     }
 
     @Test
-    fun inFileDuplicatesKeyConflictsNoLevelAndSkippedAreShownWhenNotZero() {
+    fun inFileDuplicatesKeyConflictsAndSkippedAreShownWhenNotZeroButNotTheMissingLevel() {
         val c = counts(new = MergeCounts(10, 5, 200, 3, 2), noLevel = 4, skipped = 6, unknownKinds = 1)
         showFlow(ImportUiState.Ended(done(counts = c)))
         // 파일 내 중복은 방문 3 (경로 점 합은 0), 키 충돌은 방문 2
         rule.onNodeWithText(p(R.plurals.result_in_file_dup, 3, "3")).assertIsDisplayed()
         rule.onNodeWithText(p(R.plurals.result_key_conflict, 2, "2")).assertIsDisplayed()
-        rule.onNodeWithText(p(R.plurals.result_no_level, 4, "4")).assertIsDisplayed()
+        // 계층이 없는 방문의 수는 자료에만 남는다. 「계층」·「모름」은 화면의 말이 아니다.
+        rule.onAllNodesWithText("계층", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("모름", substring = true).assertCountEquals(0)
         rule.onNodeWithText(p(R.plurals.result_skipped, 6, "6")).assertIsDisplayed()
         rule.onNodeWithText(p(R.plurals.result_unknown_kinds, 1, "1")).assertIsDisplayed()
     }
@@ -402,8 +403,8 @@ class ScreensUiTest {
 
     // ---- 홈 ----
 
-    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onHist: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}, onGuide: () -> Unit = {}, onWhat: () -> Unit = {}) {
-        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onHist, onSettings, onAbout, onGuide, onWhat) } }
+    private fun home(o: Load<Overview>, onPick: () -> Unit = {}, onCal: () -> Unit = {}, onSettings: () -> Unit = {}, onAbout: () -> Unit = {}, onGuide: () -> Unit = {}, onWhat: () -> Unit = {}) {
+        rule.setContent { AppTheme { HomeScreen(o, onPick, onCal, onSettings, onAbout, onGuide, onWhat) } }
     }
 
     private fun record(id: String = "r1", status: String = "DONE", format: String? = "DEVICE_EXPORT", name: String? = "my-export.json") = ImportRecordEntity(
@@ -414,18 +415,17 @@ class ScreensUiTest {
     @Test
     fun theEmptyHomeSaysThereIsNothingYetAndTheButtonsReact() {
         var picked = 0
-        var cal = 0
-        var hist = 0
         var settings = 0
         var about = 0
-        home(Load.Ready(Overview(0, 0, 0, null, null, null)), { picked++ }, { cal++ }, { hist++ }, { settings++ }, { about++ })
+        home(Load.Ready(Overview(0, 0, 0, null, null, null)), onPick = { picked++ }, onSettings = { settings++ }, onAbout = { about++ })
         rule.onNodeWithText(s(R.string.home_empty)).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.import_pick_file)).performScrollTo().performClick()
-        rule.onNodeWithText(s(R.string.home_open_calendar)).performScrollTo().performClick()
-        rule.onNodeWithText(s(R.string.home_open_history)).performScrollTo().performClick()
         rule.onNodeWithText(s(R.string.home_open_settings)).performScrollTo().performClick()
         rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
-        assertEquals(listOf(1, 1, 1, 1, 1), listOf(picked, cal, hist, settings, about))
+        assertEquals(listOf(1, 1, 1), listOf(picked, settings, about))
+        // 비어 있으면 볼 날이 없다. 「가져오기 기록」은 설정에 있다.
+        rule.onAllNodesWithText(s(R.string.home_open_calendar)).assertCountEquals(0)
+        rule.onAllNodesWithText(s(R.string.home_open_history)).assertCountEquals(0)
     }
 
     @Test

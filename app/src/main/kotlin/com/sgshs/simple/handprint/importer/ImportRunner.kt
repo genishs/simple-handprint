@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.importer
 
+import android.database.sqlite.SQLiteFullException
 import com.sgshs.simple.handprint.core.id.UuidV7
 import com.sgshs.simple.handprint.core.parse.ExportCancelledException
 import com.sgshs.simple.handprint.core.parse.ExportFormat
@@ -270,7 +271,12 @@ class ImportRunner(
                 // 예외 메시지·원인은 담지 않는다(값이 섞일 수 있다). 종류만 남긴다.
                 else -> {
                     writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
-                    ImportOutcome.Failed(importId, if (cause is IOException) FailureKind.IO else FailureKind.OTHER, null, null)
+                    val kind = when {
+                        isDatabaseFull(cause) -> FailureKind.NO_SPACE
+                        cause is IOException -> FailureKind.IO
+                        else -> FailureKind.OTHER
+                    }
+                    ImportOutcome.Failed(importId, kind, null, null)
                 }
             }
             job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytes, total, job.progressFlow.value.segmentsRead)
@@ -322,6 +328,8 @@ class ImportRunner(
         }
         return t
     }
+
+    private fun isDatabaseFull(t: Throwable): Boolean = generateSequence(t) { it.cause }.take(8).any { it is SQLiteFullException }
 
     private fun hex(bytes: ByteArray): String {
         val sb = StringBuilder(bytes.size * 2)

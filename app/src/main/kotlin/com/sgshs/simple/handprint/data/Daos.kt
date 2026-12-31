@@ -79,7 +79,8 @@ interface ImportRecordDao {
 
     /**
      * [sinceUtcMs] 뒤에 끝난 가져오기가 기록을 새로 넣었거나 바꿨는가(「마지막 백업 뒤에 새 기록이 있음」, 0.2-plan.md 「DB 변경 없음」).
-     * 변화 없는 재가져오기는 세지 않는다. 백업 되살리기의 이력도 세지 않는다: 되살리기는 「마지막 백업」 날짜를 스스로 정한다.
+     * 변화 없는 재가져오기는 세지 않는다. 백업 되살리기의 이력도 세지 않는다: 되살리기는 「마지막 백업」 날짜와 표시를 스스로 정한다
+     * (`MetaStore.BACKUP_LACKS_RECORDS`).
      */
     @Query(
         """SELECT EXISTS(SELECT 1 FROM import_record WHERE status = 'DONE' AND (formatKind IS NULL OR formatKind != '$BACKUP_FORMAT_KIND')

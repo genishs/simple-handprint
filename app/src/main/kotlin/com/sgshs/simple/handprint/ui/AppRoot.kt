@@ -15,6 +15,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sgshs.simple.handprint.HandprintApp
+import com.sgshs.simple.handprint.backup.LastBackup
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.isAway
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,8 @@ fun AppRoot(
     val entry = app.importEntry
     val state by entry.state.collectAsStateWithLifecycle()
     val dataVersion by app.dataVersion.collectAsStateWithLifecycle()
+    // 읽기 전에는 null: 홈·설정이 틀린 상태를 잠깐 보이지 않는다.
+    val lastBackup by remember(app) { app.lastBackup }.collectAsStateWithLifecycle(initialValue = null as LastBackup?)
     // 결과 화면의 「날짜별로 보기」: 가져오기 화면이 닫힌 다음에 갈 곳.
     var afterImport by rememberSaveable { mutableStateOf<String?>(null) }
     // 닫히는 동안 보일 마지막 가져오기 화면.
@@ -81,11 +84,11 @@ fun AppRoot(
                 overview = overview,
                 onPickFile = onPickFile,
                 onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
-                onOpenHistory = { nav.navigate(Routes.HISTORY) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
+                lastBackup = lastBackup,
                 onMakeBackup = onMakeBackup,
                 onRestoreBackup = onPickFile,
                 leftBehind = (state as? ImportUiState.Leavable)?.takeIf { it.away },
@@ -116,12 +119,26 @@ fun AppRoot(
         composable(Routes.WHAT_IT_DOES) {
             WhatItDoesScreen(onBack = { nav.popBackStack() }, onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) })
         }
-        composable(Routes.SETTINGS) { SettingsScreen(settings = app.mapSettings, onBack = { nav.popBackStack() }) }
+        composable(Routes.SETTINGS) {
+            val overview by rememberLoad(dataVersion) { app.timeline.overview() }
+            SettingsScreen(
+                settings = app.mapSettings,
+                onBack = { nav.popBackStack() },
+                lastBackup = lastBackup,
+                hasRecords = (overview as? Load.Ready)?.value?.let { !it.isEmpty },
+                onMakeBackup = onMakeBackup,
+                onOpenBackup = onPickFile,
+                onOpenHistory = { nav.navigate(Routes.HISTORY) },
+            )
+        }
         composable(
             Routes.ABOUT,
             arguments = listOf(navArgument("terrain") { type = NavType.IntType; defaultValue = 0 }),
         ) { backStack ->
+            val overview by rememberLoad(dataVersion) { app.timeline.overview() }
             AboutScreen(
+                // 기록이 없거나 백업이 최신인 것을 알 때만 덜 말한다(모르면 말하는 쪽).
+                unbackedRecords = (overview as? Load.Ready)?.value?.isEmpty != true && lastBackup !is LastBackup.UpToDate,
                 wipeAllowed = state is ImportUiState.Idle,
                 onWipe = { entry.startWipe { app.dataWiper.wipe() } },
                 onBack = { nav.popBackStack() },

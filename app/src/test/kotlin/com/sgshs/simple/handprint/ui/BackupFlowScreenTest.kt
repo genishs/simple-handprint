@@ -3,6 +3,9 @@ package com.sgshs.simple.handprint.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -173,5 +176,92 @@ class BackupFlowScreenTest {
         click(R.string.backup_open_saved)
         assertEquals(listOf("pick"), calls)
         assertEquals("「백업했습니다」는 완료에만", false, has(s(R.string.backup_done_title)))
+    }
+
+    private fun mark(name: String) = rule.onAllNodesWithTag("mark-$name").fetchSemanticsNodes().size
+
+    private fun marks() = listOf("done", "unsure", "problem", "stopped").filter { mark(it) > 0 }
+
+    private fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+    private fun topOf(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+
+    /** 완료·확인 못 함·실패·취소는 색이 아니라 기호와 제목이 서로 다르다. */
+    @Test
+    fun theEndsAreToldApartByTheirMarkAndTitle() {
+        show()
+        val counts = BackupCounts(1, 1, 1, 1, 1)
+        val ends = listOf(
+            Triple(ImportEnd.BackupEnded(BackupResult.Completed(1L, counts)), "done", R.string.backup_done_title),
+            Triple(ImportEnd.BackupEnded(BackupResult.Unverified), "unsure", R.string.backup_unverified_title),
+            Triple(ImportEnd.BackupEnded(BackupResult.Failed(BackupFailure.WRITE, false)), "problem", R.string.backup_failed_title),
+            Triple(ImportEnd.BackupEnded(BackupResult.Cancelled(false)), "stopped", R.string.backup_cancelled_title),
+            Triple(ImportEnd.Restored(RestoreResult(nothing, nothing, false)), "done", R.string.restore_done_title),
+            Triple(ImportEnd.RestoreFailed(RestoreError.OTHER), "problem", R.string.restore_failed_title),
+            Triple(ImportEnd.RestoreCancelled, "stopped", R.string.restore_cancelled_title),
+            Triple(ImportEnd.CheckFailed(RestoreError.BROKEN), "problem", R.string.preview_failed_title),
+        )
+        for ((end, expected, title) in ends) {
+            to(ImportUiState.Ended(end))
+            assertEquals("$end", listOf(expected), marks())
+            assertEquals("$end", true, has(s(title)))
+        }
+    }
+
+    @Test
+    fun theSaveNoticeStandsOut() {
+        show()
+        to(ImportUiState.BackupReady)
+        rule.onNodeWithTag("backup-privacy").assertIsDisplayed()
+        assertEquals(1, mark("problem"))
+        assertEquals(true, topOf(s(R.string.backup_intro)) < top("backup-privacy"))
+    }
+
+    @Test
+    fun thePreviewSaysWhatTheFileIsThenWhatItAddsThenOffersRestore() {
+        show()
+        to(ImportUiState.Preview(preview(toAdd = 4)))
+        val add = rule.activity.resources.getQuantityString(R.plurals.preview_to_add, 4, "4")
+        assertEquals(true, top("preview-file") < topOf(add))
+        assertEquals(true, topOf(add) < topOf(s(R.string.preview_restore)))
+        assertEquals(true, topOf(s(R.string.preview_restore)) < topOf(s(R.string.import_close)))
+        assertEquals("더할 것이 있으면 표시는 없다", emptyList<String>(), marks())
+    }
+
+    @Test
+    fun withNothingToAddTheVerdictIsTheMainLine() {
+        show()
+        to(ImportUiState.Preview(preview(toAdd = 0)))
+        assertEquals(listOf("done"), marks())
+        assertEquals(true, has(s(R.string.preview_all_in_file)))
+        assertEquals(false, has(s(R.string.preview_restore)))
+
+        to(ImportUiState.Preview(preview(toAdd = 0, onlyOnPhone = 3)))
+        assertEquals(listOf("problem"), marks())
+        assertEquals(true, has(rule.activity.resources.getQuantityString(R.plurals.preview_only_on_phone, 3, "3")))
+        assertEquals(false, has(s(R.string.preview_all_in_file)))
+        assertEquals(false, has(s(R.string.preview_restore)))
+
+        to(ImportUiState.Preview(preview(toAdd = 0, changed = 2)))
+        assertEquals(listOf("problem"), marks())
+        assertEquals(true, has(rule.activity.resources.getQuantityString(R.plurals.preview_changed, 2, "2")))
+    }
+
+    @Test
+    fun anOpenThatIsBeingCancelledCanBeLeft() {
+        show()
+        to(ImportUiState.Opening())
+        assertEquals(true, has(s(R.string.import_opening)))
+        assertEquals(emptyList<String>(), back())
+        click(R.string.import_cancel)
+        assertEquals(listOf("cancel"), calls)
+
+        to(ImportUiState.Opening(cancelling = true))
+        assertEquals(true, has(s(R.string.working_cancelling)))
+        assertEquals(true, has(s(R.string.working_blocks_others)))
+        assertEquals(false, has(s(R.string.import_cancel)))
+        click(R.string.working_leave)
+        assertEquals(listOf("leave"), calls)
+        assertEquals(listOf("leave"), back())
     }
 }
