@@ -101,26 +101,29 @@ fun PlaceContent(
     // 이름 칸이 열려 있는지와 쓰던 글은 회전에도, 앱이 되살아나도 남는다.
     var editing by rememberSaveable { mutableStateOf(startEditing) }
     var draft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
-    var draftReady by rememberSaveable { mutableStateOf(false) }
+    // 칸을 열 때 넣은 글. 아직 못 읽었으면 null. 쓰던 글이 이것과 같으면 손대지 않은 칸이다.
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val current = (data as? Load.Ready)?.value
     val missing = data is Load.Ready && data.value == null
     fun startDraft(name: String) {
         draft = TextFieldValue(name, TextRange(name.length))
-        draftReady = true
+        opened = name
     }
     if (editing && !missing && data != Load.Failed) {
-        LaunchedEffect(current != null) {
-            if (current != null && !draftReady) startDraft(current.userLabel.orEmpty())
+        val savedName = current?.let { it.userLabel.orEmpty() }
+        LaunchedEffect(savedName) {
+            // 손대지 않은 칸은 저장된 이름을 따라간다(칸을 연 채 밖에서 되살리고 온 경우). 고친 글은 건드리지 않는다.
+            if (savedName != null && (opened == null || (draft.text == opened && savedName != opened))) startDraft(savedName)
         }
         PlaceNameEditor(
             named = current?.userLabel != null,
-            ready = draftReady,
+            opened = opened,
             draft = draft,
             onDraft = { draft = it },
             onSave = onRename,
             onClose = {
                 editing = false
-                draftReady = false
+                opened = null
             },
         )
         return
@@ -152,12 +155,12 @@ fun PlaceContent(
 
 /**
  * 이름 칸. 화면 전체가 함께 스크롤된다: 자판이 올라온 낮은 화면이나 큰 글자에서도 「저장」에 닿는다(머리를 고정하면 자리가 모자란다).
- * 「뒤로」는 저장하지 않고 닫는다.
+ * 「뒤로」는 저장하지 않고 닫는다. 손대지 않은 칸의 「저장」도 아무것도 쓰지 않고 닫는다: 그 사이에 이름이 생겼을 수 있다.
  */
 @Composable
 private fun PlaceNameEditor(
     named: Boolean,
-    ready: Boolean,
+    opened: String?,
     draft: TextFieldValue,
     onDraft: (TextFieldValue) -> Unit,
     onSave: suspend (String) -> RenameResult,
@@ -168,7 +171,12 @@ private fun PlaceNameEditor(
     var error by rememberSaveable { mutableIntStateOf(0) }
     BackHandler(onBack = onClose)
     fun save() {
-        if (saving || !ready) return
+        if (saving || opened == null) return
+        // 빈 채로 열린 칸에 빈칸만 있는 것도 쓰지 않는다. 지우기는 있던 이름을 사용자가 비웠을 때만이다.
+        if (draft.text == opened || (opened.isEmpty() && PlaceName.normalize(draft.text) == null)) {
+            onClose()
+            return
+        }
         saving = true
         error = 0
         scope.launch {
@@ -194,7 +202,7 @@ private fun PlaceNameEditor(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
-            if (!ready) {
+            if (opened == null) {
                 Text(stringResource(R.string.loading))
                 return@Column
             }

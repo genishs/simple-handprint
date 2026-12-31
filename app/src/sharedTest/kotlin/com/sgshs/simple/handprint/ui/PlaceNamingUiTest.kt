@@ -1,6 +1,10 @@
 package com.sgshs.simple.handprint.ui
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,13 +23,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.backup.LastBackup
 import com.sgshs.simple.handprint.backup.readLastBackup
+import com.sgshs.simple.handprint.backup.writeBackup
 import com.sgshs.simple.handprint.core.summary.SummaryPeriod
 import com.sgshs.simple.handprint.data.DayData
 import com.sgshs.simple.handprint.data.MetaStore
@@ -34,15 +41,21 @@ import com.sgshs.simple.handprint.data.PlaceEntity
 import com.sgshs.simple.handprint.data.RenameResult
 import com.sgshs.simple.handprint.data.VisitEntity
 import com.sgshs.simple.handprint.data.VisitItem
+import com.sgshs.simple.handprint.data.renamePlace
+import com.sgshs.simple.handprint.importer.FileImportSource
+import com.sgshs.simple.handprint.importer.ImportUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
 
 /** 장소 이름 칸과 하루 카드의 단추(0.3 T4). JVM(Robolectric)과 에뮬레이터 둘 다 돈다. 값은 전부 합성이다. */
 @RunWith(AndroidJUnit4::class)
@@ -153,6 +166,126 @@ class PlaceNamingUiTest {
         rule.onNodeWithTag("place-name-field").performTextReplacement("가".repeat(40))
         rule.onNodeWithTag("place-name-field").performTextInput("나")
         assertEquals("가".repeat(40), editable())
+        // 커서가 앞에 있어도 같다. 위는 넘친 것이 맨 뒤라 그냥 잘라도 같은 글이 된다.
+        val full = "가".repeat(39) + "끝"
+        rule.onNodeWithTag("place-name-field").performTextReplacement(full)
+        rule.onNodeWithTag("place-name-field").performTextInputSelection(TextRange(0))
+        rule.onNodeWithTag("place-name-field").performTextInput("나")
+        assertEquals(full, editable())
+    }
+
+    @Test
+    fun backWhileEditingClosesOnlyTheBoxAndSavesNothing() {
+        var left = 0
+        var dispatcher: OnBackPressedDispatcher? = null
+        rule.setContent {
+            dispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            // 화면 바깥의 「뒤로」: 여기까지 오면 장소 화면을 떠난 것이다.
+            BackHandler { left++ }
+            AppTheme { PlaceContent(SummaryPeriod.All, place("우리 집"), {}, { left++ }, { saved.add(it); answer }) }
+        }
+        fun back() {
+            rule.runOnUiThread { dispatcher!!.onBackPressed() }
+            rule.waitForIdle()
+        }
+        openEditor()
+        rule.onNodeWithTag("place-name-field").performTextReplacement("쓰던 글")
+        back()
+        rule.onNodeWithTag("place-name-editor").assertDoesNotExist()
+        rule.onNodeWithTag("place-list").assertExists()
+        assertEquals(0, left)
+        assertEquals(emptyList<String>(), saved)
+        openEditor()
+        assertEquals("우리 집", editable())
+        back()
+        // 칸이 닫힌 뒤의 「뒤로」는 화면을 떠난다(위의 세기가 살아 있다).
+        back()
+        assertEquals(1, left)
+        assertEquals(emptyList<String>(), saved)
+    }
+
+    // ---- 칸을 연 채 저장된 이름이 바뀐다(밖에서 되살린 경우) ----
+
+    private val shown = mutableStateOf<Load<PlaceData?>>(place(null))
+
+    private fun showChanging(startEditing: Boolean = true) {
+        rule.setContent { AppTheme { PlaceContent(SummaryPeriod.All, shown.value, {}, {}, { saved.add(it); answer }, startEditing) } }
+    }
+
+    private fun show(data: Load<PlaceData?>) {
+        rule.runOnUiThread { shown.value = data }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun anUntouchedBoxTakesTheNameThatArrivedAndSavingItWritesNothing() {
+        showChanging()
+        assertEquals("", editable())
+        show(Load.Loading)
+        show(place("엄마 집"))
+        assertEquals("엄마 집", editable())
+        press("place-name-save")
+        assertEquals(emptyList<String>(), saved)
+        rule.onNodeWithTag("place-name-editor").assertDoesNotExist()
+    }
+
+    @Test
+    fun aNameTakenOverCanStillBeClearedByTheUser() {
+        showChanging()
+        show(place("엄마 집"))
+        rule.onNodeWithTag("place-name-field").performTextClearance()
+        press("place-name-save")
+        assertEquals(listOf(""), saved)
+    }
+
+    @Test
+    fun whatTheUserChangedIsNeverReplacedByTheNameThatArrived() {
+        showChanging()
+        rule.onNodeWithTag("place-name-field").performTextInput("쓰던 글")
+        show(place("엄마 집"))
+        assertEquals("쓰던 글", editable())
+        press("place-name-save")
+        assertEquals(listOf("쓰던 글"), saved)
+    }
+
+    @Test
+    fun blanksTypedIntoAnEmptyBoxNeverDeleteTheNameThatArrived() {
+        showChanging()
+        rule.onNodeWithTag("place-name-field").performTextInput("  ")
+        show(place("엄마 집"))
+        assertEquals("  ", editable())
+        press("place-name-save")
+        assertEquals(emptyList<String>(), saved)
+        rule.onNodeWithTag("place-name-editor").assertDoesNotExist()
+    }
+
+    @Test
+    fun savingAnUntouchedBoxBeforeTheNameIsReadAgainWritesNothing() {
+        // 이름이 있는 곳: 빈 칸을 거르는 조건에 걸리지 않고 「손대지 않음」만으로 걸러야 한다.
+        shown.value = place("우리 집")
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent { AppTheme { PlaceContent(SummaryPeriod.All, shown.value, {}, {}, { saved.add(it); answer }, true) } }
+        rule.waitForIdle()
+        // 돌아온 직후: 저장해 둔 칸은 있고 이름은 아직 읽는 중이다.
+        rule.runOnUiThread { shown.value = Load.Loading }
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        press("place-name-save")
+        assertEquals(emptyList<String>(), saved)
+        rule.onNodeWithTag("place-name-editor").assertDoesNotExist()
+    }
+
+    @Test
+    fun anUntouchedBoxTakesTheNewNameAfterARestoredAppToo() {
+        val restoration = StateRestorationTester(rule)
+        restoration.setContent { AppTheme { PlaceContent(SummaryPeriod.All, shown.value, {}, {}, { saved.add(it); answer }, true) } }
+        rule.waitForIdle()
+        rule.runOnUiThread { shown.value = place("엄마 집") }
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        assertEquals("엄마 집", editable())
+        press("place-name-save")
+        assertEquals(emptyList<String>(), saved)
     }
 
     @Test
@@ -221,6 +354,46 @@ class PlaceNamingUiTest {
         rule.waitUntil(60_000) { rule.onAllNodesWithTag(tag, useUnmergedTree = unmerged).fetchSemanticsNodes().isNotEmpty() }
 
     private fun stored() = runBlocking(Dispatchers.IO) { app.database.placeDao().byId("a")!!.userLabel }
+
+    @Test
+    fun aNameRestoredWhileTheBoxIsOpenFillsItAndSavingKeepsTheName() {
+        seed()
+        // 이름이 든 백업을 만든 뒤 폰의 이름은 지운다.
+        val file = File(app.cacheDir, "named-" + UUID.randomUUID() + ".handprint")
+        runBlocking(Dispatchers.IO) {
+            app.database.renamePlace("a", "엄마 집")
+            writeBackup(app.database, file)
+            app.database.renamePlace("a", "")
+        }
+        try {
+            rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+            waitForTag("home-summary")
+            rule.onNodeWithTag("home-calendar").performScrollTo().performClick()
+            waitForTag("day-mark-20250305", unmerged = true)
+            rule.onNodeWithTag("day-20250305").performScrollTo().performClick()
+            waitForTag("day-name-0")
+            rule.onNodeWithTag("day-name-0").performClick()
+            waitForTag("place-name-field")
+            assertEquals("", editable())
+
+            // 밖에서 백업 파일을 열어 되살리고 닫는다.
+            assertTrue(app.importEntry.submit(FileImportSource(file)))
+            rule.waitUntil(60_000) { app.importEntry.state.value is ImportUiState.Preview }
+            rule.waitUntil(60_000) { !exists("place-name-field") }
+            app.importEntry.confirmRestore()
+            rule.waitUntil(60_000) { app.importEntry.state.value is ImportUiState.Ended }
+            assertEquals("엄마 집", stored())
+            app.importEntry.dismiss()
+
+            waitForTag("place-name-field")
+            rule.waitUntil(60_000) { editable() == "엄마 집" }
+            press("place-name-save")
+            waitForTag("place-list")
+            assertEquals("엄마 집", stored())
+        } finally {
+            file.delete()
+        }
+    }
 
     @Test
     fun aNameGivenFromTheDayCardShowsOnThePlaceTheDayAndTheSummary() {
