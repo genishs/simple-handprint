@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 
 /**
@@ -163,23 +165,38 @@ class HandprintApp : Application() {
     internal var pathDatesJob: Job? = null
         private set
 
+    /** [onCreate] 가 백그라운드에 맡긴 일 전부. [onTerminate] 가 끝낸다. */
+    internal val startupJobs = ArrayList<Job>()
+
+    private fun atStartup(block: suspend CoroutineScope.() -> Unit): Job = appScope.launch(Dispatchers.IO, block = block).also { startupJobs.add(it) }
+
     override fun onCreate() {
         super.onCreate()
         enableStrictModeInDebug()
         // 0.1 이 저장한 경로 점의 날짜를 한 번 고친다.
-        pathDatesJob = appScope.launch(Dispatchers.IO) { fixStoredPathDates() }
+        pathDatesJob = atStartup { fixStoredPathDates() }
         // 가져오는 중 프로세스가 죽어 남은 사본 임시 파일을 정리한다(0.1-plan.md T6).
-        appScope.launch(Dispatchers.IO) { importRunner.recoverLeftovers() }
+        atStartup { importRunner.recoverLeftovers() }
         // 받은 파일함: 이전 프로세스가 죽으며 끊긴 쓰다 만 파일과 오래 방치된 것을 치운다.
-        appScope.launch(Dispatchers.IO) { tidyInbox() }
+        atStartup { tidyInbox() }
         // 백업을 만드는 도중 프로세스가 죽어 남은 임시 파일(위치 기록 전체)을 지운다.
-        appScope.launch(Dispatchers.IO) { backupRunner.clearLeftovers() }
+        atStartup { backupRunner.clearLeftovers() }
         // 확인·되살리기 중 프로세스가 죽어 남은 백업 사본(기록 전체가 들어 있다)을 지운다.
-        appScope.launch(Dispatchers.IO) { restoreRunner.purgeLeftovers() }
+        atStartup { restoreRunner.purgeLeftovers() }
         // 백업 중 프로세스가 죽어 놓지 못한 저장 주소의 권한을 놓는다(그 사이에 시작한 백업의 것은 두고).
-        appScope.launch(Dispatchers.IO) { uriGrants.releaseLeftovers() }
+        atStartup { uriGrants.releaseLeftovers() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
-        appScope.launch(Dispatchers.IO) { mapEnv }
+        atStartup { mapEnv }
+    }
+
+    /**
+     * 시작할 때 맡긴 일을 거둔다: 아직 시작 전이면 그만두고, 도는 중이면 끝나기를 기다린다. **실제 기기에서는 불리지 않는다**
+     * (프로세스가 그냥 죽는다). 앱을 내렸다 다시 올리는 시험 환경이 부른다 — 기다리지 않으면 내려진 앱의 설정·폴더를 뒤늦게 읽다 죽는다.
+     */
+    override fun onTerminate() {
+        startupJobs.forEach { it.cancel() }
+        runBlocking { startupJobs.joinAll() }
+        super.onTerminate()
     }
 
     /**

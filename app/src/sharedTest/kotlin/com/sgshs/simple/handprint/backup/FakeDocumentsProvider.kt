@@ -124,8 +124,19 @@ class FakeDocumentsProvider : DocumentsProvider() {
         return DocumentsContract.buildDocumentUri(AUTHORITY, id)
     }
 
-    /** 문서의 내용. 지워졌으면 `null`. */
-    fun bytes(uri: Uri): ByteArray? = file(DocumentsContract.getDocumentId(uri)).takeIf { it.isFile }?.readBytes()
+    /**
+     * 문서의 내용. 지워졌으면 `null`. 시험이 앱이 지우는 것을 기다리며 부르므로 「있는지 보고 읽기」로 나누지 않는다
+     * (본 것과 읽는 것 사이에 지워지면 읽다 죽는다). 바로 읽고, 없어서 못 연 것만 `null` 이다.
+     */
+    fun bytes(uri: Uri): ByteArray? {
+        val file = file(DocumentsContract.getDocumentId(uri))
+        return try {
+            file.readBytes()
+        } catch (e: FileNotFoundException) {
+            if (file.exists()) throw e
+            null
+        }
+    }
 
     override fun onCreate(): Boolean = true
 

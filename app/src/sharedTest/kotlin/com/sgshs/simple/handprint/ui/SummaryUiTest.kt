@@ -469,9 +469,10 @@ class SummaryUiTest {
         val after = summaryOf(SummaryPeriod.All).summary.recordDays
         assertTrue("$before -> $after", after > before)
         waitForTag("summary-list")
+        // 가져오기 화면에서 돌아오면 요약은 새로 그려져 잠깐 「읽는 중」이다. 그때는 그 줄이 없으니 조건이 던지지 않고 「아직」이어야 한다.
         rule.waitUntil(60_000) {
-            rule.onNodeWithTag("summary-list").performScrollToNode(hasTestTag("summary-days"))
-            rule.onAllNodes(hasTestTag("summary-days").and(hasText(days(after)))).fetchSemanticsNodes().isNotEmpty()
+            runCatching { rule.onNodeWithTag("summary-list").performScrollToNode(hasTestTag("summary-days")) }.isSuccess &&
+                rule.onAllNodes(hasTestTag("summary-days").and(hasText(days(after)))).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
