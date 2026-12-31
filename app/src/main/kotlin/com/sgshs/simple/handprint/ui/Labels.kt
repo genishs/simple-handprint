@@ -41,12 +41,6 @@ object Labels {
         else -> R.string.mode_other
     }
 
-    /**
-     * 방문의 계층 표시. `hierarchyLevel` 이 `-1` 이면 「모름」이다 — 파일에 값이 없던 방문이다(decisions.md 6절). 0 과 1 은 같은 시각의 겹친 방문을 가르는 표시다.
-     */
-    fun level(res: Resources, hierarchyLevel: Int): String =
-        if (hierarchyLevel < 0) res.getString(R.string.day_level_unknown) else res.getString(R.string.day_level, hierarchyLevel)
-
     /** 「1시간 20분」·「35분」·「1분 미만」. 시간·분 각각이 복수형 규칙을 따른다. */
     fun duration(res: Resources, durationMs: Long): String {
         val (h, m) = DisplayFormat.hoursMinutes(durationMs)

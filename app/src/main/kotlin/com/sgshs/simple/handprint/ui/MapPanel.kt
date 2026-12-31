@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -210,9 +213,9 @@ internal fun mapNote(offline: Boolean, day: Load<MapDay>, drawn: Boolean): MapNo
 }
 
 /**
- * 지도 위의 알림. 첫 그림 전에는 지도 자리 **가운데**에 진행 표시와 글을 둔다(위쪽의 작은 쪽지만으로는 멈춘 듯 보인다, 0.2-plan.md T7 a).
- * 첫 그림(`drawn`)은 첫 화면의 타일이 모두 끝난 때라 그 전에도 지도가 조금씩 보인다. 그래서 가운데 상자는 터치를 삼키지 않는다(`Surface` 를 쓰지 않는다).
- * 나머지는 위쪽의 쪽지다.
+ * 지도 위의 알림. 첫 그림 전에는 지도 **왼쪽 위**에 진행 표시와 글을 한 줄짜리 작은 알약으로 둔다(움직이는 표시가 있어 멈춘 듯 보이지 않는다, 0.2-plan.md T7 a).
+ * 첫 그림(`drawn`)은 첫 화면의 타일이 모두 끝난 때라 그 전에도 지도와 경로가 보인다. 그래서 가운데를 가리지 않고, 터치도 삼키지 않는다(`Surface` 를 쓰지 않는다).
+ * 나머지는 위쪽 가운데의 쪽지다.
  */
 @Composable
 internal fun BoxScope.MapNoteOverlay(note: MapNote?) {
@@ -228,12 +231,14 @@ internal fun BoxScope.MapNoteOverlay(note: MapNote?) {
     val background = Color(0xCC000000)
     val shape = RoundedCornerShape(8.dp)
     if (note == MapNote.LOADING) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.align(Alignment.Center).padding(8.dp).testTag("map-note").background(background, shape).padding(horizontal = 10.dp, vertical = 12.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).testTag("map-note").background(background, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(bottom = 8.dp).size(32.dp).testTag("map-progress"))
-            Text(text, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp).testTag("map-progress"))
+            // 한 줄로 둔다: 아주 좁으면 끝을 줄인다(화면 읽기는 전체를 읽는다).
+            Text(text, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     } else {
         Surface(color = background, shape = shape, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("map-note")) {

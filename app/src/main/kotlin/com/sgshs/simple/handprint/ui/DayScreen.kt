@@ -206,7 +206,6 @@ private fun DayItemCard(shownDate: Int, item: DayItem, onClick: (() -> Unit)?) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text("$range · $duration")
-                    Text(Labels.level(res, item.hierarchyLevel), style = MaterialTheme.typography.bodySmall)
                 }
                 is ActivityItem -> {
                     Text(

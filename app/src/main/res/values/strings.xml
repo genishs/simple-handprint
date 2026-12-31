@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 이 파일 문구의 언어(글자 모양·줄바꿈에 쓴다. 화면에는 보이지 않는다). 번역(values-xx)을 넣으면 그 파일에 그 언어의 태그를 적는다. -->
+    <string name="text_locale">ko-KR</string>
     <string name="app_name">심플 손자취</string>
     <string name="home_title">심플 손자취</string>
     <string name="home_empty">아직 가져온 기록이 없습니다.</string>
@@ -127,8 +129,6 @@
     <string name="day_empty">이 날의 방문·이동 기록이 없습니다.</string>
     <string name="day_visit">방문 · %1$s</string>
     <string name="day_activity">이동 · %1$s</string>
-    <string name="day_level">계층 %1$d</string>
-    <string name="day_level_unknown">계층 모름</string>
     <string name="day_time_range">%1$s – %2$s</string>
     <string name="day_time_with_date">%1$s %2$s</string>
     <string name="day_utc_offset">UTC%1$s</string>

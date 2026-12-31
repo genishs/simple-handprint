@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasTestTag
@@ -230,15 +231,17 @@ class ScreensUiTest {
     // ---- 작은 화면 수정(0.2-plan.md T7) ----
 
     @Test
-    fun beforeTheFirstDrawingTheMapShowsAProgressMarkInTheMiddle() {
+    fun beforeTheFirstDrawingASmallProgressPillSitsAtTheTopLeftOfTheMap() {
         rule.setContent { AppTheme { Box(Modifier.size(300.dp).testTag("box")) { MapNoteOverlay(MapNote.LOADING) } } }
         rule.onNodeWithTag("map-progress", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.map_loading)).assertIsDisplayed()
         val box = rule.onNodeWithTag("box").getBoundsInRoot()
         val note = rule.onNodeWithTag("map-note").getBoundsInRoot()
-        val boxMiddle = (box.top + box.bottom) / 2
-        val noteMiddle = (note.top + note.bottom) / 2
-        assertTrue("가운데에 있다: $noteMiddle / $boxMiddle", noteMiddle > boxMiddle - 2.dp && noteMiddle < boxMiddle + 2.dp)
+        val mark = rule.onNodeWithTag("map-progress", useUnmergedTree = true).getBoundsInRoot()
+        val text = rule.onNodeWithText(s(R.string.map_loading), useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("왼쪽 위: $note / $box", note.left - box.left <= 12.dp && note.top - box.top <= 12.dp)
+        assertTrue("가운데를 가리지 않는다: $note", note.bottom < box.top + 60.dp)
+        assertTrue("표시와 글이 한 줄: $mark / $text", mark.right <= text.left && mark.top < text.bottom && text.top < mark.bottom)
     }
 
     @Test
@@ -252,9 +255,11 @@ class ScreensUiTest {
                 }
             }
         }
-        rule.onNodeWithTag("under").performTouchInput { click(center) }
+        val under = rule.onNodeWithTag("under").fetchSemanticsNode().boundsInRoot
+        val pill = rule.onNodeWithTag("map-note").fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithTag("under").performTouchInput { click(pill.center - under.topLeft) }
         rule.waitForIdle()
-        assertEquals("가운데를 눌러도 아래의 지도에 닿는다", 1, taps)
+        assertEquals("알약 위를 눌러도 아래의 지도에 닿는다", 1, taps)
     }
 
     @Test
@@ -321,6 +326,9 @@ class ScreensUiTest {
         assertEquals(15, styles.size)
         assertTrue("글 모양 전부", styles.all { it.lineBreak.wordBreak == LineBreak.WordBreak.Phrase })
         assertEquals("모양을 지정하지 않은 글도", LineBreak.WordBreak.Phrase, ambient!!.lineBreak.wordBreak)
+        // 폰 언어가 아니라 문구의 언어로 끊는다
+        assertTrue("글의 언어", styles.all { it.localeList == LocaleList("ko-KR") })
+        assertEquals(LocaleList("ko-KR"), ambient!!.localeList)
     }
 
     @Test
@@ -578,9 +586,8 @@ class ScreensUiTest {
         rule.onNodeWithText(s(R.string.day_visit, s(R.string.type_inferred_work))).assertIsDisplayed()
         rule.onNodeWithText(s(R.string.day_activity, s(R.string.mode_subway))).assertIsDisplayed()
         rule.onNodeWithText(Labels.distance(context.resources, 5200.0)!!, substring = true).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.day_level, 1)).assertIsDisplayed()
-        // 계층 -1 은 「모름」으로 보이고 숫자 -1 은 어디에도 없다
-        rule.onNodeWithText(s(R.string.day_level_unknown)).assertIsDisplayed()
+        // 계층은 쓰는 사람에게 뜻이 없어 보이지 않는다(값 -1 도)
+        rule.onAllNodesWithText("계층", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("-1", substring = true).assertCountEquals(0)
         // 표에 없는 값은 「기타」, 1분 길이는 「1분」
         rule.onNodeWithText(s(R.string.day_visit, s(R.string.type_other))).assertIsDisplayed()

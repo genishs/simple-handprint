@@ -37,6 +37,14 @@ import com.sgshs.simple.handprint.map.MapConfig
 import com.sgshs.simple.handprint.map.MapDay
 import com.sgshs.simple.handprint.map.MapSettings
 import com.sgshs.simple.handprint.map.TileProxy
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -66,14 +74,14 @@ class DayScreenLayoutTest {
 
     private val t0 = 1_741_132_800_000L
 
-    /** 항목마다 계층 값이 달라 「계층 n」으로 몇 번째인지 가린다. */
+    /** 항목마다 머문 시간이 달라(n+1분) 몇 번째인지 가린다. */
     private fun dayOf(date: Int, count: Int = 20) = DayData(
         date,
-        List(count) { VisitItem(t0 + it * 600_000L, t0 + it * 600_000L + 300_000L, 540, 540, date, date, it, "WORK") },
+        List(count) { VisitItem(t0 + it * 600_000L, t0 + it * 600_000L + (it + 1) * 60_000L, 540, 540, date, date, it, "WORK") },
         pathPointCount = 0,
     )
 
-    private fun level(n: Int) = context.getString(R.string.day_level, n)
+    private fun item(n: Int) = "· " + Labels.duration(context.resources, (n + 1) * 60_000L)
 
     private fun show(env: MapEnv, fontScale: Float = 1f) {
         rule.setContent {
@@ -111,6 +119,27 @@ class DayScreenLayoutTest {
         for (tag in listOf("map-notice-show", "map-notice-skip")) {
             rule.onNodeWithTag(tag).performScrollTo().assertFullyVisible().assertHeightIsAtLeast(40.dp)
         }
+    }
+
+    /** 320dp 화면의 지도 너비(양옆 16dp 를 뺀 288dp)에서 가장 큰 글꼴: 알약은 한 줄이고 글이 잘리지 않는다. */
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-port")
+    fun theLoadingPillFitsOneLineOnANarrowMapWithTheLargestFont() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                AppTheme { Box(Modifier.size(width = 288.dp, height = 300.dp).testTag("box")) { MapNoteOverlay(MapNote.LOADING) } }
+            }
+        }
+        val box = rule.onNodeWithTag("box").getBoundsInRoot()
+        val note = rule.onNodeWithTag("map-note").getBoundsInRoot()
+        assertTrue("지도 안에 있다: $note / $box", note.left >= box.left && note.right <= box.right)
+        assertTrue("낮다: $note", note.bottom - note.top < 64.dp)
+        val results = ArrayList<TextLayoutResult>()
+        rule.onNodeWithText(context.getString(R.string.map_loading), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals("한 줄", 1, results.single().lineCount)
+        assertFalse("줄임표로 잘리지 않는다", results.single().isLineEllipsized(0))
     }
 
     @Test
@@ -186,14 +215,14 @@ class DayScreenLayoutTest {
         }
         for (button in listOf("day-next", "day-prev")) {
             rule.onNodeWithTag("day-list").performScrollToIndex(12)
-            rule.onNodeWithText(level(12)).assertIsDisplayed()
+            rule.onNodeWithText(item(12), substring = true).assertIsDisplayed()
             rule.onNodeWithTag(button).performClick()
             rule.waitForIdle()
             // 실제 화면처럼 날짜가 먼저 바뀌고 그날 기록은 나중에 온다.
             loaded = dayOf(date)
             rule.waitForIdle()
-            rule.onNodeWithText(level(0)).assertIsDisplayed()
-            rule.onNodeWithText(level(12)).assertDoesNotExist()
+            rule.onNodeWithText(item(0), substring = true).assertIsDisplayed()
+            rule.onNodeWithText(item(12), substring = true).assertDoesNotExist()
         }
     }
 
@@ -214,8 +243,8 @@ class DayScreenLayoutTest {
         for (turnToLandscape in listOf(true, false)) {
             landscape = turnToLandscape
             restoration.emulateSavedInstanceStateRestore()
-            rule.onNodeWithText(level(12)).assertIsDisplayed()
-            rule.onNodeWithText(level(11)).assertDoesNotExist()
+            rule.onNodeWithText(item(12), substring = true).assertIsDisplayed()
+            rule.onNodeWithText(item(11), substring = true).assertDoesNotExist()
         }
     }
 }
