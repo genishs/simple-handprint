@@ -56,7 +56,10 @@ class MainActivity : ComponentActivity() {
             returnsToSender = savedInstanceState.getBoolean(STATE_RETURNS_TO_SENDER)
             // 예외 하나: 보낸 파일 때문에 만들어진 화면이 **프로세스가 죽었다 살아난** 경우에는 입구의 확인 화면도 함께 사라져 빈 홈이 남는다.
             // 같은 파일을 확인 화면에 다시 올린다(「가져오기」를 눌러야 시작하므로 모르게 두 번 들어가지 않는다). 프로세스가 그대로면 입구가 상태를 쥐고 있다.
-            if (returnsToSender && savedInstanceState.getString(STATE_PROCESS) != PROCESS_ID && entry.state.value is ImportUiState.Idle) handleIncoming(intent)
+            // 결과·안내를 이미 보고 있던 화면은 다시 묻지 않는다: 할 일이 끝났으므로 [finishWhenDone] 이 닫는다.
+            val died = savedInstanceState.getString(STATE_PROCESS) != PROCESS_ID
+            val ended = savedInstanceState.getBoolean(STATE_ENDED)
+            if (returnsToSender && died && !ended && entry.state.value is ImportUiState.Idle) handleIncoming(intent)
         }
         if (returnsToSender) finishWhenDone()
         offerInboxWhenIdle()
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_RETURNS_TO_SENDER, returnsToSender)
         outState.putString(STATE_PROCESS, PROCESS_ID)
+        outState.putBoolean(STATE_ENDED, entry.state.value is ImportUiState.Ended)
     }
 
     /**
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
         private const val EXTRA_DEBUG_NO_WEBGL = "com.sgshs.simple.handprint.debug.NO_WEBGL"
         const val STATE_RETURNS_TO_SENDER = "returnsToSender"
         const val STATE_PROCESS = "process"
+        private const val STATE_ENDED = "ended"
 
         /** 이 프로세스의 표식. 저장 상태에 함께 넣어, 되살아난 화면이 같은 프로세스인지 가른다. */
         private val PROCESS_ID: String = UUID.randomUUID().toString()

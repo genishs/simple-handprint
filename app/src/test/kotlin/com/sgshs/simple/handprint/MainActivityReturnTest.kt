@@ -33,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import java.io.ByteArrayInputStream
+import java.io.File
 
 /**
  * 외부 앱이 보낸 파일 때문에 **새로 만들어진** 화면은 취소·닫기 때 스스로 닫혀 보내던 앱으로 돌아간다(0.2-plan.md T8).
@@ -248,6 +249,41 @@ class MainActivityReturnTest {
         assertTrue(controller.get().isFinishing)
         assertEquals(ImportUiState.Idle, app.importEntry.state.value)
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun afterTheProcessDiedANoticeAlreadyShownIsNotAskedAgain() {
+        serve("not a timeline".toByteArray())
+        val first = Robolectric.buildActivity(MainActivity::class.java, share()).setup()
+        tap(R.string.confirm_go)
+        waitForText(s(R.string.import_not_json))
+        val saved = Bundle()
+        first.saveInstanceState(saved).pause().stop().destroy()
+        // 프로세스가 죽었다: 결과를 이미 본 화면은 같은 파일을 다시 묻지 않고 보내던 앱으로 돌아간다.
+        app.importEntry.dismiss()
+        saved.putString(MainActivity.STATE_PROCESS, "an-earlier-process")
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java, share()).setup(saved)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(controller.get().isFinishing)
+        assertEquals(ImportUiState.Idle, app.importEntry.state.value)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun closingAfterABrokenFileLeavesNoTemporaryCopy() {
+        // 가져오기가 시작된 뒤 실패하는 파일(중간에 잘림): 사본 임시 파일이 생겼다가 지워져야 한다.
+        val whole = synthBytes(SyntheticConfig(days = 3)).first
+        serve(whole.copyOf(whole.size / 2))
+        ActivityScenario.launch<MainActivity>(share()).use {
+            val activity = activityOf(it)
+            tap(R.string.confirm_go)
+            waitForText(s(R.string.result_title_problem))
+            tap(R.string.import_ok)
+            assertTrue(activity.isFinishing)
+            val left = File(app.filesDir, "originals").listFiles().orEmpty().filter { f -> f.name.endsWith(".part") }
+            assertEquals(emptyList<File>(), left)
+        }
     }
 
     // ---- 이미 떠 있던 화면: 지금 그대로 ----
