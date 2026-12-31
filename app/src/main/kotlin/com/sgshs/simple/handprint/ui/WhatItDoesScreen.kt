@@ -3,6 +3,7 @@ package com.sgshs.simple.handprint.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -82,19 +83,29 @@ fun WhatItDoesScreen(onBack: () -> Unit, onOpenExportGuide: () -> Unit) {
                 Text(stringResource(R.string.what_6_body))
             }
 
-            MoreDetails()
+            ExpandableDetails(tag = "what-more") {
+                Bullet(R.string.what_more_again)
+                Bullet(R.string.what_more_merge)
+                Bullet(R.string.what_more_location)
+                Bullet(R.string.what_more_private)
+                Bullet(R.string.what_more_originals)
+                Bullet(R.string.what_more_uninstall)
+                Bullet(R.string.what_more_backup_contents)
+                Bullet(R.string.what_more_drive)
+                Bullet(R.string.what_more_photo)
+            }
         }
     }
 }
 
-/** 접힌 「더 자세히」. 접힘·펼침은 화면 읽기 도구에도 상태로 읽히고, 화면을 돌려도 유지된다. */
+/** 접힌 「더 자세히」. 접힘·펼침은 화면 읽기 도구에도 상태로 읽히고, 화면을 돌려도 유지된다. 정보 화면도 쓴다. */
 @Composable
-private fun MoreDetails() {
+internal fun ExpandableDetails(tag: String, content: @Composable ColumnScope.() -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val state = stringResource(if (expanded) R.string.what_more_state_open else R.string.what_more_state_closed)
     TextButton(
         onClick = { expanded = !expanded },
-        modifier = Modifier.fillMaxWidth().testTag("what-more").semantics {
+        modifier = Modifier.fillMaxWidth().testTag(tag).semantics {
             stateDescription = state
             if (expanded) collapse { expanded = false; true } else expand { expanded = true; true }
         },
@@ -106,17 +117,7 @@ private fun MoreDetails() {
         )
     }
     if (expanded) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Bullet(R.string.what_more_again)
-            Bullet(R.string.what_more_merge)
-            Bullet(R.string.what_more_location)
-            Bullet(R.string.what_more_private)
-            Bullet(R.string.what_more_originals)
-            Bullet(R.string.what_more_uninstall)
-            Bullet(R.string.what_more_backup_contents)
-            Bullet(R.string.what_more_drive)
-            Bullet(R.string.what_more_photo)
-        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

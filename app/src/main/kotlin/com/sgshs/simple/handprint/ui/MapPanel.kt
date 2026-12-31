@@ -1,9 +1,6 @@
 package com.sgshs.simple.handprint.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -277,14 +274,5 @@ private fun Attribution(onOpenTerrainCredits: () -> Unit, modifier: Modifier = M
                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenTerrainCredits).padding(vertical = 3.dp).testTag("map-attribution-terrain"),
             )
         }
-    }
-}
-
-/** 좌표 없는 고정 주소를 기기 브라우저로 연다. WebView 안에서 열지 않는다. 브라우저가 없으면 조용히 넘어간다. */
-internal fun openInBrowser(context: android.content.Context, url: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) {
-        // 브라우저가 없는 기기
     }
 }

@@ -38,7 +38,7 @@ jobs:
       # 안드로이드 SDK(platform 36)는 ubuntu 러너에 미리 깔려 있다. 합성 데이터만 쓴다.
       # :app:testDebugUnitTest = Room DB 합치기 시험(Robolectric, 진짜 SQLite). 시험용 안드로이드 jar 는 Maven Central 에서 받는다.
       - name: 빌드와 검사
-        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions
+        run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkLicenseNotices :app:checkPermissions
 
       # 릴리스는 R8 을 거치므로 늘 빌드해 본다. CI 에는 키를 두지 않는다 — 서명 없는 번들(AAB)과 APK 가 나온다(docs/tech/release.md).
       - name: 릴리스 빌드(서명 없음)

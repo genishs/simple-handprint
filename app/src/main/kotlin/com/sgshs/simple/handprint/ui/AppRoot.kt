@@ -35,10 +35,13 @@ internal object Routes {
     /** 「이 앱이 하는 일」(T9d). 홈(빈 홈의 버튼·기록이 있는 홈의 링크)과 정보 화면에서 온다. */
     const val WHAT_IT_DOES = "what-it-does"
 
-    /** 정보. 인자 `terrain=1` 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 스크롤한다. */
-    const val ABOUT = "about?terrain={terrain}"
-    const val ABOUT_PLAIN = "about?terrain=0"
-    const val ABOUT_TERRAIN = "about?terrain=1"
+    const val ABOUT = "about"
+
+    /** 「의견 보내기」 앞 화면. 정보 화면에서 온다. */
+    const val FEEDBACK = "feedback"
+
+    /** 「오픈소스 고지」. 정보 화면과 지도 위 「지형: Mapzen, USGS 외」에서 온다. */
+    const val LICENSES = "licenses"
 
     /** 가져오기 화면(확인·진행·결과·지우기). 입구 상태가 [ImportUiState.Idle] 이 아닐 때 홈 위에 열린다. */
     const val IMPORT = "import"
@@ -85,7 +88,7 @@ fun AppRoot(
                 onPickFile = onPickFile,
                 onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
+                onOpenAbout = { nav.navigate(Routes.ABOUT) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
                 lastBackup = lastBackup,
@@ -111,7 +114,7 @@ fun AppRoot(
                 onBack = { nav.popBackStack() },
                 map = app.mapEnv,
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenTerrainCredits = { nav.navigate(Routes.ABOUT_TERRAIN) },
+                onOpenTerrainCredits = { nav.navigate(Routes.LICENSES) },
             )
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }
@@ -131,10 +134,9 @@ fun AppRoot(
                 onOpenHistory = { nav.navigate(Routes.HISTORY) },
             )
         }
-        composable(
-            Routes.ABOUT,
-            arguments = listOf(navArgument("terrain") { type = NavType.IntType; defaultValue = 0 }),
-        ) { backStack ->
+        composable(Routes.FEEDBACK) { FeedbackScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.LICENSES) { LicensesScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.ABOUT) {
             val overview by rememberLoad(dataVersion) { app.timeline.overview() }
             AboutScreen(
                 // 기록이 없거나 백업이 최신인 것을 알 때만 덜 말한다(모르면 말하는 쪽).
@@ -143,8 +145,9 @@ fun AppRoot(
                 onWipe = { entry.startWipe { app.dataWiper.wipe() } },
                 onBack = { nav.popBackStack() },
                 onClearTileCache = { withContext(Dispatchers.IO) { app.mapCaches.clearMapCaches() } },
-                scrollToTerrain = backStack.arguments?.getInt("terrain") == 1,
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
+                onOpenFeedback = { nav.navigate(Routes.FEEDBACK) },
+                onOpenLicenses = { nav.navigate(Routes.LICENSES) },
             )
         }
         composable(Routes.IMPORT) {

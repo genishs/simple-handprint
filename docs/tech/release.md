@@ -25,7 +25,7 @@
 ```sh
 ./gradlew --no-daemon -PunsignedRelease \
   :core:test :app:testDebugUnitTest \
-  :app:checkDependencyDenylist :app:checkPermissions \
+  :app:checkDependencyDenylist :app:checkLicenseNotices :app:checkPermissions \
   :app:bundleRelease
 ```
 

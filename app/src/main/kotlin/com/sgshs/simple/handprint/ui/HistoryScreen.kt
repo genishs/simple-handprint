@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.TimelineRepository
+import com.sgshs.simple.handprint.importer.BACKUP_FORMAT_KIND
 import com.sgshs.simple.handprint.importer.ImportCounts
 import com.sgshs.simple.handprint.importer.UtcRange
 
@@ -63,7 +64,8 @@ private fun HistoryItem(r: ImportRecordEntity) {
     val kind = historyKindOf(r)
     val status = stringResource(
         when (kind) {
-            HistoryKind.DONE -> R.string.history_status_done
+            // 백업 파일 되살리기도 같은 표에 남는다. 저장된 값은 그대로 두고 화면의 말만 가른다.
+            HistoryKind.DONE -> if (r.formatKind == BACKUP_FORMAT_KIND) R.string.history_status_restored else R.string.history_status_done
             HistoryKind.CANCELLED -> R.string.history_status_cancelled
             HistoryKind.UNSUPPORTED -> R.string.history_status_unsupported
             HistoryKind.FAILED -> R.string.history_status_failed
