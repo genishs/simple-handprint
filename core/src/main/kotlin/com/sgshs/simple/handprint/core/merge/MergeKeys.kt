@@ -40,5 +40,9 @@ fun Activity.sameValue(o: Activity): Boolean =
         same(modeProbability, o.modeProbability) && same(probability, o.probability) &&
         parkingLatE7 == o.parkingLatE7 && parkingLngE7 == o.parkingLngE7 && parkingUtcMs == o.parkingUtcMs
 
-/** 경로 점에서 키 밖에 남는 값은 물려받은 오프셋과 그로 정한 현지 날짜뿐이다(6절). */
-fun PathPoint.sameValue(o: PathPoint): Boolean = offsetMinutes == o.offsetMinutes && localDate == o.localDate
+/**
+ * 키(시각·좌표)가 같으면 같은 점이다 — **늘 참**(6절). 키 밖에 남는 오프셋·현지 날짜는 파일의 값이 아니라 합친 뒤에 다시 계산하는 값이라
+ * (7절, [com.sgshs.simple.handprint.core.time.PathOffsets]), 견주면 같은 파일을 다시 가져올 때마다 「갱신」이 생긴다.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun PathPoint.sameValue(o: PathPoint): Boolean = true

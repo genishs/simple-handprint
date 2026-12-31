@@ -8,6 +8,7 @@ import com.sgshs.simple.handprint.core.parse.ExportReader
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.ImportStatus
+import com.sgshs.simple.handprint.data.recalculatePathDates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ class ImportJob internal constructor(val importId: String) {
  * @param scope 앱 범위 코루틴(화면보다 오래 산다). 일은 `Dispatchers.IO` 에서 돈다.
  * @param maxBytes 한 파일에서 읽을 수 있는 바이트 상한([ImportLimits.MAX_BYTES]). 넘으면 [FailureKind.TOO_LARGE] 로 끝나고 아무것도 합치지 않는다.
  * @param recoverHook 시험용. [recoverLeftovers] 가 잠금을 쥐고 정리를 시작할 때 불린다(가져오기가 이 동안 기다리는지 시험한다).
+ * @param beforePathDatesHook 시험용. 합치기가 끝나고 경로 점의 날짜를 다시 계산하기 직전에 불린다(계산 중의 취소를 시험한다).
  * @param inTransactionHook 시험용. `import_record`(DONE)를 쓴 **직후, 커밋 직전에** 같은 트랜잭션 안에서 불린다. 여기서 던지면 기록과 데이터가 함께 되돌아가야 한다.
  */
 class ImportRunner(
@@ -71,6 +73,7 @@ class ImportRunner(
     private val inTransactionHook: () -> Unit = {},
     private val maxBytes: Long = ImportLimits.MAX_BYTES,
     private val recoverHook: () -> Unit = {},
+    private val beforePathDatesHook: () -> Unit = {},
 ) {
     private val active = AtomicReference<ImportJob?>(null)
 
@@ -179,6 +182,10 @@ class ImportRunner(
 
                     // 파서가 문서 끝에서 멈추고 남긴 뒷부분(공백 등)도 해시·사본에 넣는다.
                     if (!tee.drain { job.isCancelRequested }) throw ExportCancelledException()
+                    // 파서가 매긴 경로 점의 날짜는 임시값이다. 합친 것 전체를 보고 같은 트랜잭션에서 확정한다(decisions.md 7절).
+                    // 여기서 바뀐 수는 결과의 「갱신」에 넣지 않는다.
+                    beforePathDatesHook()
+                    db.recalculatePathDates(checkCancelled = { if (job.isCancelRequested) throw ExportCancelledException() })
                     originals.seal(p)
                     val sha256 = hex(digest.digest())
 

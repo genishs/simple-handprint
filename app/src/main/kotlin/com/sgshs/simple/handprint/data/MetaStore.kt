@@ -27,9 +27,13 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
     /** 있으면 바꾸고 없으면 넣는다. */
     fun put(key: String, value: String) = db.metaDao().put(MetaEntity(key, value))
 
+    /** 저장된 경로 점의 날짜에 적용한 규칙([PATH_OFFSET_RULE_VERSION]). 0.1 이 만든 DB 에는 없다. */
+    fun pathOffsetRule(): String? = db.metaDao().get(PATH_OFFSET_RULE)
+
     companion object {
         const val LAST_BACKUP_AT = "lastBackupAt"
         const val OWNER_ID = "ownerId"
         const val DB_CREATED_AT = "dbCreatedAt"
+        const val PATH_OFFSET_RULE = "pathOffsetRule"
     }
 }
