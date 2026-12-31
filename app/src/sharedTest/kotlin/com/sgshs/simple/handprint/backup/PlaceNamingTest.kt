@@ -3,6 +3,9 @@ package com.sgshs.simple.handprint.backup
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.sgshs.simple.handprint.core.backup.BackupHeader
+import com.sgshs.simple.handprint.core.backup.BackupPlace
+import com.sgshs.simple.handprint.core.backup.BackupWriter
 import com.sgshs.simple.handprint.core.id.UuidV7
 import com.sgshs.simple.handprint.core.summary.SummaryPeriod
 import com.sgshs.simple.handprint.data.MetaStore
@@ -303,6 +306,20 @@ class PlaceNamingTest {
         for (id in places(old).keys) assertEquals(name(old, id), name(phone, id))
     }
 
+    /** 손으로 만든 파일: 폰에 없는 같은 장소가 두 번 있다. 둘째 줄에서는 이미 폰에 있지만 이번에 넣은 것이라 「채움」이 아니다. */
+    @Test
+    fun aNewPlaceListedTwiceInTheFileIsNotCountedAsFilled() {
+        val file = File(dir, "twice.handprint")
+        file.outputStream().use { out ->
+            BackupWriter().write(out, BackupHeader(BACKUP_AT, "0", "o")) {
+                places(listOf("p1", "p2").map { BackupPlace(it, "SYNTH_twice", 1, 2, "엄마 집", false, null, null, null, 1, 2, null) })
+            }
+        }
+        assertEquals(0L, preview(file).namesToFill)
+        assertEquals(0L, restore(file).namesFilled)
+        assertEquals("엄마 집", name(phone, "SYNTH_twice"))
+    }
+
     @Test
     fun restoringTwiceGivesTheSameResultAsOnce() {
         timeline(old)
@@ -338,6 +355,30 @@ class PlaceNamingTest {
         timeline(phone)
         assertEquals(1L, restore(backup(old)).namesFilled)
         assertEquals("<script>" + "가".repeat(32), name(phone, place))
+    }
+
+    /** 새로 들어오는 장소의 이름은 파일의 글 그대로 저장된다. 그래서 보여 주는 쪽이 규칙을 거친다. */
+    @Test
+    fun aRawNameThatCameWithANewPlaceIsShownByTheRule() {
+        timeline(old)
+        val summaries = SummaryRepository(old.db)
+        val top = runBlocking { summaries.summary(SummaryPeriod.All) }.topPlaces.first()
+        val googleId = places(old).entries.first { it.value == top.placeKey }.key
+        val raw = "  <script>\n\u202E" + "가".repeat(100)
+        val shown = "<script>" + "가".repeat(32)
+        old.db.sql("UPDATE place SET userLabel = ? WHERE googlePlaceId = ?", raw, googleId)
+
+        restore(backup(old))
+
+        assertEquals(raw, name(phone, googleId))
+        val restored = SummaryRepository(phone.db)
+        val place = places(phone).getValue(googleId)
+        assertEquals(shown, runBlocking { restored.summary(SummaryPeriod.All) }.topPlaces.first { it.placeKey == place }.userLabel)
+        assertEquals(shown, runBlocking { restored.place(place) }!!.userLabel)
+        val timeline = TimelineRepository(phone.db)
+        val named = listOf(20250303, 20250304, 20250305).flatMap { timeline.dayBlocking(it).items }.filterIsInstance<VisitItem>().filter { it.placeKey == place }
+        assertTrue(named.isNotEmpty())
+        assertTrue(named.all { it.userLabel == shown })
     }
 
     @Test
