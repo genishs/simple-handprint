@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.security.KeyStore
 import java.util.Properties
 
 // :app — 안드로이드 앱. AGP 9 는 Kotlin 지원이 내장돼 kotlin-android 플러그인이 필요 없다.
@@ -15,6 +16,43 @@ val versionProps = Properties().apply {
 val verMajor = versionProps.getProperty("major").toInt()
 val verMinor = versionProps.getProperty("minor").toInt()
 val verBuild = versionProps.getProperty("build").toInt()
+
+// ---- 릴리스 서명(선택, docs/tech/release.md) ----
+// 업로드 키와 비밀번호 파일은 레포 밖에 둔다. 여기에는 속성의 이름만 있고, 값(경로)은 사용자 홈의 gradle.properties 에 둔다.
+//   handprint.uploadStoreFile        키 저장소 파일
+//   handprint.uploadPasswordFile     첫 줄에 비밀번호가 있는 파일
+//   handprint.uploadKeyAlias         별칭(없으면 upload)
+//   handprint.uploadKeyPasswordFile  키 비밀번호가 저장소 비밀번호와 다를 때만
+// 저장소 파일과 비밀번호 파일이 모두 있으면 서명하고, 아니면 서명 없이 빌드한다. -PunsignedRelease 를 주면 두 파일을 보지도 않는다.
+class UploadKey(val storeFile: File, val storePassword: String, val alias: String, val keyPassword: String)
+
+fun loadUploadKey(): UploadKey? {
+    if (providers.gradleProperty("unsignedRelease").isPresent) return null
+    fun path(name: String) = providers.gradleProperty(name).orNull?.takeIf { it.isNotBlank() }
+    fun file(path: String?) = path?.let { rootProject.file(it) }?.takeIf { it.isFile }
+    fun firstLine(file: File) = file.useLines { it.firstOrNull() }.orEmpty()
+
+    val storePath = path("handprint.uploadStoreFile")
+    val passwordPath = path("handprint.uploadPasswordFile")
+    if (storePath == null && passwordPath == null) return null
+    val store = file(storePath)
+    val password = file(passwordPath)
+    val keyPasswordPath = path("handprint.uploadKeyPasswordFile")
+    val keyPassword = file(keyPasswordPath)
+    if (store == null || password == null || (keyPasswordPath != null && keyPassword == null)) {
+        // 경로는 빌드 출력에 내지 않는다.
+        logger.lifecycle("업로드 키 설정의 파일이 다 있지 않아 릴리스를 서명하지 않는다.")
+        return null
+    }
+    return UploadKey(
+        storeFile = store,
+        storePassword = firstLine(password),
+        alias = path("handprint.uploadKeyAlias") ?: "upload",
+        keyPassword = firstLine(keyPassword ?: password),
+    )
+}
+
+val uploadKey = loadUploadKey()
 
 android {
     namespace = "com.sgshs.simple.handprint"
@@ -57,8 +95,20 @@ android {
         }
     }
 
+    signingConfigs {
+        uploadKey?.let { key ->
+            create("upload") {
+                storeFile = key.storeFile
+                storePassword = key.storePassword
+                keyAlias = key.alias
+                keyPassword = key.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -123,6 +173,21 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     // Compose UI 시험이 빈 ComponentActivity 를 띄우려면 필요하다(디버그 빌드에만 들어간다 — 배포에는 안 들어간다).
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// 비밀번호나 별칭이 틀리면 AGP 의 오류 글에 키의 경로가 그대로 나온다. 서명하기 전에 여기서 먼저 열어 보고 경로 없는 글로 멈춘다.
+uploadKey?.let { key ->
+    val checkUploadKey = tasks.register("checkUploadKey") {
+        doLast {
+            val opened = runCatching {
+                val store = KeyStore.getInstance(key.storeFile, key.storePassword.toCharArray())
+                checkNotNull(store.getKey(key.alias, key.keyPassword.toCharArray()))
+            }.isSuccess
+            if (!opened) throw GradleException("업로드 키를 열지 못했다. 비밀번호 파일의 첫 줄과 별칭을 확인한다.")
+        }
+    }
+    val signingTasks = setOf("validateSigningRelease", "packageRelease", "signReleaseBundle")
+    tasks.matching { it.name in signingTasks }.configureEach { dependsOn(checkUploadKey) }
 }
 
 // ---- 약속을 지키는지 빌드가 확인하는 검사 (docs/tech/decisions.md 10·11절) ----
