@@ -31,6 +31,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun visitDao(): VisitDao
     abstract fun activityDao(): ActivityDao
     abstract fun pathPointDao(): PathPointDao
+    abstract fun summaryDao(): SummaryDao
 
     /**
      * 한 파일 가져오기 = **한 트랜잭션**. [block] 안에서 [Merger] 로 합치고, 예외·취소로 빠져나가면 통째로 되돌아간다(반쯤 들어간 상태가 없다).
