@@ -82,6 +82,12 @@ object DisplayFormat {
     /** 「2026년 12월」·「December 2026」. 달력 제목. */
     fun monthYear(year: Int, month: Int, locale: Locale): String = format("yMMMM", locale, civilMs(firstOfMonth(year, month)))
 
+    /** 「2026년」·「2026」. 해 요약의 제목. */
+    fun yearTitle(year: Int, locale: Locale): String = format("y", locale, civilMs(firstOfMonth(year, 1)))
+
+    /** 「3월」·「March」. 해 요약의 달 줄. */
+    fun monthName(month: Int, locale: Locale): String = format("LLLL", locale, civilMs(firstOfMonth(1970, month)))
+
     /** 「12월 3일」·「December 3」. 연도가 필요 없는 곳(달력 칸의 읽기 설명). */
     fun monthDay(date: Int, locale: Locale): String = format("MMMMd", locale, civilMs(date))
 

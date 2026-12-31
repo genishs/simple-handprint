@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.ui
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +28,12 @@ internal object Routes {
     const val CALENDAR = "calendar"
     const val DAY = "day/{date}"
     const val HISTORY = "history"
+
+    /** 요약. `month`(`yyyyMM`)는 처음 보일 달이고, 0 이면 마지막 기록이 있는 달이다. */
+    const val SUMMARY = "summary?month={month}"
+
+    /** 장소. `key` 는 앱이 붙인 번호(`place.id`), `period` 는 기간의 수([code])다. 좌표와 구글의 장소 ID 는 주소에 넣지 않는다. */
+    const val PLACE = "place/{key}?period={period}"
     const val SETTINGS = "settings"
 
     /** 내보내기 안내(구글 타임라인에서 파일을 내보내는 법). 홈의 링크·빈 홈의 버튼에서 온다. */
@@ -47,6 +54,10 @@ internal object Routes {
     const val IMPORT = "import"
 
     fun day(date: Int) = "day/$date"
+
+    fun summary(month: Int = 0) = "summary?month=$month"
+
+    fun place(key: String, periodCode: Int) = "place/${Uri.encode(key)}?period=$periodCode"
 }
 
 /**
@@ -87,6 +98,7 @@ fun AppRoot(
                 overview = overview,
                 onPickFile = onPickFile,
                 onOpenCalendar = { nav.navigate(Routes.CALENDAR) },
+                onOpenSummary = { nav.navigate(Routes.summary()) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenAbout = { nav.navigate(Routes.ABOUT) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
@@ -102,6 +114,30 @@ fun AppRoot(
             CalendarScreen(
                 repo = app.timeline,
                 dataVersion = dataVersion,
+                onOpenDay = { nav.navigate(Routes.day(it)) },
+                onBack = { nav.popBackStack() },
+                onOpenSummary = { nav.navigate(Routes.summary(it)) },
+            )
+        }
+        composable(Routes.SUMMARY, arguments = listOf(navArgument("month") { type = NavType.IntType; defaultValue = 0 })) { backStack ->
+            SummaryScreen(
+                repo = app.summaries,
+                timeline = app.timeline,
+                dataVersion = dataVersion,
+                initialMonth = backStack.arguments?.getInt("month")?.takeIf { it > 0 },
+                onOpenPlace = { key, period -> nav.navigate(Routes.place(key, period.code())) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(
+            Routes.PLACE,
+            arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("period") { type = NavType.IntType; defaultValue = 0 }),
+        ) { backStack ->
+            PlaceScreen(
+                repo = app.summaries,
+                dataVersion = dataVersion,
+                placeKey = backStack.arguments?.getString("key").orEmpty(),
+                period = periodOfCode(backStack.arguments?.getInt("period") ?: 0),
                 onOpenDay = { nav.navigate(Routes.day(it)) },
                 onBack = { nav.popBackStack() },
             )

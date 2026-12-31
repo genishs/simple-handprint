@@ -39,7 +39,8 @@ class PersistedUriGrants(private val resolver: ContentResolver) : UriGrants {
     /** 앱이 시작될 때 부른다. 백업 중에 프로세스가 죽어 놓지 못한 권한을 놓는다. 그 사이에 시작한 백업의 것은 건드리지 않는다. */
     fun releaseLeftovers() {
         synchronized(lock) {
-            val persisted = runCatching { resolver.persistedUriPermissions }.getOrNull() ?: return
+            // 돌면서 놓으므로 사본을 돈다. 받은 목록이 살아 있는 목록이면 놓을 때 함께 바뀐다(ConcurrentModificationException).
+            val persisted = runCatching { resolver.persistedUriPermissions.toList() }.getOrNull() ?: return
             for (p in persisted) {
                 if (p.uri in held) continue
                 if (p.isReadPermission) runCatching { resolver.releasePersistableUriPermission(p.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }

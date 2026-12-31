@@ -40,4 +40,15 @@ class UriGrantsTest {
         release()
         assertEquals(emptySet<Uri>(), persisted())
     }
+
+    /** 놓는 동안 받은 목록이 바뀌어도(Robolectric 의 목록은 살아 있다) 여럿을 모두 놓는다. */
+    @Test
+    fun severalLeftoversAreAllReleasedEvenWhenTheListIsLive() {
+        val dead = PersistedUriGrants(resolver)
+        val many = (1..4).map { Uri.parse("content://com.example.synthetic.documents/document/dead$it") }
+        many.forEach { dead.hold(it) }
+        assertEquals(many.toSet(), persisted())
+        grants.releaseLeftovers()
+        assertEquals(emptySet<Uri>(), persisted())
+    }
 }

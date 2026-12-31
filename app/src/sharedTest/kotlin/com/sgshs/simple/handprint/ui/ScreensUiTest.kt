@@ -512,7 +512,7 @@ class ScreensUiTest {
     ) {
         rule.setContent {
             AppTheme {
-                CalendarContent(2025, 3, marks, false, hasRecords, loading, canPrev, canNext, true, onPrev, onNext, onFirst, onLast, onDay) {}
+                CalendarContent(2025, 3, marks, false, hasRecords, loading, canPrev, canNext, true, onPrev, onNext, onFirst, onLast, onDay, onBack = {})
             }
         }
     }

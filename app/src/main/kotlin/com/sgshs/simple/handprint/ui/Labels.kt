@@ -66,6 +66,17 @@ object Labels {
         else res.getString(R.string.day_distance_km, number(meters / 1000, 1))
     }
 
+    /** 요약의 거리: 10km 이상이면 km 정수, 아니면 [distance] 와 같다. */
+    fun summaryDistance(res: Resources, meters: Long, locale: Locale = res.configuration.locales[0]): String =
+        if (meters >= 10_000) res.getString(R.string.day_distance_km, count(Math.round(meters / 1000.0), locale))
+        else distance(res, meters.toDouble(), locale).orEmpty()
+
+    /** 요약의 머문 시간: 10시간 이상이면 시간 정수(분은 버린다), 아니면 [duration] 과 같다. */
+    fun summaryStay(res: Resources, stayMs: Long, locale: Locale = res.configuration.locales[0]): String {
+        val hours = stayMs / 3_600_000
+        return if (hours >= 10) res.plural(R.plurals.summary_hour_count, hours, count(hours, locale)) else duration(res, stayMs)
+    }
+
     /** 「방문 N건 · 이동 N건 · 경로 점 N개」 한 줄(홈의 합계·하루 요약). 세 건수가 각각 복수형 규칙을 따른다. */
     fun counts(res: Resources, visits: Long, activities: Long, pathPoints: Long, locale: Locale = res.configuration.locales[0]): String =
         res.getString(

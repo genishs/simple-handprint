@@ -2,11 +2,15 @@ package com.sgshs.simple.handprint.ui
 
 import android.content.Context
 import android.os.Bundle
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -203,7 +208,7 @@ class ScreenPerfDeviceTest {
 
     // ---- 요약 읽기(0.3-plan.md 「읽는 방법과 성능」) ----
     //
-    // 읽기와 계산만 잰다(화면은 T3). 켜는 법은 위와 같고 `-e class …ScreenPerfDeviceTest#<메서드>` 로 하나씩 돌린다.
+    // 읽기와 계산을 잰 뒤, 같은 자료로 「누르기 → 화면」(요약의 달·해·전체, 장소의 날 목록)을 잰다. 켜는 법은 위와 같고 `-e class …ScreenPerfDeviceTest#<메서드>` 로 하나씩 돌린다.
     // 달·해는 기록의 처음·가운데·끝을 따로 잰다(날짜 색인이 걸러 주는 양이 다르다). 각각 10번의 중앙값이다.
 
     /** 40만 건이 30년에 퍼진 합성 내보내기(가져오기를 거친다). */
@@ -273,6 +278,60 @@ class ScreenPerfDeviceTest {
         }
     }
 
+    /** 요약 화면과 장소 화면만 잇는 시험 틀. 「열기」 → 요약 → 자주 간 곳 → 장소. */
+    @Composable
+    private fun SummaryHost(timeline: TimelineRepository, repo: SummaryRepository) {
+        var open by remember { mutableStateOf(false) }
+        var place by remember { mutableStateOf<Pair<String, SummaryPeriod>?>(null) }
+        val shown = place
+        when {
+            !open -> Button(onClick = { open = true }, modifier = Modifier.testTag("perf-open")) { Text("open") }
+            shown == null -> SummaryScreen(repo, timeline, 0, null, onOpenPlace = { key, period -> place = key to period }, onBack = { open = false })
+            else -> PlaceScreen(repo, 0, shown.first, shown.second, onOpenDay = {}, onBack = { place = null })
+        }
+    }
+
+    /** 누르기에서 값이 보일 때까지를 10번씩 재어 중앙값을 돌려준다. 달은 마지막 기록의 달(처음 열리는 달), 장소는 전체 기간에서 가장 자주 간 곳이다. */
+    private fun measureSummaryScreens(set: String, timeline: TimelineRepository, repo: SummaryRepository): Map<String, Long> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        rule.setContent { AppTheme { SummaryHost(timeline, repo) } }
+        fun exists(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        fun await(tag: String) {
+            rule.waitUntil(60_000) { exists(tag) }
+            rule.waitForIdle()
+        }
+        fun press(tag: String, until: String): Long = ms {
+            rule.onNodeWithTag(tag).performClick()
+            await(until)
+        }
+        fun back() {
+            rule.onNodeWithContentDescription(context.getString(R.string.back_desc)).performClick()
+            rule.waitForIdle()
+        }
+        val times = linkedMapOf("month" to ArrayList<Long>(), "year" to ArrayList(), "all" to ArrayList(), "place" to ArrayList())
+        for (i in -1 until 10) { // 첫 번은 데우기
+            val month = press("perf-open", "summary-days")
+            val year = press("summary-kind-year", "summary-days")
+            val all = press("summary-kind-all", "summary-days")
+            rule.onNodeWithTag("summary-list").performScrollToNode(hasTestTag("summary-place-1"))
+            val place = press("summary-place-1", "place-days")
+            back() // 장소 → 요약(처음 상태로 다시 열린다)
+            await("summary-list")
+            back()
+            await("perf-open")
+            if (i >= 0) {
+                times.getValue("month") += month
+                times.getValue("year") += year
+                times.getValue("all") += all
+                times.getValue("place") += place
+            }
+        }
+        return times.mapValues { (name, list) ->
+            report("summary.$set.ui.$name.ms", "${median(list)} $list")
+            median(list)
+        }
+    }
+
     private fun measureSummaries(set: String, dbName: String, fill: (Context, AppDatabase) -> Unit) {
         assumeTrue("perf=1 일 때만 돈다", InstrumentationRegistry.getArguments().getString("perf") == "1")
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -314,7 +373,10 @@ class ScreenPerfDeviceTest {
 
             fun worst(prefix: String) = medians.filterKeys { it.startsWith(prefix) }.values.max()
             val over = listOf("month" to 100L, "year" to 300L, "all" to 1000L, "place" to 200L).filter { (name, limit) -> worst(name) > limit }
-            assertTrue("목표를 넘은 동작: ${over.map { "${it.first} ${worst(it.first)}ms > ${it.second}ms" }}", over.isEmpty())
+            val ui = measureSummaryScreens(set, TimelineRepository(db), repo)
+            assertTrue("목표를 넘은 읽기: ${over.map { "${it.first} ${worst(it.first)}ms > ${it.second}ms" }}", over.isEmpty())
+            val uiOver = listOf("month" to 500L, "year" to 700L, "all" to 1500L, "place" to 500L).filter { (name, limit) -> ui.getValue(name) > limit }
+            assertTrue("목표를 넘은 화면: ${uiOver.map { "${it.first} ${ui[it.first]}ms > ${it.second}ms" }}", uiOver.isEmpty())
         } finally {
             db.close()
             delete()
