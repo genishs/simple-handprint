@@ -8,6 +8,7 @@ import androidx.room.Query
 import com.sgshs.simple.handprint.core.parse.Activity
 import com.sgshs.simple.handprint.core.parse.PathPoint
 import com.sgshs.simple.handprint.core.parse.Visit
+import com.sgshs.simple.handprint.importer.BACKUP_FORMAT_KIND
 
 /*
  * DAO 는 일부러 blocking 이다: 합치기는 한 트랜잭션 안에서 행마다 동기로 돈다(decisions.md 6절 「구현」).
@@ -66,8 +67,14 @@ interface ImportRecordDao {
     @Query("SELECT EXISTS(SELECT 1 FROM import_record WHERE sha256 = :sha256 AND status = 'DONE')")
     fun hasDoneWithHash(sha256: String): Boolean
 
-    /** 가장 최근에 끝난(DONE) 가져오기. 「지난번보다 기간이 줄었다」 비교용. */
-    @Query("SELECT * FROM import_record WHERE status = 'DONE' ORDER BY finishedAt DESC, rowid DESC LIMIT 1")
+    /**
+     * 가장 최근에 끝난(DONE) 가져오기. 「지난번보다 기간이 줄었다」 비교용.
+     * **백업 되살리기의 이력은 뺀다**: 넣으면 다음 타임라인 파일의 기간을 백업의 기간과 견주게 된다.
+     */
+    @Query(
+        """SELECT * FROM import_record WHERE status = 'DONE' AND (formatKind IS NULL OR formatKind != '$BACKUP_FORMAT_KIND')
+           ORDER BY finishedAt DESC, rowid DESC LIMIT 1""",
+    )
     fun lastDone(): ImportRecordEntity?
 
     @Query("SELECT EXISTS(SELECT 1 FROM import_record WHERE id = :id AND status = 'DONE')")
@@ -111,6 +118,9 @@ interface PlaceDao {
     @Query("SELECT id FROM place WHERE googlePlaceId = :googlePlaceId")
     fun idOf(googlePlaceId: String): String?
 
+    @Query("SELECT * FROM place WHERE googlePlaceId = :googlePlaceId")
+    fun byGoogleId(googlePlaceId: String): PlaceEntity?
+
     @Query("UPDATE place SET latE7 = :latE7, lngE7 = :lngE7, updatedAt = :now WHERE id = :id")
     fun updateCoords(id: String, latE7: Int, lngE7: Int, now: Long)
 
@@ -122,6 +132,11 @@ interface PlaceDao {
 
     @Query("SELECT COUNT(*) FROM place")
     fun count(): Long
+}
+
+/** [VisitDao.withPlaceByRowId] 의 결과: 방문의 모든 열과 그 방문이 가리키는 장소의 `googlePlaceId`. */
+class VisitWithPlace(@Embedded val visit: VisitEntity, val googlePlaceId: String?) {
+    override fun toString() = "VisitWithPlace(<redacted>)"
 }
 
 /** [VisitDao.find] 의 결과: 값 비교에 필요한 열과 `lastImportId`·`deletedAt`. `placeId` 는 `place.googlePlaceId` 다. */
@@ -174,6 +189,17 @@ interface VisitDao {
            WHERE v.startUtcMs = :s AND v.endUtcMs = :e AND v.hierarchyLevel = :level""",
     )
     fun find(s: Long, e: Long, level: Int): VisitFound?
+
+    /** 합치기 키로 행의 `rowid` 를 찾는다(백업 확인·되살리기: 「이 폰에 있는가」). */
+    @Query("SELECT rowid FROM visit WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level")
+    fun rowIdOf(s: Long, e: Long, level: Int): Long?
+
+    /** [rowIdOf] 로 찾은 행 전부(백업의 값과 견준다). */
+    @Query("SELECT v.*, p.googlePlaceId AS googlePlaceId FROM visit v LEFT JOIN place p ON p.id = v.placeRef WHERE v.rowid = :rowId")
+    fun withPlaceByRowId(rowId: Long): VisitWithPlace?
+
+    @Query("SELECT MAX(rowid) FROM visit")
+    fun maxRowId(): Long?
 
     @Query("UPDATE visit SET lastImportId = :importId WHERE startUtcMs = :s AND endUtcMs = :e AND hierarchyLevel = :level")
     fun touch(s: Long, e: Long, level: Int, importId: String)
@@ -287,6 +313,16 @@ interface ActivityDao {
     )
     fun find(s: Long, e: Long): ActivityFound?
 
+    /** [VisitDao.rowIdOf] 와 같다. */
+    @Query("SELECT rowid FROM activity WHERE startUtcMs = :s AND endUtcMs = :e")
+    fun rowIdOf(s: Long, e: Long): Long?
+
+    @Query("SELECT * FROM activity WHERE rowid = :rowId")
+    fun byRowId(rowId: Long): ActivityEntity?
+
+    @Query("SELECT MAX(rowid) FROM activity")
+    fun maxRowId(): Long?
+
     @Query("UPDATE activity SET lastImportId = :importId WHERE startUtcMs = :s AND endUtcMs = :e")
     fun touch(s: Long, e: Long, importId: String)
 
@@ -362,6 +398,13 @@ interface PathPointDao {
 
     @Query("SELECT lastImportId, offsetMin, localDate FROM path_point WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7")
     fun find(time: Long, latE7: Int, lngE7: Int): PathPointFound?
+
+    /** [VisitDao.rowIdOf] 와 같다. */
+    @Query("SELECT rowid FROM path_point WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7")
+    fun rowIdOf(time: Long, latE7: Int, lngE7: Int): Long?
+
+    @Query("SELECT MAX(rowid) FROM path_point")
+    fun maxRowId(): Long?
 
     @Query("UPDATE path_point SET lastImportId = :importId WHERE timeUtcMs = :time AND latE7 = :latE7 AND lngE7 = :lngE7")
     fun touch(time: Long, latE7: Int, lngE7: Int, importId: String)

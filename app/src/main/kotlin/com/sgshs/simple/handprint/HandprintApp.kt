@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.sgshs.simple.handprint.backup.BackupRunner
+import com.sgshs.simple.handprint.backup.RestoreRunner
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
 import com.sgshs.simple.handprint.data.TimelineRepository
@@ -47,6 +48,15 @@ class HandprintApp : Application() {
     val inbox: Inbox by lazy { Inbox(File(noBackupFilesDir, "inbox")) }
 
     val importRunner: ImportRunner by lazy { ImportRunner(database, originalCopies, appScope) }
+
+    /**
+     * 확인·되살리기의 임시 사본이 놓이는 곳. 「만들기」의 `backup-work` 와 **나눈다**: 만들기는 자기 폴더를 통째로 비우므로,
+     * 같이 쓰면 미리 보기가 쥐고 있는 사본이 사라질 수 있다.
+     */
+    val restoreWorkDir: File by lazy { File(noBackupFilesDir, "restore-work") }
+
+    /** 백업 파일 확인하기와 되살리기. */
+    val restoreRunner: RestoreRunner by lazy { RestoreRunner(database, restoreWorkDir, appScope, onDataChanged = { _dataVersion.update { it + 1 } }) }
 
     /**
      * 백업 파일 만들기. 임시 파일(위치 기록 전체)은 `noBackupFilesDir/backup-work` 에만 생기고 끝나면 지운다.
@@ -103,8 +113,10 @@ class HandprintApp : Application() {
     /** 하루 화면이 지도에 쓰는 것들. */
     val mapEnv: MapEnv by lazy { MapEnv(mapSettings, tileProxy, mapUserAgent, forceNoWebGl = { debugForceNoWebGl }) }
 
-    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더·받은 파일함·백업 임시 폴더를 지운다. */
-    val dataWiper: DataWiper by lazy { DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir, backupRunner.workDir), mapCaches) }
+    /** 「기기 안 데이터 전부 지우기」. DB·원본 사본·지도 캐시(타일 디스크 캐시·WebView 캐시와 저장소)·앱 캐시 폴더·받은 파일함·백업과 되살리기의 임시 폴더를 지운다. */
+    val dataWiper: DataWiper by lazy {
+        DataWiper(database, originalCopies, listOf(cacheDir, inbox.dir, backupRunner.workDir, restoreWorkDir), mapCaches)
+    }
 
     /** 시작할 때 도는 [fixStoredPathDates]. 시험이 끝나기를 기다린다. */
     internal var pathDatesJob: Job? = null
@@ -121,6 +133,8 @@ class HandprintApp : Application() {
         appScope.launch(Dispatchers.IO) { tidyInbox() }
         // 백업을 만드는 도중 프로세스가 죽어 남은 임시 파일(위치 기록 전체)을 지운다.
         appScope.launch(Dispatchers.IO) { backupRunner.clearLeftovers() }
+        // 확인·되살리기 중 프로세스가 죽어 남은 백업 사본(기록 전체가 들어 있다)을 지운다.
+        appScope.launch(Dispatchers.IO) { restoreRunner.purgeLeftovers() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
     }

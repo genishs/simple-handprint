@@ -7,6 +7,7 @@ import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.core.parse.ExportFormat
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.ImportStatus
+import com.sgshs.simple.handprint.importer.BACKUP_FORMAT_KIND
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -114,11 +115,16 @@ enum class HistoryKind {
  * `import_record` 한 줄이 어느 종류인가. **FAILED 중 미지원 형식은 `formatKind` 가 있고 `DEVICE_EXPORT` 가 아닌 것으로 가른다**
  * (파이프라인이 별도 상태를 늘리지 않고 FAILED + `formatKind` 로 남기기 때문이다, decisions.md 8절).
  * `formatKind` 가 비어 있으면(형식을 알아보기 전에 실패) 그냥 실패다. 모르는 상태 문자열도 실패로 본다.
+ * 백업 되살리기의 실패([BACKUP_FORMAT_KIND])도 그냥 실패다 — 「지원하지 않는 형식」이 아니다.
  */
 fun historyKindOf(record: ImportRecordEntity): HistoryKind = when (record.status) {
     ImportStatus.DONE.name -> HistoryKind.DONE
     ImportStatus.CANCELLED.name -> HistoryKind.CANCELLED
     ImportStatus.FAILED.name ->
-        if (record.formatKind != null && record.formatKind != ExportFormat.DEVICE_EXPORT.name) HistoryKind.UNSUPPORTED else HistoryKind.FAILED
+        if (record.formatKind != null && record.formatKind != ExportFormat.DEVICE_EXPORT.name && record.formatKind != BACKUP_FORMAT_KIND) {
+            HistoryKind.UNSUPPORTED
+        } else {
+            HistoryKind.FAILED
+        }
     else -> HistoryKind.FAILED
 }

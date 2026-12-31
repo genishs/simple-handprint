@@ -102,6 +102,12 @@ enum class FailureKind {
 }
 
 /**
+ * 백업 파일 되살리기의 `import_record.formatKind`(docs/tech/0.2-plan.md 「되살리기 규칙」). 타임라인 형식([ExportFormat])이 아니다.
+ * 저장되는 값이라 바꾸지 않는다.
+ */
+const val BACKUP_FORMAT_KIND = "HANDPRINT_BACKUP"
+
+/**
  * 가져오기 크기 상한(0.1-plan.md T8, T7 검증 nit 3). 한 파일은 **2GiB** 까지만 받는다.
  *
  * 근거: ① 합성 150MB 파일이 DB 71MB·gzip 사본 18MB·가져오기 중 WAL 최고 71MB 였다(T6 측정). 상한 2GiB 면 최악에 DB 약 1GB + WAL 약 1GB + 사본이 한꺼번에 필요해

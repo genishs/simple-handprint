@@ -100,6 +100,9 @@ class DisplayFormatTest {
             assertEquals(format, HistoryKind.UNSUPPORTED, historyKindOf(rec("FAILED", format)))
         }
         assertEquals("형식을 알아보고 읽다 깨진 것", HistoryKind.FAILED, historyKindOf(rec("FAILED", "DEVICE_EXPORT")))
+        assertEquals("백업 되살리기의 실패는 「지원하지 않는 형식」이 아니다", HistoryKind.FAILED, historyKindOf(rec("FAILED", "HANDPRINT_BACKUP")))
+        assertEquals(HistoryKind.CANCELLED, historyKindOf(rec("CANCELLED", "HANDPRINT_BACKUP")))
+        assertEquals(HistoryKind.DONE, historyKindOf(rec("DONE", "HANDPRINT_BACKUP")))
         assertEquals("형식을 알아보기 전에 실패한 것", HistoryKind.FAILED, historyKindOf(rec("FAILED", null)))
         assertEquals("모르는 상태 문자열", HistoryKind.FAILED, historyKindOf(rec("???", null)))
     }
