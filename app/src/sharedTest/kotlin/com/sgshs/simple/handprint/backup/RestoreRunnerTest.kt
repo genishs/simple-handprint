@@ -325,7 +325,10 @@ class RestoreRunnerTest {
         assertEquals(RecordCounts.ZERO, again.added)
         assertEquals(result.alreadyThere.total + result.added.total, again.alreadyThere.total)
         val last = phone.db.dumpAll()
-        for (table in RECORD_TABLES + "meta") assertEquals(table, between.getValue(table), last.getValue(table))
+        for (table in RECORD_TABLES) assertEquals(table, between.getValue(table), last.getValue(table))
+        // meta 는 키-값이라 행 순서에 뜻이 없다(같은 값을 다시 쓰면 뒤로 간다).
+        fun meta(dump: Map<String, List<Map<String, Any?>>>) = dump.getValue("meta").associate { it["key"] to it["value"] }
+        assertEquals("meta", meta(between), meta(last))
         assertEquals(between.getValue("import_record").size + 1, last.getValue("import_record").size)
     }
 
@@ -673,6 +676,22 @@ class RestoreRunnerTest {
         val result = restoreOk(file)
         assertEquals(RecordCounts(1, 0, 0), result.added)
         assertFalse(result.backupDateRecorded)
+    }
+
+    /** 경로 점도 같다: 방금 넣은 점을 다시 만나도 「원래 있던 점이 파일에 있었다」로 세지 않는다. */
+    @Test
+    fun aDuplicatePathPointAddedByThisRestoreDoesNotHideAPhoneOnlyPoint() {
+        point(phone, t0 + 1)
+        val file = File(dir, "twice.handprint")
+        file.outputStream().use { out ->
+            BackupWriter().write(out, BackupHeader(BACKUP_AT, "0", "o")) {
+                pathPoints(listOf(backupPointOf(t0 + 5 * hour), backupPointOf(t0 + 5 * hour)))
+            }
+        }
+        val result = restoreOk(file)
+        assertEquals(RecordCounts(0, 0, 1), result.added)
+        assertFalse("폰에만 있는 점이 남아 있다", result.backupDateRecorded)
+        assertNull(meta(phone, MetaStore.LAST_BACKUP_AT))
     }
 
     /** 방금 이 되살리기가 넣은 행은 「바뀐 기록」으로 견주지 않는다(파일 안 키 겹침의 두 값이 달라도). */

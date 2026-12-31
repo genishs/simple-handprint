@@ -164,7 +164,7 @@ class ImportEntryConfirmTest {
             override fun open(): InputStream = bytes.inputStream()
         }
         assertTrue(entry.propose(slowName))
-        assertEquals(ImportUiState.Opening, entry.state.value)
+        assertEquals(ImportUiState.Opening(), entry.state.value)
         entry.cancel()
         gate.countDown()
         await("처음으로") { entry.state.value == ImportUiState.Idle }

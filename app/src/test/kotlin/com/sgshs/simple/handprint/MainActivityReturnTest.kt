@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -212,6 +213,49 @@ class MainActivityReturnTest {
         }
     }
 
+    @Test
+    fun aResultStaysWhenTheScreenComesBackWhileAFileWaitsInTheInbox() {
+        // 결과를 보는 중에 다른 곳에 갔다 왔는데 받은 파일함에 파일이 있다. 보낸 앱으로 돌아갈 화면은 받은 파일함을 보지 않으므로
+        // 결과가 그대로다(보았다면 안내를 닫고, 닫히면 화면이 통째로 꺼진다).
+        serve(synthBytes(SyntheticConfig(days = 3)).first)
+        try {
+            ActivityScenario.launch<MainActivity>(share()).use {
+                val activity = activityOf(it)
+                tap(R.string.confirm_go)
+                waitForText(s(R.string.result_title_done))
+                it.moveToState(Lifecycle.State.CREATED)
+                val id = app.inbox.createStaged("saved.json")
+                app.inbox.openStaged(id) { f -> f.writeText("{}") }
+                assertTrue(app.inbox.writeClosed(id, ok = true))
+                it.moveToState(Lifecycle.State.RESUMED)
+                repeat(10) {
+                    Thread.sleep(50)
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                rule.waitForIdle()
+                assertFalse("화면이 꺼지지 않는다", activity.isFinishing)
+                assertTrue("결과가 그대로다", app.importEntry.state.value is ImportUiState.Ended)
+                assertTrue(exists(s(R.string.result_title_done)))
+                assertEquals(id, app.inbox.nextReady()?.id)
+            }
+        } finally {
+            app.inbox.deleteAll()
+        }
+    }
+
+    @Test
+    fun whileTheScreenIsClosingItKeepsShowingTheLastScreenInsteadOfABlankOne() {
+        ActivityScenario.launch<MainActivity>(share()).use {
+            val activity = activityOf(it)
+            waitForText(s(R.string.confirm_title))
+            tap(R.string.confirm_cancel)
+            assertTrue(activity.isFinishing)
+            assertEquals(ImportUiState.Idle, app.importEntry.state.value)
+            rule.waitForIdle()
+            assertTrue("닫히는 동안 빈 화면이 아니라 보던 화면이 남는다", exists(s(R.string.confirm_title)))
+        }
+    }
+
     // ---- 프로세스가 죽었다 살아난 경우, 같은 프로세스에서 되살아난 경우 ----
 
     /** [intent] 로 만든 화면의 저장 상태를 받고 그 화면을 없앤다. */
@@ -252,20 +296,20 @@ class MainActivityReturnTest {
     }
 
     @Test
-    fun afterTheProcessDiedANoticeAlreadyShownIsNotAskedAgain() {
+    fun afterTheProcessDiedANoticeAlreadyShownIsNotAskedAgainAndHomeShows() {
         serve("not a timeline".toByteArray())
         val first = Robolectric.buildActivity(MainActivity::class.java, share()).setup()
         tap(R.string.confirm_go)
         waitForText(s(R.string.import_not_json))
         val saved = Bundle()
         first.saveInstanceState(saved).pause().stop().destroy()
-        // 프로세스가 죽었다: 결과를 이미 본 화면은 같은 파일을 다시 묻지 않고 보내던 앱으로 돌아간다.
+        // 프로세스가 죽었다: 결과를 이미 본 화면은 같은 파일을 다시 묻지 않는다. 잠깐 떴다 꺼지지 않고 홈을 보인다.
         app.importEntry.dismiss()
         saved.putString(MainActivity.STATE_PROCESS, "an-earlier-process")
 
         val controller = Robolectric.buildActivity(MainActivity::class.java, share()).setup(saved)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(controller.get().isFinishing)
+        waitForText(s(R.string.home_empty))
+        assertFalse("닫지 않는다", controller.get().isFinishing)
         assertEquals(ImportUiState.Idle, app.importEntry.state.value)
         controller.pause().stop().destroy()
     }

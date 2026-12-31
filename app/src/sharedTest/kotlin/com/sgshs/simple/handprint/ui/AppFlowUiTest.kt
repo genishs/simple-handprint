@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -17,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
+import com.sgshs.simple.handprint.data.MetaStore
 import com.sgshs.simple.handprint.importer.BytesSource
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.synthBytes
@@ -63,6 +65,42 @@ class AppFlowUiTest {
         rule.onNodeWithContentDescription(s(R.string.back_desc)).performClick()
     }
 
+    private fun importAndClose(bytes: ByteArray) {
+        val entry = app.importEntry
+        assertTrue(entry.submit(BytesSource(bytes)))
+        rule.waitUntil(60_000) { entry.state.value is ImportUiState.Ended }
+        entry.dismiss()
+        rule.waitForIdle()
+    }
+
+    /** 정보 화면에서 「전부 지우기」의 첫 확인을 열고, 「백업하지 않은 기록」 줄이 [warned] 대로인지 보고 닫는다. */
+    private fun checkTheWipeWarning(warned: Boolean) {
+        rule.onNodeWithTag("about-wipe").performScrollTo().performClick()
+        waitForTag("wipe-step1-next")
+        // 「마지막 백업」은 화면 밖에서 다시 읽힌다: 기대한 모양이 될 때까지 기다린다.
+        rule.waitUntil(30_000) { rule.onAllNodesWithTag("wipe-unbacked").fetchSemanticsNodes().isNotEmpty() == warned }
+        rule.onNodeWithText(s(R.string.wipe_cancel)).performClick()
+    }
+
+    @Test
+    fun theWipeWarningFollowsRecordsAddedAfterTheLastBackup() {
+        rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+        val first = synthBytes(SyntheticConfig(days = 2)).first
+        waitForText(s(R.string.home_empty))
+        importAndClose(first)
+        // 백업을 마친 것과 같은 표시를 남기고, 화면이 다시 읽게 변화 없는 재가져오기를 한 번 한다.
+        runBlocking(Dispatchers.IO) { MetaStore(app.database).noteBackupHoldsAll(System.currentTimeMillis()) }
+        importAndClose(first)
+        waitForText(s(R.string.home_open_about))
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
+        waitForTag("about-wipe")
+
+        checkTheWipeWarning(warned = false)
+        importAndClose(synthBytes(SyntheticConfig(seed = 2, days = 5)).first)
+        waitForTag("about-wipe")
+        checkTheWipeWarning(warned = true)
+    }
+
     @Test
     fun theWholeJourneyFromAFileSentByAnotherAppToWipingEverything() {
         rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
@@ -107,10 +145,14 @@ class AppFlowUiTest {
         back()
         waitForText(s(R.string.home_summary_title))
 
-        // 7. 가져오기 이력: 방금 가져온 한 줄
-        rule.onNodeWithText(s(R.string.home_open_history)).performScrollTo().performClick()
+        // 7. 설정 → 가져오기 이력: 방금 가져온 한 줄
+        rule.onNodeWithTag("home-settings").performScrollTo().performClick()
+        waitForTag("settings-history")
+        rule.onNodeWithTag("settings-history").performScrollTo().performClick()
         waitForText(s(R.string.history_status_done))
         rule.onNodeWithText("from-another-app.json").assertIsDisplayed()
+        back()
+        waitForTag("settings-history")
         back()
         waitForText(s(R.string.home_summary_title))
 
@@ -187,17 +229,22 @@ class AppFlowUiTest {
     fun theExportGuideOpensFromTheHomeLinkAndFromTheEmptyHomeAndBackReturnsHome() {
         rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
         waitForText(s(R.string.home_empty))
-        // 입구 1: 가져오기 아래의 링크
-        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
+        // 빈 홈의 입구는 카드의 버튼 하나뿐이다(아래 링크는 숨긴다)
+        rule.onAllNodesWithTag("home-export-guide").assertCountEquals(0)
+        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
         waitForText(s(R.string.guide_title))
         rule.onNodeWithText(s(R.string.guide_intro)).assertIsDisplayed()
         back()
         waitForText(s(R.string.home_empty))
-        // 입구 2: 기록이 없는 첫 화면의 버튼
-        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
+        // 기록이 생기면 가져오기 아래의 링크로 간다
+        assertTrue(app.importEntry.submit(BytesSource(synthBytes(SyntheticConfig(days = 3)).first)))
+        waitForText(s(R.string.result_title_done))
+        rule.onNodeWithText(s(R.string.import_ok)).performScrollTo().performClick()
+        waitForText(s(R.string.home_summary_title))
+        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
         waitForText(s(R.string.guide_title))
         back()
-        waitForText(s(R.string.home_empty))
+        waitForText(s(R.string.home_summary_title))
     }
 
     @Test

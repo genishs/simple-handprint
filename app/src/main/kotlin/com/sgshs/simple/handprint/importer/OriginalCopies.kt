@@ -19,7 +19,12 @@ import java.util.zip.GZIPOutputStream
  *
  * 가져오기 id 는 UUID v7 이라 이름순이 곧 시간순이다. 사용자 파일 이름은 사본 이름에 쓰지 않는다.
  */
-class OriginalCopies(private val dir: File, private val keep: Int = DEFAULT_KEEP) {
+class OriginalCopies(
+    private val dir: File,
+    private val keep: Int = DEFAULT_KEEP,
+    /** 시험용. 압축한 바이트가 파일로 가는 길에 끼어든다(공간 부족처럼 쓰기가 실패하는 일). */
+    private val sink: (FileOutputStream) -> OutputStream = { it },
+) {
     init {
         require(keep >= 1) { "keep >= 1" }
     }
@@ -64,8 +69,18 @@ class OriginalCopies(private val dir: File, private val keep: Int = DEFAULT_KEEP
         dir.mkdirs()
         val part = File(dir, finalName(importId) + PART_SUFFIX)
         val fos = FileOutputStream(part)
-        return Pending(importId, part, fos, FastGzipOutputStream(fos))
+        val gzip = try {
+            FastGzipOutputStream(sink(fos)) // 여는 것만으로 머리말을 쓴다.
+        } catch (e: IOException) {
+            fos.close()
+            part.delete()
+            throw e
+        }
+        return Pending(importId, part, fos, gzip)
     }
+
+    /** 사본을 두는 저장공간의 빈 바이트. 폴더가 아직 없으면(만들 자리가 없어도) 있는 윗 폴더에 묻는다. */
+    fun usableSpace(): Long = generateSequence(dir.absoluteFile) { it.parentFile }.firstOrNull { it.exists() }?.usableSpace ?: 0L
 
     /**
      * 임시 파일을 마무리한다(압축을 끝까지 쓰고 디스크에 밀어 넣는다). **커밋 전에** 부른다.

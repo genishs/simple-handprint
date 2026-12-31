@@ -112,6 +112,8 @@ private fun MoreDetails() {
             Bullet(R.string.what_more_location)
             Bullet(R.string.what_more_private)
             Bullet(R.string.what_more_originals)
+            Bullet(R.string.what_more_uninstall)
+            Bullet(R.string.what_more_backup_contents)
             Bullet(R.string.what_more_drive)
             Bullet(R.string.what_more_photo)
         }

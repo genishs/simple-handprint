@@ -22,6 +22,21 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
     /** 마지막으로 **확인까지 끝난** 백업 파일을 만든 때(UTC 밀리초). 한 번도 없으면 `null`. */
     fun lastBackupAt(): Long? = db.metaDao().get(LAST_BACKUP_AT)?.toLongOrNull()
 
+    /**
+     * 마지막 백업 파일([lastBackupAt])에 없는 기록이 폰에 있을 수 있는가. 「모두 담고 있다」([noteBackupHoldsAll])고 적힌 때만 `false` 다.
+     * 값이 없으면(시각을 견주던 0.2 개발판이 남긴 DB) 알 수 없어 `true` 로 본다: 다음 백업이 값을 적는다.
+     */
+    fun backupLacksRecords(): Boolean = db.metaDao().get(BACKUP_LACKS_RECORDS) != NOTHING_LACKING
+
+    /** 기록을 더하거나 바꾼 일(가져오기·되살리기)이 **그 트랜잭션 안에서** 부른다. */
+    fun noteRecordsChanged() = put(BACKUP_LACKS_RECORDS, SOMETHING_LACKING)
+
+    /** [madeAtUtcMs] 에 만든 파일이 지금 폰의 기록을 모두 담고 있다: 그 파일이 마지막 백업이다. 트랜잭션 안에서 부른다. */
+    fun noteBackupHoldsAll(madeAtUtcMs: Long) {
+        put(LAST_BACKUP_AT, madeAtUtcMs.toString())
+        put(BACKUP_LACKS_RECORDS, NOTHING_LACKING)
+    }
+
     fun dbCreatedAt(): Long? = db.metaDao().get(DB_CREATED_AT)?.toLongOrNull()
 
     /** 있으면 바꾸고 없으면 넣는다. */
@@ -35,8 +50,12 @@ class MetaStore(private val db: AppDatabase, private val ids: UuidV7 = UuidV7.sh
 
     companion object {
         const val LAST_BACKUP_AT = "lastBackupAt"
+        const val BACKUP_LACKS_RECORDS = "backupLacksRecords"
         const val OWNER_ID = "ownerId"
         const val DB_CREATED_AT = "dbCreatedAt"
         const val PATH_OFFSET_RULE = "pathOffsetRule"
+
+        private const val NOTHING_LACKING = "0"
+        private const val SOMETHING_LACKING = "1"
     }
 }

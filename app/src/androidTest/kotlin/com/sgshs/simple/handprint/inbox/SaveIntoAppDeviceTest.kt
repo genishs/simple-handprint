@@ -13,7 +13,10 @@ import androidx.test.uiautomator.Until
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.MainActivity
 import com.sgshs.simple.handprint.R
+import com.sgshs.simple.handprint.backup.writeBackup
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
+import com.sgshs.simple.handprint.importer.BytesSource
+import com.sgshs.simple.handprint.importer.ImportEnv
 import com.sgshs.simple.handprint.importer.synthBytes
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,6 +29,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.io.FileInputStream
 import java.util.regex.Pattern
 
@@ -71,12 +75,12 @@ class SaveIntoAppDeviceTest {
 
     // ---- 손 대신 하는 일 -------------------------------------------------------------------------------------------
 
-    private fun startWriter(mode: String = WriterActivity.MODE_COMPLETE, name: String = "TL-synthetic.json", bigMib: Int = 0) {
+    private fun startWriter(mode: String = WriterActivity.MODE_COMPLETE, name: String = "TL-synthetic.json", bigMib: Int = 0, content: ByteArray? = null) {
         val i = Intent().setClassName(inst.context.packageName, WriterActivity::class.java.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(WriterActivity.EXTRA_MODE, mode)
             .putExtra(WriterActivity.EXTRA_NAME, name)
-            .putExtra(WriterActivity.EXTRA_PAYLOAD, if (bigMib > 0) ByteArray(0) else payload)
+            .putExtra(WriterActivity.EXTRA_PAYLOAD, if (bigMib > 0) ByteArray(0) else content ?: payload)
             .putExtra(WriterActivity.EXTRA_BIG_MIB, bigMib)
         inst.context.startActivity(i)
         // 저장 화면이 안 뜨면 시험이 깨진 것이다(쓰는 앱이 죽었거나 이 기기에 저장 화면이 없다). 건너뛰지 않고 실패시킨다.
@@ -187,6 +191,39 @@ class SaveIntoAppDeviceTest {
         assertTrue("가져오기가 끝난다", dev.wait(Until.hasObject(By.text(str(R.string.result_title_done))), 60_000))
         assertEquals("가져온 기록이 하나 생긴다", before + 1, recordCount())
         awaitUntil("가져온 뒤 받은 파일함이 빔") { inboxItems().isEmpty() }
+    }
+
+    /** 합성 기록으로 만든 백업 파일. */
+    private fun backupPayload(): ByteArray {
+        val env = ImportEnv(inst.targetContext)
+        try {
+            env.importAndWait(BytesSource(payload))
+            val file = File(env.dir, "synthetic.handprint")
+            writeBackup(env.db, file)
+            return file.readBytes()
+        } finally {
+            env.close()
+        }
+    }
+
+    @Test
+    fun aBackupFileSavedIntoTheAppOpensThePreviewAndClosingItEmptiesTheInbox() {
+        val backup = backupPayload()
+        val before = recordCount()
+        startWriter(name = "synthetic-backup.handprint", content = backup)
+        pickOurLocation()
+        clickSave()
+        awaitUntil("받은 파일함에 올라옴") { app.inbox.nextReady() != null }
+        openApp()
+        awaitConfirmScreen()
+        dev.findObject(By.text(str(R.string.confirm_go))).click()
+        assertTrue("백업 파일의 미리 보기", dev.wait(Until.hasObject(By.text(str(R.string.preview_title))), 60_000))
+        assertTrue("닫기", dev.wait(Until.hasObject(By.text(str(R.string.import_close))), 30_000))
+        awaitUntil("앱 폴더에 복사한 뒤 받은 파일함이 빔") { inboxItems().isEmpty() }
+        assertEquals("미리 보기까지는 바뀌지 않는다", before, recordCount())
+        dev.findObject(By.text(str(R.string.import_close))).click()
+        awaitUntil("닫으면 앱 폴더의 사본이 지워짐") { app.restoreWorkDir.list().orEmpty().isEmpty() }
+        assertEquals(before, recordCount())
     }
 
     @Test

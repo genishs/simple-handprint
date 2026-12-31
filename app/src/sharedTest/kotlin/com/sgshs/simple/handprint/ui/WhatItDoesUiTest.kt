@@ -49,7 +49,8 @@ class WhatItDoesUiTest {
     private val bodies = listOf(R.string.what_1_body, R.string.what_2_body, R.string.what_3_body, R.string.what_4_body, R.string.what_5_body, R.string.what_6_body)
     private val details = listOf(
         R.string.what_more_again, R.string.what_more_merge, R.string.what_more_location, R.string.what_more_private,
-        R.string.what_more_originals, R.string.what_more_drive, R.string.what_more_photo,
+        R.string.what_more_originals, R.string.what_more_uninstall, R.string.what_more_backup_contents,
+        R.string.what_more_drive, R.string.what_more_photo,
     )
 
     private fun state(@StringRes id: Int) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, s(id))
@@ -74,8 +75,10 @@ class WhatItDoesUiTest {
         // 문구를 못 박는다: 약속이 바뀌거나 지워지면 알아챈다
         assertEquals("구글 타임라인은 그대로, 사본만 간직합니다.", s(R.string.what_headline))
         assertEquals("건드리지 않습니다. 이 앱에서 기록을 지워도 구글 타임라인은 그대로입니다.", s(R.string.what_3_body))
-        assertEquals("이 폰 안에만 있습니다. 개발자도 볼 수 없습니다.", s(R.string.what_4_body))
-        assertEquals("기록도 함께 사라집니다. 한 번 더 내보내 구글 드라이브에도 저장해 두세요. 단, 구글에 남아 있는 기록만 담깁니다. 백업 파일을 만드는 기능을 준비하고 있습니다.", s(R.string.what_5_body))
+        assertEquals("이 폰 안에 있습니다. 개발자는 볼 수 없습니다. 백업 파일을 만들면 직접 고른 곳에도 저장됩니다.", s(R.string.what_4_body))
+        assertEquals("기록도 함께 사라집니다. 백업 파일을 만들어 드라이브처럼 폰 밖에 두세요. 새 폰에서 그 파일을 열면 되살아납니다.", s(R.string.what_5_body))
+        assertEquals("앱을 지우면 앱 안의 기록도 지워집니다. 지우기 전에 백업 파일을 열어 확인하세요.", s(R.string.what_more_uninstall))
+        assertEquals("백업 파일에는 기록만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.", s(R.string.what_more_backup_contents))
         assertEquals("쌓이기만 하던 발자취에 사진과 이야기를 더해, 추억과 생명을 불어넣겠습니다. 새로운 데이터를 다루는 기능은 먼저 설명하고, 동의하신 경우에만 켭니다.", s(R.string.what_6_body))
         assertEquals("같은 기록은 두 번 쌓이지 않습니다. 구글에서 내용이 바뀐 기록은 새 내용으로 바뀝니다.", s(R.string.what_more_merge))
         assertTrue(s(R.string.what_more_drive).contains("예정입니다"))

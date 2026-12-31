@@ -715,15 +715,38 @@ class BackupRunnerTest {
 
     // ---- 있던 파일을 덮어쓰다가 ----
 
+    /** 저장을 시작하는 순간의 취소는 고른 곳을 열지 않는다: 있던 백업도 마지막 백업 날짜도 그대로다. */
+    @Test
+    fun cancellingAsSavingStartsLeavesTheExistingBackupAndItsDate() {
+        db.seedBackupRows(8)
+        lateinit var runner: BackupRunner
+        runner = runner(stepHook = { if (it == BackupStep.SAVING) runner.activeJob!!.cancel() })
+        rememberOldBackup()
+        val old = ByteArray(50) { 9 }
+        val uri = docs.createFile(old)
+
+        val result = run(runner, document(uri))
+
+        assertEquals(BackupResult.Cancelled(mayHaveLeftover = false, overwroteExisting = false), result)
+        assertArrayEquals(old, docs.bytes(uri))
+        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertEquals("쓰기로 열지 않는다", emptyList<String>(), docs.openModes.filter { it.startsWith("w") })
+    }
+
     /** 내용이 있던 문서에 쓰다가 끝까지 가지 못하면 마지막 백업 날짜를 믿을 수 없다. */
     @Test
     fun overwritingAndNotCompletingForgetsTheLastBackupDate() {
         db.seedBackupRows(8)
         val runner = runner()
+        // 지우는 것은 마지막 백업 날짜뿐이다. `meta` 의 다른 값이 함께 지워지면 백업의 주인과 설치 날짜가 바뀐다.
+        val ownerId = MetaStore(db).ownerId()
+        val createdAt = MetaStore(db).dbCreatedAt()!!
         fun overwrite(wrap: (Uri) -> BackupDocument): BackupResult {
             rememberOldBackup()
             val result = run(runner, wrap(docs.createFile(ByteArray(50) { 9 })))
             assertNull("$result", lastBackupAt())
+            assertEquals("$result", ownerId, db.metaDao().get(MetaStore.OWNER_ID))
+            assertEquals("$result", createdAt, MetaStore(db).dbCreatedAt())
             return result
         }
         assertEquals(

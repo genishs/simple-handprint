@@ -10,6 +10,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +57,7 @@ internal val MAP_DATA_LICENSES: List<Pair<Int, Int>> = listOf(
 /**
  * 정보 화면(0.1-plan.md T8·T9): 버전, 「이 앱이 하는 일」 링크(T9d), 데이터 처리 방식, **지도 고지(두 제공자와 그곳에 가는 것)**, 지도 자료 출처와 라이선스(지형 출처 전문·OSM 링크),
  * 타일 캐시 지우기, 오픈소스 라이선스 목록, 「기기 안 데이터 전부 지우기」(확인 2단계).
+ * [unbackedRecords] 면(백업한 적이 없거나 마지막 백업 뒤에 새 기록이 있으면) 두 확인창의 맨 위에 그 사실을 먼저 말한다.
  * [scrollToTerrain] 이면 지도 위 「지형: Mapzen, USGS 외」를 눌러 온 것이라 지형 출처 목록으로 바로 스크롤한다.
  */
 @Composable
@@ -66,6 +68,7 @@ fun AboutScreen(
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
     onOpenWhatItDoes: () -> Unit,
+    unbackedRecords: Boolean = false,
 ) {
     val context = LocalContext.current
     val info = remember(context) {
@@ -84,6 +87,7 @@ fun AboutScreen(
         onClearTileCache = onClearTileCache,
         scrollToTerrain = scrollToTerrain,
         onOpenWhatItDoes = onOpenWhatItDoes,
+        unbackedRecords = unbackedRecords,
     )
 }
 
@@ -98,6 +102,7 @@ fun AboutContent(
     onClearTileCache: suspend () -> Unit = {},
     scrollToTerrain: Boolean = false,
     onOpenWhatItDoes: () -> Unit = {},
+    unbackedRecords: Boolean = false,
 ) {
     // 지우기 확인 단계: 0 = 닫힘, 1 = 첫 확인, 2 = 마지막 확인. 회전해도 남는다.
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -173,8 +178,13 @@ fun AboutContent(
     if (step == 1) {
         AlertDialog(
             onDismissRequest = { step = 0 },
-            title = { Text(stringResource(R.string.wipe_confirm1_title)) },
-            text = { Text(stringResource(R.string.wipe_confirm1_body)) },
+            text = {
+                WipeQuestion(
+                    warning = if (unbackedRecords) stringResource(R.string.wipe_confirm1_unbacked) else null,
+                    title = stringResource(R.string.wipe_confirm1_title),
+                    body = stringResource(R.string.wipe_confirm1_body),
+                )
+            },
             confirmButton = { TextButton(onClick = { step = 2 }, modifier = Modifier.testTag("wipe-step1-next")) { Text(stringResource(R.string.wipe_confirm1_next)) } },
             dismissButton = { TextButton(onClick = { step = 0 }) { Text(stringResource(R.string.wipe_cancel)) } },
         )
@@ -182,8 +192,13 @@ fun AboutContent(
     if (step == 2) {
         AlertDialog(
             onDismissRequest = { step = 0 },
-            title = { Text(stringResource(R.string.wipe_confirm2_title)) },
-            text = { Text(stringResource(R.string.wipe_confirm2_body)) },
+            text = {
+                WipeQuestion(
+                    warning = if (unbackedRecords) stringResource(R.string.wipe_confirm2_unbacked) else null,
+                    title = stringResource(R.string.wipe_confirm2_title),
+                    body = stringResource(R.string.wipe_confirm2_body),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { step = 0; onWipe() }, modifier = Modifier.testTag("wipe-step2-go")) {
                     Text(stringResource(R.string.wipe_confirm2_go), color = MaterialTheme.colorScheme.error)
@@ -191,5 +206,23 @@ fun AboutContent(
             },
             dismissButton = { TextButton(onClick = { step = 0 }) { Text(stringResource(R.string.wipe_cancel)) } },
         )
+    }
+}
+
+/**
+ * 지우기 확인창의 글: 경고, 물음, 설명의 순서. 물음을 창의 제목 자리에 두지 않는다 — 큰 글자의 제목이 고정돼 있으면 낮은 화면에서
+ * 그 아래에 한 줄밖에 남지 않아 경고가 안 보인다. 전체를 함께 스크롤하고 경고를 맨 위에 둔다.
+ */
+@Composable
+private fun WipeQuestion(warning: String?, title: String, body: String) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (warning != null) Text(warning, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("wipe-unbacked"))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = AlertDialogDefaults.titleContentColor,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(body)
     }
 }

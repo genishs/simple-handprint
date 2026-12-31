@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -27,12 +26,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sgshs.simple.handprint.R
@@ -170,14 +171,23 @@ private fun RowScope.DayCell(day: Int, date: Int, marked: Boolean, onOpenDay: (I
     val base = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("day-$date")
     // 기록이 없는 날은 눌러도 갈 곳이 없으니 누를 수 없게 둔다(읽는 중에도 같다).
     val modifier = if (marked) base.clickable(role = Role.Button, onClick = { onOpenDay(date) }) else base
-    Box(modifier = modifier.semantics(mergeDescendants = true) { contentDescription = desc }, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text = day.toString(), style = MaterialTheme.typography.bodyLarge)
-            if (marked) {
-                Box(modifier = Modifier.padding(top = 2.dp).size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-            } else {
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+    // 칸 위아래 여백: 큰 글꼴에서도 윗줄과 아랫줄의 표시가 붙지 않는다(0.2-plan.md T7 e).
+    Box(modifier = modifier.semantics(mergeDescendants = true) { contentDescription = desc }.padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        // 기록 있는 날은 숫자 뒤의 옅은 둥근 바탕과 굵은 글씨로 보인다(색만으로 가르지 않는다). 바탕은 글꼴이 커지면 함께 커진다.
+        val mark = if (marked) {
+            Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape).testTag("day-mark-$date")
+        } else {
+            Modifier
+        }
+        Box(modifier = mark.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text(
+                text = day.toString(),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (marked) FontWeight.Bold else FontWeight.Normal,
+                color = if (marked) MaterialTheme.colorScheme.onPrimaryContainer else Color.Unspecified,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }

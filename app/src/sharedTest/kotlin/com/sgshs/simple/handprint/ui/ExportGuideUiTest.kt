@@ -62,7 +62,7 @@ class ExportGuideUiTest {
         val steps = s2(R.string.guide_method1_steps)
         assertTrue("앱 이름이 들어가야 한다", steps.contains("「$appName」"))
         assertTrue("☰ 메뉴 안내", steps.contains("☰"))
-        assertTrue("가져오기를 눌러야 한다", steps.contains("「가져오기」"))
+        assertTrue("확인 화면의 「열기」를 눌러야 한다", steps.contains("「열기」"))
         assertTrue("두 번째부터 이 앱에서 열린다", s(R.string.guide_method1_next_time).contains("두 번째부터"))
         assertTrue("저장만으로 가져오지 않는다", s(R.string.guide_method1_note).contains("저장만으로는 아무것도 가져오지 않습니다"))
         // 순서: 방법 1 이 위

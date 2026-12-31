@@ -187,7 +187,7 @@ class ImportEntryTest {
             }
         }
         assertTrue(entry.submit(slow))
-        assertEquals(ImportUiState.Opening, entry.state.value)
+        assertEquals(ImportUiState.Opening(), entry.state.value)
         entry.cancel()
         gate.countDown()
         assertEquals(ImportEnd.Cancelled, awaitEnded())

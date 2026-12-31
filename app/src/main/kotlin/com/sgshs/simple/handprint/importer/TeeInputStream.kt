@@ -27,6 +27,19 @@ internal class TeeInputStream(
     var exceeded = false
         private set
 
+    /** 사본([copy])을 **쓰다** 난 오류. 읽기 오류와 가르려고 남긴다(파서는 둘을 같은 입출력 오류로 본다). */
+    var copyFailure: IOException? = null
+        private set
+
+    private inline fun toCopy(write: () -> Unit) {
+        try {
+            write()
+        } catch (e: IOException) {
+            copyFailure = e
+            throw e
+        }
+    }
+
     private fun check(n: Int) {
         if (bytes + n > maxBytes) {
             exceeded = true
@@ -39,7 +52,7 @@ internal class TeeInputStream(
         if (b >= 0) {
             check(1)
             digest.update(b.toByte())
-            copy.write(b)
+            toCopy { copy.write(b) }
             bytes++
         }
         return b
@@ -50,7 +63,7 @@ internal class TeeInputStream(
         if (n > 0) {
             check(n)
             digest.update(buf, off, n)
-            copy.write(buf, off, n)
+            toCopy { copy.write(buf, off, n) }
             bytes += n
         }
         return n
