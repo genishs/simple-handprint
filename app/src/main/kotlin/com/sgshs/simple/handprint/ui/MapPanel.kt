@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,9 +96,15 @@ fun MapPanel(
     modifier: Modifier = Modifier,
 ) {
     val state by env.settings.state.collectAsStateWithLifecycle()
-    // 가로에서는 안내 카드가 화면보다 길 수 있어 스크롤한다(큰 글꼴에서도 두 단추에 닿는다). 지도 자체는 스크롤 안에 두지 않는다 — 끄는 손짓이 다툰다.
-    val cardScroll = rememberScrollState()
-    val scrollModifier = if (isLandscape() && state.gate != MapGate.ACTIVE) Modifier.verticalScroll(cardScroll) else Modifier
+    // 카드(첫 안내·꺼짐)는 큰 글꼴이면 남는 높이보다 길어 가로·세로 모두 스크롤한다(안내의 두 단추에 늘 닿아야 한다).
+    // 지도 자체는 스크롤 안에 두지 않는다 — 끄는 손짓이 다툰다.
+    val cardScroll = key(state.gate) { rememberScrollState() }
+    val scrollModifier = when {
+        state.gate == MapGate.ACTIVE -> Modifier
+        // 세로의 「꺼짐」 카드는 아래 목록이 주인공이라 화면 높이의 1/4 까지만 쓴다.
+        state.gate == MapGate.OFF && !isLandscape() -> Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp / 4).dp).verticalScroll(cardScroll)
+        else -> Modifier.verticalScroll(cardScroll)
+    }
     Box(modifier = modifier.fillMaxWidth().then(scrollModifier).padding(horizontal = 16.dp, vertical = 8.dp)) {
         when (state.gate) {
             MapGate.OFF -> MapOffCard(onOpenSettings)
