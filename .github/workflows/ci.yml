@@ -40,6 +40,10 @@ jobs:
       - name: 빌드와 검사
         run: ./gradlew --no-daemon :core:test :app:testDebugUnitTest :app:assembleDebug :app:checkDependencyDenylist :app:checkPermissions
 
+      # 릴리스는 R8 을 거치므로 늘 빌드해 본다. CI 에는 키를 두지 않는다 — 서명 없는 번들(AAB)과 APK 가 나온다(docs/tech/release.md).
+      - name: 릴리스 빌드(서명 없음)
+        run: ./gradlew --no-daemon -PunsignedRelease :app:bundleRelease :app:assembleRelease
+
       - name: 시험·검사 보고서 올리기(실패했을 때만)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
