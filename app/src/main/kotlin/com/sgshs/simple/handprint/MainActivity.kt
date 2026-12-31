@@ -64,10 +64,16 @@ class MainActivity : ComponentActivity() {
             returnsToSender = savedInstanceState.getBoolean(STATE_RETURNS_TO_SENDER)
             // 예외 하나: 보낸 파일 때문에 만들어진 화면이 **프로세스가 죽었다 살아난** 경우에는 입구의 확인 화면도 함께 사라져 빈 홈이 남는다.
             // 같은 파일을 확인 화면에 다시 올린다(「열기」를 눌러야 시작하므로 모르게 두 번 들어가지 않는다). 프로세스가 그대로면 입구가 상태를 쥐고 있다.
-            // 결과·안내를 이미 보고 있던 화면은 다시 묻지 않는다: 할 일이 끝났으므로 [finishWhenDone] 이 닫는다.
+            // 결과·안내를 이미 보고 있던 화면은 다시 묻지 않는다. 그 화면을 닫으면 「최근 앱」에서 눌렀는데 잠깐 떴다 꺼져 죽은 것처럼 보이므로,
+            // 닫지 않고 홈을 보인다(이제부터는 보내던 앱으로 돌아갈 화면이 아니다).
             val died = savedInstanceState.getString(STATE_PROCESS) != PROCESS_ID
-            val ended = savedInstanceState.getBoolean(STATE_ENDED)
-            if (returnsToSender && died && !ended && entry.state.value is ImportUiState.Idle) handleIncoming(intent)
+            if (returnsToSender && died) {
+                if (savedInstanceState.getBoolean(STATE_ENDED)) {
+                    returnsToSender = false
+                } else if (entry.state.value is ImportUiState.Idle) {
+                    handleIncoming(intent)
+                }
+            }
         }
         if (returnsToSender) finishWhenDone()
         offerInboxWhenIdle()

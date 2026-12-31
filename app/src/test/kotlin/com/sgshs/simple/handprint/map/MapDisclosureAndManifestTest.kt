@@ -34,14 +34,23 @@ class MapDisclosureAndManifestTest {
     }
 
     @Test
-    fun bothMapNoticesSayThatTheRepoAddressGoesToTheProvidersAndNotJustTheAppNameAndVersion() {
-        // README 「데이터 처리 방식」: 「앱 이름·버전과 이 레포 주소」(화면에서는 「이 앱의 공개 주소」). 실제 UA 는 MapConfig.userAgent.
-        assertEquals("simple-handprint/0.1.1 (+https://github.com/genishs/simple-handprint)", MapConfig.userAgent("0.1.1"))
-        for (id in listOf(R.string.map_notice_body, R.string.about_map_body)) {
-            val text = context.getString(id)
-            assertTrue("앱 이름·버전과 공개 주소: $text", text.contains("앱 이름·버전과 이 앱의 공개 주소"))
+    fun theFirstNoticeSaysWhereTheMapComesFromAndWhatGoesThere() {
+        // 첫 안내는 짧게 말한다: 두 곳, 지도로 본 지역, 접속 주소, 앱 이름. 자세한 것은 정보 화면과 README 에 있다.
+        val text = context.getString(R.string.map_notice_body)
+        for (part in listOf("OpenStreetMap", "AWS", "지도로 본 지역", "접속 주소(IP)", "앱 이름", "가져온 기록은 보내지 않습니다")) {
+            assertTrue("첫 안내에 「$part」: $text", text.contains(part))
         }
-        // 정보 화면은 UA 문자열 자체도 보인다.
-        assertTrue(context.getString(R.string.about_map_body).contains("+${MapConfig.REPO_URL}"))
+    }
+
+    @Test
+    fun theAboutScreenSaysEverythingThatGoesToTheProviders() {
+        // README 「데이터 처리 방식」: 타일 번호, 접속 IP, 앱 이름·버전과 이 레포 주소. 실제 UA 는 MapConfig.userAgent.
+        assertEquals("simple-handprint/0.1.1 (+https://github.com/genishs/simple-handprint)", MapConfig.userAgent("0.1.1"))
+        val text = context.getString(R.string.about_map_body)
+        for (part in listOf("타일 번호", "접속 주소(IP)", "앱 이름·버전과 소스 주소", "simple-handprint, ${MapConfig.REPO_URL}")) {
+            assertTrue("정보 화면에 「$part」: $text", text.contains(part))
+        }
+        // 자리표시 글자가 그대로 보이지 않는다.
+        assertTrue(text, !text.contains("<버전>"))
     }
 }
