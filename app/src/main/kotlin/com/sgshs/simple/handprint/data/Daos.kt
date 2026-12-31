@@ -22,6 +22,10 @@ interface MetaDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun putIfAbsent(row: MetaEntity): Long
 
+    /** 있으면 값을 바꾼다. `meta` 는 키·값뿐이라 지웠다 다시 넣어도 잃는 것이 없다. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun put(row: MetaEntity)
+
     @Query("SELECT COUNT(*) FROM meta")
     fun count(): Long
 }
@@ -66,6 +70,16 @@ interface ImportRecordDao {
 /** 날짜 범위(`yyyyMMdd` 두 개). 달력이 「기록이 있는 날」을 찾는 데 쓴다. */
 class DateSpan(val startDate: Int, val endDate: Int) {
     override fun toString() = "DateSpan(<redacted>)"
+}
+
+/** 경로 점의 날짜를 다시 계산할 때 읽는 구간 한 줄([VisitDao.segmentsAfter]·[ActivityDao.segmentsAfter]). */
+class SegmentRow(val rowId: Long, val startUtcMs: Long, val endUtcMs: Long, val startOffsetMin: Int, val endOffsetMin: Int) {
+    override fun toString() = "SegmentRow(<redacted>)"
+}
+
+/** 경로 점의 날짜를 다시 계산할 때 읽는 점 한 줄([PathPointDao.pageByTime]). */
+class PointDateRow(val rowId: Long, val timeUtcMs: Long, val offsetMin: Int, val localDate: Int) {
+    override fun toString() = "PointDateRow(<redacted>)"
 }
 
 @Dao
@@ -153,10 +167,14 @@ interface VisitDao {
     fun markDeleted(id: String, now: Long)
 
     /**
-     * 하루 화면: `startLocalDate ≤ D ≤ endLocalDate`(자정을 넘기는 구간은 양쪽 날에 나온다, decisions.md 7절). 지운 것은 뺀다.
+     * 하루 화면: 시작 날과 끝 날 **사이**의 모든 날(자정을 넘기는 구간은 양쪽 날에 나온다, decisions.md 7절). 지운 것은 뺀다.
+     * 날짜변경선을 넘으면 끝 날이 시작 날보다 앞설 수 있어, 두 날의 작은 쪽~큰 쪽으로 본다(둘 중 하나는 D 이하이고 하나는 D 이상).
      * 같은 시작에서는 단계 0(큰 단위)이 먼저다.
      */
-    @Query("SELECT * FROM visit WHERE deletedAt IS NULL AND startLocalDate <= :date AND endLocalDate >= :date ORDER BY startUtcMs, hierarchyLevel, endUtcMs")
+    @Query(
+        """SELECT * FROM visit WHERE deletedAt IS NULL AND (startLocalDate <= :date OR endLocalDate <= :date)
+               AND (startLocalDate >= :date OR endLocalDate >= :date) ORDER BY startUtcMs, hierarchyLevel, endUtcMs""",
+    )
     fun onDate(date: Int): List<VisitEntity>
 
     @Query("SELECT * FROM visit ORDER BY rowid")
@@ -169,15 +187,29 @@ interface VisitDao {
     @Query("SELECT COUNT(*) FROM visit WHERE deletedAt IS NULL")
     fun countVisible(): Long
 
-    @Query("SELECT MIN(startLocalDate) FROM visit WHERE deletedAt IS NULL")
+    /** 가장 이른 날. 끝 날이 시작 날보다 앞설 수 있어 두 열을 다 본다(따로 물어 각각의 색인을 쓴다). */
+    @Query(
+        """SELECT MIN(d) FROM (SELECT MIN(startLocalDate) AS d FROM visit WHERE deletedAt IS NULL
+               UNION ALL SELECT MIN(endLocalDate) FROM visit WHERE deletedAt IS NULL)""",
+    )
     fun firstDate(): Int?
 
-    @Query("SELECT MAX(endLocalDate) FROM visit WHERE deletedAt IS NULL")
+    @Query(
+        """SELECT MAX(d) FROM (SELECT MAX(startLocalDate) AS d FROM visit WHERE deletedAt IS NULL
+               UNION ALL SELECT MAX(endLocalDate) FROM visit WHERE deletedAt IS NULL)""",
+    )
     fun lastDate(): Int?
 
-    /** 달력: `[from, to]`(`yyyyMMdd`)와 겹치는 방문의 (시작 날, 끝 날) 쌍. 같은 쌍은 한 번만 나온다(수만 건이어도 날수만큼이다). */
-    @Query("SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM visit WHERE deletedAt IS NULL AND startLocalDate <= :to AND endLocalDate >= :from")
+    /** 달력: `[from, to]`(`yyyyMMdd`)와 겹치는 방문의 (시작 날, 끝 날) 쌍. 같은 쌍은 한 번만 나온다(수만 건이어도 날수만큼이다). 끝 날이 앞설 수 있다. */
+    @Query(
+        """SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM visit WHERE deletedAt IS NULL
+               AND (startLocalDate <= :to OR endLocalDate <= :to) AND (startLocalDate >= :from OR endLocalDate >= :from)""",
+    )
     fun spansOverlapping(from: Int, to: Int): List<DateSpan>
+
+    /** 지운 것까지 모든 방문의 시각·오프셋을 `rowid` 로 끊어 읽는다(경로 점의 날짜 계산). */
+    @Query("SELECT rowid AS rowId, startUtcMs, endUtcMs, startOffsetMin, endOffsetMin FROM visit WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun segmentsAfter(afterRowId: Long, limit: Int): List<SegmentRow>
 }
 
 class ActivityFound(
@@ -245,7 +277,11 @@ interface ActivityDao {
     @Query("UPDATE activity SET deletedAt = :now WHERE id = :id")
     fun markDeleted(id: String, now: Long)
 
-    @Query("SELECT * FROM activity WHERE deletedAt IS NULL AND startLocalDate <= :date AND endLocalDate >= :date ORDER BY startUtcMs, endUtcMs")
+    /** [VisitDao.onDate] 와 같은 날짜 규칙. */
+    @Query(
+        """SELECT * FROM activity WHERE deletedAt IS NULL AND (startLocalDate <= :date OR endLocalDate <= :date)
+               AND (startLocalDate >= :date OR endLocalDate >= :date) ORDER BY startUtcMs, endUtcMs""",
+    )
     fun onDate(date: Int): List<ActivityEntity>
 
     @Query("SELECT * FROM activity ORDER BY rowid")
@@ -257,14 +293,26 @@ interface ActivityDao {
     @Query("SELECT COUNT(*) FROM activity WHERE deletedAt IS NULL")
     fun countVisible(): Long
 
-    @Query("SELECT MIN(startLocalDate) FROM activity WHERE deletedAt IS NULL")
+    @Query(
+        """SELECT MIN(d) FROM (SELECT MIN(startLocalDate) AS d FROM activity WHERE deletedAt IS NULL
+               UNION ALL SELECT MIN(endLocalDate) FROM activity WHERE deletedAt IS NULL)""",
+    )
     fun firstDate(): Int?
 
-    @Query("SELECT MAX(endLocalDate) FROM activity WHERE deletedAt IS NULL")
+    @Query(
+        """SELECT MAX(d) FROM (SELECT MAX(startLocalDate) AS d FROM activity WHERE deletedAt IS NULL
+               UNION ALL SELECT MAX(endLocalDate) FROM activity WHERE deletedAt IS NULL)""",
+    )
     fun lastDate(): Int?
 
-    @Query("SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM activity WHERE deletedAt IS NULL AND startLocalDate <= :to AND endLocalDate >= :from")
+    @Query(
+        """SELECT DISTINCT startLocalDate AS startDate, endLocalDate AS endDate FROM activity WHERE deletedAt IS NULL
+               AND (startLocalDate <= :to OR endLocalDate <= :to) AND (startLocalDate >= :from OR endLocalDate >= :from)""",
+    )
     fun spansOverlapping(from: Int, to: Int): List<DateSpan>
+
+    @Query("SELECT rowid AS rowId, startUtcMs, endUtcMs, startOffsetMin, endOffsetMin FROM activity WHERE rowid > :afterRowId ORDER BY rowid LIMIT :limit")
+    fun segmentsAfter(afterRowId: Long, limit: Int): List<SegmentRow>
 }
 
 class PathPointFound(val lastImportId: String, val offsetMin: Int, val localDate: Int) {
@@ -316,4 +364,19 @@ interface PathPointDao {
     /** 달력: `[from, to]` 안에서 경로 점이 있는 날. */
     @Query("SELECT DISTINCT localDate FROM path_point WHERE localDate BETWEEN :from AND :to")
     fun datesIn(from: Int, to: Int): List<Int>
+
+    /**
+     * 모든 점을 시각순(같은 시각은 `rowid` 순)으로 끊어 읽는다: `(afterTime, afterRowId)` 다음부터 [limit] 개.
+     * 시각은 합치기 키의 색인을 타고, `timeUtcMs >= :afterTime` 이 색인의 시작 자리를 정한다.
+     */
+    @Query(
+        """SELECT rowid AS rowId, timeUtcMs, offsetMin, localDate FROM path_point
+           WHERE timeUtcMs >= :afterTime AND (timeUtcMs > :afterTime OR rowid > :afterRowId)
+           ORDER BY timeUtcMs, rowid LIMIT :limit""",
+    )
+    fun pageByTime(afterTime: Long, afterRowId: Long, limit: Int): List<PointDateRow>
+
+    /** 오프셋·날짜만 고친다. 행을 지웠다 다시 넣지 않아 `rowid` 순서가 그대로다. */
+    @Query("UPDATE path_point SET offsetMin = :offsetMin, localDate = :localDate WHERE rowid = :rowId")
+    fun updateDate(rowId: Long, offsetMin: Int, localDate: Int)
 }

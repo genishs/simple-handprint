@@ -85,13 +85,14 @@ internal class ImportEnv(
     inTransactionHook: () -> Unit = {},
     maxBytes: Long = ImportLimits.MAX_BYTES,
     recoverHook: () -> Unit = {},
+    beforePathDatesHook: () -> Unit = {},
 ) {
     val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
     val dir = File(context.cacheDir, "import-test-" + UUID.randomUUID()).also { it.mkdirs() }
     val copies = OriginalCopies(File(dir, "originals"), keep)
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
     private var clockMs = 1_000_000L
-    val runner = ImportRunner(db, copies, scope, clock = { clockMs++ }, batchSize = batchSize, inTransactionHook = inTransactionHook, maxBytes = maxBytes, recoverHook = recoverHook)
+    val runner = ImportRunner(db, copies, scope, clock = { clockMs++ }, batchSize = batchSize, inTransactionHook = inTransactionHook, maxBytes = maxBytes, recoverHook = recoverHook, beforePathDatesHook = beforePathDatesHook)
 
     /** 가져오기 하나를 시작해 끝날 때까지 기다린다. */
     fun importAndWait(source: ImportSource): ImportOutcome = kotlinx.coroutines.runBlocking { runner.start(source).await() }
