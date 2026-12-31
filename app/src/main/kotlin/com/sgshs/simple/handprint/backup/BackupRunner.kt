@@ -163,6 +163,8 @@ class BackupRunner(
             val total = temp.length()
             job.enter(BackupStep.SAVING, total)
             val digest = MessageDigest.getInstance("SHA-256")
+            // SAVING 에 들어서며 온 취소는 여기서 잡는다. 열고 나서 잡으면 있던 백업이 이미 비워져 있다.
+            job.throwIfCancelled()
             // 여기서 못 지우면 고른 곳을 열지 않고 쓰기 실패로 끝난다.
             if (before != BackupDocument.ContentState.EMPTY) MetaStore(db).remove(MetaStore.LAST_BACKUP_AT)
             // 여는 것만으로도 내용이 비워질 수 있어, 열기 전에 「건드렸다」로 둔다.
