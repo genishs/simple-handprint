@@ -40,7 +40,11 @@ class JsonSnifferTest {
     fun nonJsonStartsAreRejectedAndTheStreamIsClosed() {
         val cases = mapOf(
             "gzip" to byteArrayOf(0x1F, 0x8B.toByte(), 8, 0, 0),
-            "zip" to "PK\u0003\u0004rest".toByteArray(),
+            "empty-zip" to byteArrayOf(0x50, 0x4B, 0x05, 0x06, 0, 0),
+            "pk-text" to "PKG notes".toByteArray(),
+            "lone-p" to "P".toByteArray(),
+            "bom-then-zip" to byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte(), 0x50, 0x4B, 0x03, 0x04),
+            "space-then-zip" to byteArrayOf(' '.code.toByte(), 0x50, 0x4B, 0x03, 0x04),
             "html" to "<!DOCTYPE html><html>".toByteArray(),
             "text" to "hello world".toByteArray(),
             "number" to "123".toByteArray(),
@@ -57,6 +61,19 @@ class JsonSnifferTest {
             assertEquals(name, JsonSniffer.Verdict.NOT_JSON, r.verdict)
             assertNull(name, r.stream)
             assertTrue("$name: 닫았다", closed)
+        }
+    }
+
+    @Test
+    fun theZipMagicAtTheVeryStartIsAZipAndTheStreamStillYieldsEveryByte() {
+        val bytes = "PK\u0003\u0004rest of a synthetic archive".toByteArray()
+        val slow = object : FilterInputStream(ByteArrayInputStream(bytes)) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, minOf(len, 1))
+        }
+        for (input in listOf<InputStream>(ByteArrayInputStream(bytes), slow)) {
+            val r = JsonSniffer.sniff(input)
+            assertEquals(JsonSniffer.Verdict.ZIP, r.verdict)
+            assertArrayEquals(bytes, r.stream!!.readBytes())
         }
     }
 

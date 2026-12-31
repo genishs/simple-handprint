@@ -4,6 +4,10 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import android.os.StrictMode
 import com.sgshs.simple.handprint.backup.BackupRunner
+import com.sgshs.simple.handprint.backup.LastBackup
+import com.sgshs.simple.handprint.backup.PersistedUriGrants
+import com.sgshs.simple.handprint.backup.discardUnusedDocument
+import com.sgshs.simple.handprint.backup.readLastBackup
 import com.sgshs.simple.handprint.backup.RestoreRunner
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.DataWiper
@@ -22,6 +26,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -67,11 +75,17 @@ class HandprintApp : Application() {
             db = database,
             resolver = contentResolver,
             workDir = File(noBackupFilesDir, "backup-work"),
-            ownAuthority = "$packageName.documents",
+            ownAuthority = ownAuthority,
             appVersion = { versionName },
             scope = appScope,
         )
     }
+
+    /** 이 앱의 받은 파일함 제공자. manifest 의 authorities 와 같다. */
+    private val ownAuthority: String get() = "$packageName.documents"
+
+    /** 저장 화면이 준 주소의 지속 권한. 백업이 도는 동안만 잡는다. */
+    private val uriGrants: PersistedUriGrants by lazy { PersistedUriGrants(contentResolver) }
 
     private val versionName: String by lazy {
         try {
@@ -82,14 +96,37 @@ class HandprintApp : Application() {
     }
 
     /**
-     * 기록이 바뀔 때마다 하나씩 오른다(가져오기·전부 지우기가 끝날 때). 화면은 이 값이 바뀌면 DB 를 다시 읽는다.
+     * 기록이나 「마지막 백업」이 바뀔 수 있을 때마다 하나씩 오른다(가져오기·전부 지우기·백업·되살리기가 끝날 때). 화면은 이 값이 바뀌면 DB 를 다시 읽는다.
      * 화면 회전·화면 이동에도 값이 남는다(앱 범위).
      */
     private val _dataVersion = MutableStateFlow(0)
     val dataVersion: StateFlow<Int> get() = _dataVersion
 
-    /** 파일 고르기·공유·「다른 앱으로 열기」가 모두 들어오는 입구(0.1-plan.md T7). 화면은 이것의 상태를 본다. */
-    val importEntry: ImportEntry by lazy { ImportEntry(importRunner, appScope, onDataChanged = { _dataVersion.update { it + 1 } }) }
+    /** 파일 고르기·공유·「다른 앱으로 열기」, 백업 만들기와 되살리기가 모두 들어오는 입구(0.1-plan.md T7, 0.2-plan.md T5). 화면은 이것의 상태를 본다. */
+    val importEntry: ImportEntry by lazy {
+        ImportEntry(
+            importRunner,
+            appScope,
+            onDataChanged = { _dataVersion.update { it + 1 } },
+            backups = backupRunner,
+            restores = restoreRunner,
+            grants = uriGrants,
+            discardUnused = { discardUnusedDocument(contentResolver, it, ownAuthority) },
+        )
+    }
+
+    /** 홈·설정이 보는 「마지막 백업」. [dataVersion] 이 오를 때마다 IO 에서 다시 읽는다. 읽지 못하면 「없음」으로 본다(백업을 권하는 쪽). */
+    val lastBackup: Flow<LastBackup>
+        get() = dataVersion
+            .map {
+                try {
+                    database.readLastBackup()
+                } catch (_: Exception) {
+                    LastBackup.Never
+                }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
 
     /** 화면이 기록을 읽는 곳. */
     val timeline: TimelineRepository by lazy { TimelineRepository(database) }
@@ -135,6 +172,8 @@ class HandprintApp : Application() {
         appScope.launch(Dispatchers.IO) { backupRunner.clearLeftovers() }
         // 확인·되살리기 중 프로세스가 죽어 남은 백업 사본(기록 전체가 들어 있다)을 지운다.
         appScope.launch(Dispatchers.IO) { restoreRunner.purgeLeftovers() }
+        // 백업 중 프로세스가 죽어 놓지 못한 저장 주소의 권한을 놓는다(그 사이에 시작한 백업의 것은 두고).
+        appScope.launch(Dispatchers.IO) { uriGrants.releaseLeftovers() }
         // 지도 설정(SharedPreferences)·캐시 폴더 경로·User-Agent 를 메인 스레드 밖에서 미리 읽어 둔다 — 하루 화면이 처음 열릴 때 메인에서 디스크를 만지지 않게(StrictMode).
         appScope.launch(Dispatchers.IO) { mapEnv }
     }

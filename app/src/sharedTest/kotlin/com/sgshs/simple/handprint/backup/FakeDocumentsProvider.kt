@@ -20,6 +20,8 @@ import java.io.IOException
 import java.io.FileNotFoundException
 import java.io.RandomAccessFile
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -100,6 +102,14 @@ class FakeDocumentsProvider : DocumentsProvider() {
         DETACHES,
     }
 
+    /** 걸어 두면 쓰기 열기가 풀릴 때까지 돌아오지 않는다(응답 없이 멈춘 제공자 — 취소가 닿지 않는다). */
+    @Volatile
+    var hang: CountDownLatch? = null
+
+    /** [hang] 에 걸려 서 있는 쓰기 열기가 있었다. 「멈춘 뒤에」 무엇을 하려는 시험이 기다린다. */
+    @Volatile
+    var hanging = false
+
     /** 받은 열기 방식(순서대로). */
     val openModes = ArrayList<String>()
 
@@ -158,6 +168,10 @@ class FakeDocumentsProvider : DocumentsProvider() {
             }
             if (readEndsInError) return failingSource(f)
             return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        hang?.let {
+            hanging = true
+            it.await(20, TimeUnit.SECONDS)
         }
         if (refuseWrite || (refuseWt && mode == "wt")) throw UnsupportedOperationException("refused")
         if (writeFails) return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)

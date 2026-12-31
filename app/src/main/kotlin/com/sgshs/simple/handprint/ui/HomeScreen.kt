@@ -26,10 +26,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.data.Overview
+import com.sgshs.simple.handprint.importer.ImportUiState
 
 /**
  * 홈 화면(0.1-plan.md T8): 가진 기록의 기간·건수, 마지막 가져오기 요약, 「파일 고르기」와 다른 화면으로 가는 길.
  * 가져오기 진행·결과는 이 화면이 아니라 가져오기 화면([ImportFlowScreen])이 보인다.
+ * [leftBehind] 는 「취소하는 중」에 떠나온 백업·확인이다: 끝날 때까지 다른 일을 시작할 수 없다고 알리고 돌아가는 길을 둔다.
  * 글꼴이 커져도 잘리지 않게 세로 스크롤이다.
  */
 @Composable
@@ -42,6 +44,10 @@ fun HomeScreen(
     onOpenAbout: () -> Unit,
     onOpenExportGuide: () -> Unit,
     onOpenWhatItDoes: () -> Unit,
+    onMakeBackup: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    leftBehind: ImportUiState.Leavable? = null,
+    onReturnToWork: () -> Unit = {},
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -54,6 +60,16 @@ fun HomeScreen(
                 modifier = Modifier.semantics { heading() },
             )
 
+            if (leftBehind != null) {
+                Card(modifier = Modifier.fillMaxWidth().testTag("home-left-behind")) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(if (leftBehind is ImportUiState.BackingUp) R.string.home_backup_cancelling else R.string.home_check_cancelling))
+                        Text(stringResource(R.string.working_blocks_others), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = onReturnToWork) { Text(stringResource(R.string.home_return_to_work)) }
+                    }
+                }
+            }
+
             when (overview) {
                 Load.Loading -> Text(stringResource(R.string.loading))
                 Load.Failed -> Text(stringResource(R.string.load_failed))
@@ -65,6 +81,11 @@ fun HomeScreen(
             Button(onClick = onPickFile, modifier = Modifier.fillMaxWidth().semantics { contentDescription = pickDesc }) {
                 Text(stringResource(R.string.import_pick_file))
             }
+            if (overview is Load.Ready && !overview.value.isEmpty) {
+                OutlinedButton(onClick = onMakeBackup, modifier = Modifier.fillMaxWidth().testTag("home-backup")) { Text(stringResource(R.string.backup_make)) }
+            }
+            // 「백업 파일에서 되살리기」는 같은 파일 고르기를 연다(어느 파일인지는 내용으로 가른다).
+            OutlinedButton(onClick = onRestoreBackup, modifier = Modifier.fillMaxWidth().testTag("home-restore")) { Text(stringResource(R.string.restore_title)) }
             // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길(기록이 비었을 때는 위 카드에도 같은 길이 있다).
             TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
                 Text(stringResource(R.string.home_export_guide_link))

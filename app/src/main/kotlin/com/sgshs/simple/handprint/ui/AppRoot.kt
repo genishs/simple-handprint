@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.importer.ImportUiState
+import com.sgshs.simple.handprint.importer.isAway
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,11 +50,20 @@ internal object Routes {
  * 가져오기·지우기 입구([com.sgshs.simple.handprint.importer.ImportEntry])의 상태가 [ImportUiState.Idle] 이 아니면 어느 화면에 있든 가져오기 화면이 위에 열리고,
  * 끝 안내를 닫으면([ImportUiState.Idle]) 원래 화면으로 돌아온다(외부 앱에서 들어온 파일도 같은 길이다).
  *
+ * 백업 만들기·확인·되살리기도 같은 화면이다. 「취소하는 중」인 일을 떠나면([ImportUiState.Leavable.away]) 덮지 않고 홈이 그 일을 알린다.
+ *
  * [closesWhenIdle] 이 참이면(보낸 앱으로 돌아갈 화면, 0.2-plan.md T8) Idle 이 돼도 홈으로 돌아가지 않고 마지막 화면을 둔 채 액티비티가 닫힌다.
  * 「달력에서 보기」는 [onStayOpen] 으로 그 표시를 끈 뒤 평소처럼 간다.
  */
 @Composable
-fun AppRoot(app: HandprintApp, onPickFile: () -> Unit, closesWhenIdle: () -> Boolean = { false }, onStayOpen: () -> Unit = {}) {
+fun AppRoot(
+    app: HandprintApp,
+    onPickFile: () -> Unit,
+    closesWhenIdle: () -> Boolean = { false },
+    onStayOpen: () -> Unit = {},
+    onMakeBackup: () -> Unit = {},
+    onChooseBackupTarget: () -> Unit = {},
+) {
     val nav = rememberNavController()
     val entry = app.importEntry
     val state by entry.state.collectAsStateWithLifecycle()
@@ -76,6 +86,10 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit, closesWhenIdle: () -> Boo
                 onOpenAbout = { nav.navigate(Routes.ABOUT_PLAIN) },
                 onOpenExportGuide = { nav.navigate(Routes.EXPORT_GUIDE) },
                 onOpenWhatItDoes = { nav.navigate(Routes.WHAT_IT_DOES) },
+                onMakeBackup = onMakeBackup,
+                onRestoreBackup = onPickFile,
+                leftBehind = (state as? ImportUiState.Leavable)?.takeIf { it.away },
+                onReturnToWork = entry::comeBack,
             )
         }
         composable(Routes.CALENDAR) {
@@ -127,16 +141,20 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit, closesWhenIdle: () -> Boo
                     afterImport = Routes.CALENDAR
                     entry.dismiss()
                 },
+                onChooseBackupTarget = onChooseBackupTarget,
+                onRestore = { entry.confirmRestore() },
+                onLeave = entry::leave,
+                onPickFile = onPickFile,
             )
         }
     }
 
-    // 입구 상태가 Idle 이 아니면 가져오기 화면을 열고, Idle 로 돌아오면 닫는다.
+    // 입구 상태가 Idle 이 아니면(떠난 일은 빼고) 가져오기 화면을 열고, 아니게 되면 닫는다.
     // NavHost 보다 뒤에 둔다(그래야 첫 구성에서 그래프가 이미 정해져 있다).
     val route by nav.currentBackStackEntryAsState()
-    val idle = state is ImportUiState.Idle
-    LaunchedEffect(idle) {
-        if (!idle) {
+    val covering = state !is ImportUiState.Idle && !state.isAway
+    LaunchedEffect(covering) {
+        if (covering) {
             if (nav.currentDestination?.route != Routes.IMPORT) nav.navigate(Routes.IMPORT) { launchSingleTop = true }
         } else if (!closesWhenIdle()) {
             nav.popBackStack(Routes.IMPORT, inclusive = true)
@@ -148,6 +166,6 @@ fun AppRoot(app: HandprintApp, onPickFile: () -> Unit, closesWhenIdle: () -> Boo
     }
     // 가져오기 화면이 열려 있는데 상태가 Idle 로 끝난 채 남는 일(예: 프로세스 복원)을 막는다.
     LaunchedEffect(route) {
-        if (idle && !closesWhenIdle() && route?.destination?.route == Routes.IMPORT) nav.popBackStack(Routes.IMPORT, inclusive = true)
+        if (!covering && !closesWhenIdle() && route?.destination?.route == Routes.IMPORT) nav.popBackStack(Routes.IMPORT, inclusive = true)
     }
 }
