@@ -34,7 +34,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.R
+import com.sgshs.simple.handprint.core.summary.ModeDistance
+import com.sgshs.simple.handprint.core.summary.Summary
 import com.sgshs.simple.handprint.core.summary.SummaryPeriod
+import com.sgshs.simple.handprint.core.summary.TravelMode
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
 import com.sgshs.simple.handprint.data.ActivityEntity
 import com.sgshs.simple.handprint.data.AppDatabase
@@ -590,6 +593,20 @@ class SummaryUiTest {
         place = true
         rule.waitForIdle()
         rule.onNodeWithText(s(R.string.load_failed)).assertIsDisplayed()
+    }
+
+    /** 남은 줄의 이름: 이름 있는 넷째 수단부터가 있으면 「그 밖」, 모르는 수단뿐이면 「기타」. 줄의 미터를 더하면 이동 거리다. */
+    @Test
+    fun theLastModeLineIsNamedByWhatIsLeft() {
+        fun lines(vararg modes: Pair<TravelMode, Long>) = modeLines(
+            Summary(1, modes.sumOf { it.second }, 0, modes.map { ModeDistance(it.first, it.second) }, emptyList(), 0),
+        )
+        val three = arrayOf(TravelMode.WALKING to 400L, TravelMode.IN_BUS to 300L, TravelMode.IN_SUBWAY to 200L)
+        assertEquals(listOf(400L, 300L, 200L), lines(*three).map { it.second })
+        assertEquals(R.string.mode_other to 100L, lines(*three, TravelMode.OTHER to 100L).last())
+        assertEquals(R.string.summary_mode_rest to 150L, lines(*three, TravelMode.IN_PASSENGER_VEHICLE to 150L).last())
+        assertEquals(R.string.summary_mode_rest to 250L, lines(*three, TravelMode.IN_PASSENGER_VEHICLE to 150L, TravelMode.OTHER to 100L).last())
+        assertEquals(listOf(R.string.mode_other to 500L), lines(TravelMode.OTHER to 500L))
     }
 
     @Test
