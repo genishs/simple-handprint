@@ -1,6 +1,5 @@
 package com.sgshs.simple.handprint.importer
 
-import android.database.sqlite.SQLiteFullException
 import com.sgshs.simple.handprint.core.id.UuidV7
 import com.sgshs.simple.handprint.core.parse.ExportCancelledException
 import com.sgshs.simple.handprint.core.parse.ExportFormat
@@ -9,6 +8,9 @@ import com.sgshs.simple.handprint.core.parse.ExportReader
 import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.ImportStatus
+import com.sgshs.simple.handprint.data.MetaStore
+import com.sgshs.simple.handprint.data.isDatabaseFull
+import com.sgshs.simple.handprint.data.isWriteOutOfSpace
 import com.sgshs.simple.handprint.data.recalculatePathDates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -62,6 +64,7 @@ class ImportJob internal constructor(val importId: String) {
  * @param scope 앱 범위 코루틴(화면보다 오래 산다). 일은 `Dispatchers.IO` 에서 돈다.
  * @param maxBytes 한 파일에서 읽을 수 있는 바이트 상한([ImportLimits.MAX_BYTES]). 넘으면 [FailureKind.TOO_LARGE] 로 끝나고 아무것도 합치지 않는다.
  * @param recoverHook 시험용. [recoverLeftovers] 가 잠금을 쥐고 정리를 시작할 때 불린다(가져오기가 이 동안 기다리는지 시험한다).
+ * @param freeSpace 사본을 두는 저장공간의 빈 바이트. 사본을 쓰다 난 오류가 공간 때문인지 가를 때 본다.
  * @param beforePathDatesHook 시험용. 합치기가 끝나고 경로 점의 날짜를 다시 계산하기 직전에 불린다(계산 중의 취소를 시험한다).
  * @param inTransactionHook 시험용. `import_record`(DONE)를 쓴 **직후, 커밋 직전에** 같은 트랜잭션 안에서 불린다. 여기서 던지면 기록과 데이터가 함께 되돌아가야 한다.
  */
@@ -76,6 +79,7 @@ class ImportRunner(
     private val maxBytes: Long = ImportLimits.MAX_BYTES,
     private val recoverHook: () -> Unit = {},
     private val beforePathDatesHook: () -> Unit = {},
+    private val freeSpace: () -> Long = originals::usableSpace,
 ) {
     private val active = AtomicReference<ImportJob?>(null)
 
@@ -156,6 +160,14 @@ class ImportRunner(
         var formatSeen: ExportFormat? = null
         var teeRef: TeeInputStream? = null
         var mergeStarted = false
+        // 원본 사본을 만들거나 마무리하다 난 오류(읽는 동안의 것은 [TeeInputStream.copyFailure]). 고른 파일을 읽다 난 오류는 담지 않는다.
+        var copyWriteFailure: IOException? = null
+        fun <T> writingCopy(block: () -> T): T = try {
+            block()
+        } catch (e: IOException) {
+            copyWriteFailure = e
+            throw e
+        }
         try {
             // 정리가 훑는 중이면 끝나길 기다린다(정리가 시작하기 전에 이 일이 먼저 active 가 됐다면 정리는 건너뛴다).
             recoverLock.lock()
@@ -165,7 +177,7 @@ class ImportRunner(
             job.progressFlow.value = ImportProgress(ImportProgress.Phase.STARTING, 0L, total, 0L)
             val digest = MessageDigest.getInstance("SHA-256")
             val step: Step = source.open().use { input ->
-                val p = originals.begin(importId).also { pending = it }
+                val p = writingCopy { originals.begin(importId) }.also { pending = it }
                 val tee = TeeInputStream(input, digest, p.out, maxBytes).also { teeRef = it }
                 db.mergeImport(importId, clock, ids) { merger ->
                     mergeStarted = true
@@ -190,7 +202,7 @@ class ImportRunner(
                     // 여기서 바뀐 수는 결과의 「갱신」에 넣지 않는다.
                     beforePathDatesHook()
                     db.recalculatePathDates(checkCancelled = { if (job.isCancelRequested) throw ExportCancelledException() })
-                    originals.seal(p)
+                    writingCopy { originals.seal(p) }
                     val sha256 = hex(digest.digest())
 
                     val dao = db.importRecordDao()
@@ -216,6 +228,9 @@ class ImportRunner(
                             unknownKinds = summary.unknownKinds, memoriesSeen = summary.memories, originalCopyName = copyName,
                         ),
                     )
+                    // 기록을 더하거나 바꿨으면 마지막 백업 파일에는 그것이 없다. 같은 트랜잭션이라 되돌아가면 함께 되돌아간다.
+                    val changed = listOf(merger.visits, merger.activities, merger.pathPoints).sumOf { it.new + it.updated }
+                    if (changed > 0) MetaStore(db).noteRecordsChanged()
                     // 기록 INSERT 는 합치기와 같은 트랜잭션 안이다 — 여기서 던지면 둘 다 되돌아간다(시험이 지킨다).
                     inTransactionHook()
                     Step.Committed(
@@ -257,13 +272,21 @@ class ImportRunner(
                 job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytes, total, job.progressFlow.value.segmentsRead)
                 return ImportOutcome.Failed(importId, FailureKind.TOO_LARGE, null, null)
             }
-            val outcome: ImportOutcome = when (cause) {
-                is ExportCancelledException -> {
+            // 사본을 쓰다 난 것이면 파서가 「입출력 오류」로 감쌌어도 공간 때문인지 먼저 본다.
+            val copyError = teeRef?.copyFailure ?: copyWriteFailure
+            val noSpace = if (copyError != null) isWriteOutOfSpace(copyError, freeSpace) else cause.isDatabaseFull()
+            val outcome: ImportOutcome = when {
+                cause is ExportCancelledException -> {
                     writeRecord(importId, ImportStatus.CANCELLED, startedAt, source, formatSeen, bytes)
                     ImportOutcome.Cancelled(importId)
                 }
 
-                is ExportParseException -> {
+                noSpace -> {
+                    writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
+                    ImportOutcome.Failed(importId, FailureKind.NO_SPACE, null, null)
+                }
+
+                cause is ExportParseException -> {
                     writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
                     ImportOutcome.Failed(importId, FailureKind.of(cause.kind), cause.jsonPath, cause.bytePosition)
                 }
@@ -271,11 +294,7 @@ class ImportRunner(
                 // 예외 메시지·원인은 담지 않는다(값이 섞일 수 있다). 종류만 남긴다.
                 else -> {
                     writeRecord(importId, ImportStatus.FAILED, startedAt, source, formatSeen, bytes)
-                    val kind = when {
-                        isDatabaseFull(cause) -> FailureKind.NO_SPACE
-                        cause is IOException -> FailureKind.IO
-                        else -> FailureKind.OTHER
-                    }
+                    val kind = if (cause is IOException) FailureKind.IO else FailureKind.OTHER
                     ImportOutcome.Failed(importId, kind, null, null)
                 }
             }
@@ -328,8 +347,6 @@ class ImportRunner(
         }
         return t
     }
-
-    private fun isDatabaseFull(t: Throwable): Boolean = generateSequence(t) { it.cause }.take(8).any { it is SQLiteFullException }
 
     private fun hex(bytes: ByteArray): String {
         val sb = StringBuilder(bytes.size * 2)

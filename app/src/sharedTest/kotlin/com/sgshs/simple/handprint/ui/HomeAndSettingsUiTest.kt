@@ -223,4 +223,21 @@ class HomeAndSettingsUiTest {
         rule.onNodeWithText(s(R.string.wipe_confirm1_body)).assertIsDisplayed()
         rule.onAllNodesWithTag("wipe-unbacked").assertCountEquals(0)
     }
+
+    @Test
+    fun theLastWipeQuestionRepeatsThatRecordsAreNotBackedUp() {
+        wipeDialog(unbacked = true)
+        rule.onNodeWithTag("wipe-step1-next").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("wipe-step2-go").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("wipe-unbacked").assertIsDisplayed().assertTextEquals(s(R.string.wipe_confirm2_unbacked))
+    }
+
+    @Test
+    fun theLastWipeQuestionAddsNothingWhenTheBackupIsCurrent() {
+        wipeDialog(unbacked = false)
+        rule.onNodeWithTag("wipe-step1-next").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("wipe-step2-go").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(s(R.string.wipe_confirm2_body)).assertIsDisplayed()
+        rule.onAllNodesWithTag("wipe-unbacked").assertCountEquals(0)
+    }
 }

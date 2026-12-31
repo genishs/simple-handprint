@@ -13,6 +13,8 @@ import com.sgshs.simple.handprint.data.ImportRecordEntity
 import com.sgshs.simple.handprint.data.ImportStatus
 import com.sgshs.simple.handprint.data.MetaEntity
 import com.sgshs.simple.handprint.data.MetaStore
+import com.sgshs.simple.handprint.data.isNoSpace
+import com.sgshs.simple.handprint.data.isWriteOutOfSpace
 import com.sgshs.simple.handprint.data.recalculatePathDates
 import com.sgshs.simple.handprint.importer.BACKUP_FORMAT_KIND
 import com.sgshs.simple.handprint.importer.ImportSource
@@ -41,6 +43,8 @@ internal class RestoreHooks(
     val beforeCommit: () -> Unit = {},
     /** 실패·취소로 되돌리고 WAL 을 비운 뒤, 이력 한 줄을 쓰기 직전. */
     val beforeFailureRecord: () -> Unit = {},
+    /** 확인을 끝까지 마치고 결과를 돌려주기 직전(여기서 온 취소는 확인하는 쪽이 듣지 못한다). */
+    val afterCheck: () -> Unit = {},
 )
 
 /**
@@ -182,6 +186,7 @@ class RestoreRunner internal constructor(
                     previewOf(manifest, walk, file, name)
                 },
             )
+            hooks.afterCheck()
             keep = true
             return CheckOutcome.Ready(preview)
         } catch (t: Throwable) {
@@ -201,8 +206,8 @@ class RestoreRunner internal constructor(
         input.use {
             val out = try {
                 FileOutputStream(target)
-            } catch (_: IOException) {
-                throw Failure(writeError())
+            } catch (e: IOException) {
+                throw Failure(writeError(e))
             }
             out.use {
                 val buffer = ByteArray(COPY_BUFFER)
@@ -219,8 +224,8 @@ class RestoreRunner internal constructor(
                     if (total > maxBytes) throw Failure(RestoreError.TOO_LARGE)
                     try {
                         out.write(buffer, 0, n)
-                    } catch (_: IOException) {
-                        throw Failure(writeError())
+                    } catch (e: IOException) {
+                        throw Failure(writeError(e))
                     }
                     job.progressFlow.value = RestoreProgress(RestoreProgress.Phase.COPYING, total, size)
                 }
@@ -228,7 +233,8 @@ class RestoreRunner internal constructor(
         }
     }
 
-    private fun writeError(): RestoreError = if (freeSpace() < LOW_SPACE) RestoreError.NO_SPACE else RestoreError.IO
+    /** 앱 폴더의 사본을 쓰다 난 오류. 고른 파일을 읽다 난 오류는 여기로 오지 않는다. */
+    private fun writeError(e: IOException): RestoreError = if (isWriteOutOfSpace(e, freeSpace)) RestoreError.NO_SPACE else RestoreError.IO
 
     private fun previewOf(manifest: BackupManifest, walk: RestoreWalk, file: File, name: String?): RestorePreview {
         val phoneOwner = db.metaDao().get(MetaStore.OWNER_ID)
@@ -324,8 +330,8 @@ class RestoreRunner internal constructor(
     /**
      * 되살린 뒤의 「마지막 백업」(트랜잭션 안).
      * - 폰에만 있는 기록도 값이 다른 기록도 없고([complete]) 파일이 알던 마지막 백업보다 오래되지 않았으면 **이 파일이 곧 이 폰의 백업**이다.
-     *   그 전에 들어온 기록은 모두 파일에 있으므로 「뒤에 새 기록」으로 세지 않게 지금 시각까지 덮였다고 적는다.
      *   시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 파일의 날짜는 지금을 넘기지 않는다.
+     *   날짜를 견주는 것은 어느 파일을 마지막 백업이라 부를지만 정한다: 시계가 틀려도 빠진 기록이 있는데 「최신」이 되지는 않는다.
      * - 그렇지 않은데 기록이 늘었으면, 마지막 백업 파일에는 늘어난 기록이 없다. 그 표시를 남긴다(새 백업을 만들면 지워진다).
      * - 늘어난 것이 없으면 아무것도 바꾸지 않는다.
      */
@@ -334,11 +340,9 @@ class RestoreRunner internal constructor(
         val made = minOf(createdAtUtcMs, now)
         val known = meta.lastBackupAt()
         if (complete && (known == null || made >= known)) {
-            meta.put(MetaStore.LAST_BACKUP_AT, made.toString())
-            meta.put(MetaStore.BACKUP_COVERS_UNTIL, now.toString())
-            meta.remove(MetaStore.BACKUP_LACKS_RECORDS)
+            meta.noteBackupHoldsAll(made)
         } else if (added.total > 0) {
-            meta.put(MetaStore.BACKUP_LACKS_RECORDS, "1")
+            meta.noteRecordsChanged()
         }
     }
 
@@ -399,7 +403,8 @@ class RestoreRunner internal constructor(
                 }
                 is VirtualMachineError -> return RestoreError.BROKEN
                 is SQLiteFullException -> return RestoreError.NO_SPACE
-                is IOException -> return RestoreError.IO
+                // 고른 파일을 읽다 난 것은 [Failure] 로 먼저 걸러진다. 여기의 ENOSPC 는 사본을 닫을 때처럼 이 앱이 쓰던 것이다.
+                is IOException -> return if (cause.isNoSpace()) RestoreError.NO_SPACE else RestoreError.IO
             }
             cause = cause.cause
         }
@@ -420,6 +425,5 @@ class RestoreRunner internal constructor(
         const val SPACE_FACTOR = 3L
 
         private const val COPY_BUFFER = 64 * 1024
-        private const val LOW_SPACE = 16L * 1024 * 1024
     }
 }

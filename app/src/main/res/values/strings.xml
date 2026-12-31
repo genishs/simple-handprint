@@ -198,13 +198,14 @@
     <string name="about_licenses_title">오픈소스 라이선스</string>
     <string name="about_license_item">%1$s — %2$s</string>
     <string name="about_wipe_title">기기 안 데이터 전부 지우기</string>
-    <string name="about_wipe_desc">이 폰에 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본, 받아 둔 지도 그림를 모두 지웁니다. 설정(지도 표시)은 그대로 둡니다. 구글 타임라인, 직접 내보낸 파일, 저장해 둔 백업 파일에는 영향이 없습니다.</string>
+    <string name="about_wipe_desc">이 폰에 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본, 받아 둔 지도 그림을 모두 지웁니다. 설정(지도 표시)은 그대로 둡니다. 구글 타임라인, 직접 내보낸 파일, 저장해 둔 백업 파일에는 영향이 없습니다.</string>
     <string name="about_wipe_button">기기 안 데이터 전부 지우기</string>
     <string name="about_wipe_busy">다른 작업이 끝난 뒤에 지울 수 있습니다.</string>
     <string name="wipe_confirm1_title">기기 안 데이터를 전부 지울까요?</string>
-    <string name="wipe_confirm1_body">가져온 모든 방문·이동·경로와 가져오기 기록, 원본 사본, 받아 둔 지도 그림가 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
-    <!-- 백업한 적이 없거나 마지막 백업 뒤에 새 기록이 있을 때 첫 확인에 더하는 줄(0.2 T6). -->
-    <string name="wipe_confirm1_unbacked">백업하지 않은 기록이 있습니다. 구글에서 이미 지워진 기록은 되찾을 수 없습니다.</string>
+    <string name="wipe_confirm1_body">가져온 기록, 원본 사본, 받아 둔 지도 그림이 모두 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
+    <!-- 백업한 적이 없거나 마지막 백업 뒤에 새 기록이 있을 때 두 확인창의 맨 위에 두는 줄(0.2 T6). 낮은 화면·큰 글자에서도 먼저 보여야 해서 짧게 둔다. -->
+    <string name="wipe_confirm1_unbacked">백업하지 않은 기록이 있습니다. 구글에서 지워진 것은 되찾지 못합니다.</string>
+    <string name="wipe_confirm2_unbacked">백업하지 않은 기록이 있습니다.</string>
     <string name="wipe_confirm1_next">계속</string>
     <string name="wipe_confirm2_title">정말 전부 지울까요?</string>
     <string name="wipe_confirm2_body">마지막 확인입니다. 지운 뒤에는 파일을 다시 가져오기 전까지 이 앱에 기록이 없습니다.</string>
@@ -364,7 +365,7 @@
     <string name="restore_checking">백업 파일을 확인하고 있습니다.</string>
     <string name="restore_running">기록을 되살리고 있습니다.</string>
     <string name="restore_done_title">되살렸습니다</string>
-    <string name="restore_done_body">방문 %1$s · 이동 %2$s · 경로 점 %3$s을 더했습니다.</string>
+    <string name="restore_done_body">더한 기록: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
     <string name="restore_failed_title">되살리지 못했습니다</string>
     <string name="restore_cancelled_title">되살리기를 취소했습니다</string>
     <string name="restore_cancelled_body">기록은 바뀌지 않았습니다.</string>

@@ -72,6 +72,7 @@ class ImportEntryBackupTest {
 
     /** 걸어 두면 되살리기가 확정 직전에 선다. */
     @Volatile private var restoreGate: CountDownLatch? = null
+    @Volatile private var afterCheck: () -> Unit = {}
     private val gates = ArrayList<CountDownLatch>()
 
     @Before
@@ -91,7 +92,8 @@ class ImportEntryBackupTest {
         val backups = BackupRunner(env.db, resolver, backupDir, ownAuthority, { "0.0-test" }, env.scope, confirmDelaysMs = listOf(1L, 2L, 3L))
         val restores = RestoreRunner(
             env.db, restoreDir, env.scope, { changed.incrementAndGet() }, System::currentTimeMillis, UuidV7.shared, { Long.MAX_VALUE },
-            2L shl 30, BackupReader.DEFAULT_BATCH_SIZE, RestoreHooks(beforeCommit = { restoreGate?.await(20, TimeUnit.SECONDS) }),
+            2L shl 30, BackupReader.DEFAULT_BATCH_SIZE,
+            RestoreHooks(beforeCommit = { restoreGate?.await(20, TimeUnit.SECONDS) }, afterCheck = { afterCheck() }),
         )
         // ImportTestSupport 의 시계는 가짜(작은 값)라 「마지막 백업 뒤」를 견줄 수 없다. 진짜 시계의 실행기를 쓴다.
         val imports = ImportRunner(env.db, env.copies, env.scope)
@@ -555,6 +557,17 @@ class ImportEntryBackupTest {
         assertEverythingIsRefused("떠난 확인")
         open.countDown()
         await("끝") { state == ImportUiState.Idle }
+        assertNoTempFiles()
+    }
+
+    @Test
+    fun aCancelThatArrivesAfterTheCheckFinishedShowsNoPreview() {
+        val backup = backupBytes()
+        // 확인이 끝까지 마친 뒤에 온 취소: 실행기는 「준비됨」을 돌려주지만 사용자는 이미 「취소」를 눌렀다.
+        afterCheck = { entry.cancel() }
+        assertTrue(entry.submit(BytesSource(backup)))
+        await("끝") { state !is ImportUiState.Opening && state !is ImportUiState.CheckingBackup }
+        assertEquals(ImportUiState.Idle, state)
         assertNoTempFiles()
     }
 

@@ -50,7 +50,8 @@ class BackupJob internal constructor() {
  * 2. [workDir] 의 임시 파일에 만든다. DB 는 **한 트랜잭션 안에서** 읽고, 같은 트랜잭션의 표별 `COUNT(*)` 와 manifest 의 건수가 같아야 한다.
  * 3. 임시 파일을 [BackupReader] 로 끝까지 읽어 manifest 를 대조하고, 장소를 가리키는 방문 수가 DB 와 같은지 본다. 여기까지는 고른 곳에 아무것도 쓰지 않았다.
  * 4. 고른 곳에 복사하고, 닫은 뒤 **다시 열어** 길이와 SHA-256 을 견준다.
- * 5. 같을 때만 `meta.lastBackupAt` 에 파일을 만든 때를 적는다.
+ * 5. 같을 때만 `meta.lastBackupAt` 에 파일을 만든 때를 적고 「빠진 기록 없음」으로 둔다. 2 에서 읽은 뒤에 기록이 바뀌는 길은 없다
+ *    (가져오기·되살리기는 입구가 겹치지 못하게 한다 — 겹칠 수 있게 되면 이 표시부터 다시 정해야 한다).
  *
  * 실패·취소면 만들어진 빈 문서였던 것만 지운다. **받았을 때 내용이 있던 문서(와 알 수 없는 문서)는 지우지 않는다.**
  * 빈 문서임이 확인되지 않은 곳은 **열기 전에** `meta.lastBackupAt` 을 지운다: 그 파일이 마지막 백업이었는지 알 수 없어,
@@ -325,13 +326,8 @@ class BackupRunner(
     /** 확인까지 끝난 파일은 이 기록이 실패해도 그대로 둔다(그때는 마지막 백업 날짜가 예전 값이거나, 열기 전에 지웠으면 없다). */
     private fun recordLastBackup(createdAtUtcMs: Long) {
         try {
-            db.runInTransaction {
-                val meta = MetaStore(db)
-                meta.put(MetaStore.LAST_BACKUP_AT, createdAtUtcMs.toString())
-                // 지금의 기록 전체로 만든 파일이다: 되살리기가 남긴 표시는 끝났다.
-                meta.remove(MetaStore.BACKUP_LACKS_RECORDS)
-                meta.remove(MetaStore.BACKUP_COVERS_UNTIL)
-            }
+            // 지금의 기록 전체로 만든 파일이다.
+            db.runInTransaction { MetaStore(db).noteBackupHoldsAll(createdAtUtcMs) }
         } catch (_: Exception) {
         }
     }
