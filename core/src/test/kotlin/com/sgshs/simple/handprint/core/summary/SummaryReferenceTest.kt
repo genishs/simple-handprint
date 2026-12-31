@@ -110,7 +110,8 @@ class SummaryReferenceTest {
         val minutes = when (rnd.nextInt(20)) {
             0 -> 0
             1 -> -rnd.nextInt(600)
-            2, 3 -> 1440 + rnd.nextInt(3 * 1440)
+            2 -> 1440 + rnd.nextInt(5 * 1440)
+            3 -> 4320 + rnd.nextInt(3) - 1 // 72시간 언저리
             in 4..9 -> 120 + rnd.nextInt(1320)
             else -> 1 + rnd.nextInt(120)
         }

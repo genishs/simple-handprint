@@ -184,6 +184,29 @@ class SummaryRulesTest {
     }
 
     @Test
+    fun aBigVisitWithNoPlaceDoesNotHideAKnownSmallPlace() {
+        val big = visit("2025-03-01T10:00", "2025-03-01T12:00", place = null)
+        val known = visit("2025-03-01T10:00", "2025-03-01T12:00", place = "small", level = 1)
+        val unknown = visit("2025-03-01T10:30", "2025-03-01T11:00", place = null, level = 1)
+        val s = of(march, listOf(known, unknown, big))
+        assertEquals(listOf("small"), s.keys())
+        assertEquals(2 * HOUR, s.stayOf("small"))
+        assertEquals("큰 방문만 센다. 그 안의 모르는 작은 방문은 가려진다", 1, s.unknownPlaceVisits)
+        assertEquals(2 * HOUR, Summarizer.placeDays(listOf(known, unknown, big), "small").stayMs)
+    }
+
+    @Test
+    fun oneKnownBigVisitIsEnoughToHideASmallPlace() {
+        val unknownBig = visit("2025-03-01T09:00", "2025-03-01T13:00", place = null)
+        val knownBig = visit("2025-03-01T10:00", "2025-03-01T12:00", place = "big")
+        val small = visit("2025-03-01T10:00", "2025-03-01T11:00", place = "small", level = 1)
+        assertEquals(listOf("big"), of(march, listOf(small, knownBig, unknownBig)).keys())
+        // 아는 큰 방문이 일부만 덮고 모르는 큰 방문이 전부 덮으면 센다.
+        val longer = visit("2025-03-01T10:00", "2025-03-01T12:30", place = "small", level = 1)
+        assertEquals(listOf("small", "big"), of(march, listOf(longer, knownBig, unknownBig)).keys())
+    }
+
+    @Test
     fun aDeletedBigPlaceCoversNothing() {
         val big = visit("2025-03-01T10:00", "2025-03-01T12:00", place = "big", deleted = true)
         val small = visit("2025-03-01T10:00", "2025-03-01T12:00", place = "small", level = 1)
@@ -240,6 +263,37 @@ class SummaryRulesTest {
             assertEquals(300, s.distanceMeters)
             assertEquals(listOf(ModeDistance(TravelMode.WALKING, 300)), s.modes)
         }
+    }
+
+    @Test
+    fun aRideLongerThanThreeDaysWrapsNothingButIsCountedItself() {
+        val inner = ride("2025-03-02T10:00", "2025-03-02T11:00", meters = 70.0)
+        val exactly = ride("2025-03-01T00:00", "2025-03-04T00:00", meters = 1000.0)
+        assertEquals("정확히 72시간은 감싼다", 1000, of(march, rides = listOf(inner, exactly)).distanceMeters)
+        val longer = ride("2025-03-01T00:00", "2025-03-04T00:01", meters = 1000.0)
+        assertEquals(1070, of(march, rides = listOf(inner, longer)).distanceMeters)
+        val years = ride("2023-01-01T00:00", "2028-01-01T00:00", meters = 5.0)
+        assertEquals(70, of(march, rides = listOf(inner, years)).distanceMeters)
+        assertEquals(75, of(SummaryPeriod.All, rides = listOf(inner, years)).distanceMeters)
+        // 긴 이동 안에서도 짧은 이동끼리는 그대로 감싼다.
+        val outer = ride("2025-03-02T09:00", "2025-03-02T12:00", meters = 300.0)
+        assertEquals(1300, of(march, rides = listOf(inner, outer, longer)).distanceMeters)
+    }
+
+    @Test
+    fun longRidesWithExactlyTheSameTimeStillCountOnce() {
+        val a = ride("2025-03-01T00:00", "2025-03-10T00:00", meters = 100.0)
+        val b = ride("2025-03-01T00:00", "2025-03-10T00:00", meters = 300.0)
+        assertEquals(300, of(march, rides = listOf(a, b)).distanceMeters)
+    }
+
+    @Test
+    fun theReadRangeStillHoldsTheRideThatWrapsOneAtTheEdge() {
+        // 3월 1일에 시작하는 이동을 2월에 시작한 72시간 이동이 감싼다.
+        val wrapper = ride("2025-02-26T02:00", "2025-03-01T02:00", meters = 1000.0)
+        val inner = ride("2025-03-01T00:30", "2025-03-01T01:00", meters = 70.0)
+        assertTrue(wrapper.endLocalDate >= march.readFrom)
+        assertEquals(0, of(march, rides = listOf(wrapper, inner)).distanceMeters)
     }
 
     // ---- 거리 ----

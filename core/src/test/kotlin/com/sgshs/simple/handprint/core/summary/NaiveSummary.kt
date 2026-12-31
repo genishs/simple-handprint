@@ -29,7 +29,8 @@ internal class NaiveSummary(private val input: SummaryInput) {
 
         val big = visits.filter { it.hierarchyLevel < 1 }
         val counted = visits.filter { v ->
-            v.hierarchyLevel < 1 || big.none { low(it) <= low(v) && high(it) >= high(v) }
+            v.hierarchyLevel < 1 ||
+                big.none { (v.placeKey == null || it.placeKey != null) && low(it) <= low(v) && high(it) >= high(v) }
         }
         val order = counted.sortedWith(
             compareBy<SummaryVisit>({ low(it) }, { it.hierarchyLevel >= 1 }, { high(it) }, { it.startOffsetMin })
@@ -64,7 +65,7 @@ internal class NaiveSummary(private val input: SummaryInput) {
                 if (i == j || low(b) > low(a) || high(b) < high(a)) {
                     false
                 } else if (low(a) != low(b) || high(a) != high(b)) {
-                    true
+                    high(b) - low(b) <= 259_200_000L
                 } else {
                     ahead(b, j, a, i)
                 }

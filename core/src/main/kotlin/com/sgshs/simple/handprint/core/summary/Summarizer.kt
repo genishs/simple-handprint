@@ -10,6 +10,9 @@ object Summarizer {
 
     /** 이보다 먼 거리는 거리 값이 아니라고 본다(100만 km). 합이 넘치지 않게도 한다. */
     private const val MAX_DISTANCE_METERS = 1e9
+
+    /** 이보다 긴 이동은 다른 이동을 감싸지 못한다. 잘못된 구간 하나가 그 안의 거리를 모두 지우지 않게 한다. */
+    private const val MAX_WRAPPING_RIDE_MS = 72 * 3_600_000L
     private const val NO_DISTANCE = -1L
     private const val FLYING = "FLYING"
 
@@ -102,15 +105,19 @@ object Summarizer {
     private fun places(visits: List<SummaryVisit>, period: SummaryPeriod, only: String?): Places {
         val byKey = HashMap<String, PlaceAcc>()
         var unknown = 0
-        var bigUntil = Long.MIN_VALUE // 지금까지 시작한 큰 장소 방문의 가장 늦은 끝
+        // 지금까지 시작한 큰 장소 방문의 가장 늦은 끝. 장소를 모르는 큰 방문은 아는 작은 장소를 가리지 못해 둘을 따로 든다.
+        var knownBigUntil = Long.MIN_VALUE
+        var anyBigUntil = Long.MIN_VALUE
         for (v in visits.filterNot { it.deleted }.sortedWith(visitOrder)) {
             val until = maxOf(v.startUtcMs, v.endUtcMs)
-            if (v.hierarchyLevel >= 1) {
-                if (bigUntil >= until) continue // 큰 장소가 같은 시각을 덮는다
-            } else if (until > bigUntil) {
-                bigUntil = until
-            }
             val key = v.placeKey
+            if (v.hierarchyLevel >= 1) {
+                val bigUntil = if (key == null) anyBigUntil else knownBigUntil
+                if (bigUntil >= until) continue // 큰 장소가 같은 시각을 덮는다
+            } else {
+                anyBigUntil = maxOf(anyBigUntil, until)
+                if (key != null) knownBigUntil = maxOf(knownBigUntil, until)
+            }
             if (key == null) {
                 if (v.startLocalDate >= period.from && v.startLocalDate <= period.to) unknown++
                 continue
@@ -160,12 +167,15 @@ object Summarizer {
             .thenBy { it.activity.startLocalDate }
             .thenBy { it.activity.endLocalDate }
 
-    /** 다른 이동의 시간 안에 완전히 들어가지 않는 이동. */
+    /** 다른 이동의 시간 안에 완전히 들어가지 않는 이동. 감쌀 수 있는 것은 [MAX_WRAPPING_RIDE_MS] 이하의 이동뿐이고, 시각이 똑같은 것은 길이와 상관없이 하나다. */
     private inline fun forEachCountedActivity(activities: List<SummaryActivity>, action: (SummaryActivity) -> Unit) {
-        var until = Long.MIN_VALUE
+        var wrappedUntil = Long.MIN_VALUE
+        var previous: Ride? = null
         for (ride in activities.filterNot { it.deleted }.map(::Ride).sortedWith(rideOrder)) {
-            if (until >= ride.end) continue
-            until = ride.end
+            val sameTime = previous != null && previous.start == ride.start && previous.end == ride.end
+            previous = ride
+            if (sameTime || wrappedUntil >= ride.end) continue
+            if (ride.end - ride.start <= MAX_WRAPPING_RIDE_MS) wrappedUntil = ride.end
             action(ride.activity)
         }
     }
