@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -54,10 +55,19 @@ internal fun NoBrowserDialog(url: String, onDismiss: () -> Unit) {
     val appName = stringResource(R.string.app_name)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.no_browser_title)) },
         text = {
-            // 주소가 길고 글꼴이 클 수 있어 스크롤한다. 단추는 대화상자 아래에 늘 남는다.
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 제목까지 함께 스크롤한다. 제목을 고정하면 낮은 가로 화면에서 글꼴이 클 때 주소가 보일 자리가 남지 않는다.
+            // 단추는 대화상자 아래에 늘 남는다.
+            Column(
+                modifier = Modifier.testTag("link-text").verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.no_browser_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Text(stringResource(R.string.no_browser_body))
                 SelectionContainer { Text(url, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("link-url")) }
                 if (copied) {

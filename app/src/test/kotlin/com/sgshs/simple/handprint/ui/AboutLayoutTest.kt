@@ -110,6 +110,8 @@ class AboutLayoutTest {
             rule.onNodeWithTag(tag).assertFullyVisible(tag).assertHeightIsAtLeast(40.dp)
             assertTextFits(tag)
         }
+        // 글 영역이 몇 줄은 보여야 주소를 읽을 수 있다(제목이 자리를 다 차지하면 안 된다).
+        rule.onNodeWithTag("link-text").assertHeightIsAtLeast(120.dp)
         rule.onNodeWithTag("link-url").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("link-copy").performClick()
         rule.onNodeWithTag("link-copied").performScrollTo().assertIsDisplayed()
@@ -140,6 +142,6 @@ class AboutLayoutTest {
     @Test @Config(qualifiers = "w320dp-h640dp-port")
     fun theNoBrowserDialogOnANarrowScreenWithTheLargestFont() = dialog()
 
-    @Test @Config(qualifiers = "w640dp-h360dp-land-night")
+    @Test @Config(qualifiers = "w640dp-h320dp-land-night")
     fun theNoBrowserDialogInLandscape() = dialog()
 }
