@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.data
 
 import android.database.Cursor
+import com.sgshs.simple.handprint.core.place.PlaceName
 import com.sgshs.simple.handprint.core.summary.Summarizer
 import com.sgshs.simple.handprint.core.summary.Summary
 import com.sgshs.simple.handprint.core.summary.SummaryActivity
@@ -137,7 +138,7 @@ class SummaryRepository(
         check()
     }
 
-    private fun userLabel(placeKey: String): String? = db.summaryDao().placeLabel(placeKey).firstString()
+    private fun userLabel(placeKey: String): String? = db.shownPlaceName(placeKey)
 
     private fun placeType(placeKey: String): String? = db.summaryDao().placeType(placeKey).firstString()
 
@@ -150,6 +151,13 @@ class SummaryRepository(
         private const val CHECK_EVERY = 512
     }
 }
+
+/**
+ * 화면에 보일 붙인 이름. 저장할 때 규칙을 거치지만, 백업 파일에서 새 장소와 함께 들어온 이름은 파일에 적힌 그대로라
+ * (조작한 파일이면 아주 길 수 있다) 보일 때도 [PlaceName.normalize] 를 거친다. 백그라운드 스레드에서 부른다.
+ */
+internal fun AppDatabase.shownPlaceName(placeId: String): String? =
+    summaryDao().placeLabel(placeId).use { if (it.moveToFirst()) PlaceName.normalize(it.getString(0)) else null }
 
 /** 요약 화면 한 벌. */
 data class SummaryData(

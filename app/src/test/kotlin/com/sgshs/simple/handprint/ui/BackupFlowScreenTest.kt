@@ -82,10 +82,10 @@ class BackupFlowScreenTest {
 
     private val nothing = RecordCounts(0, 0, 0)
 
-    private fun preview(toAdd: Long, onlyOnPhone: Long = 0, changed: Long = 0, otherOwner: Boolean = false) = RestorePreview(
+    private fun preview(toAdd: Long, onlyOnPhone: Long = 0, changed: Long = 0, otherOwner: Boolean = false, toFill: Long = 0) = RestorePreview(
         createdAtUtcMs = 1_767_000_000_000L, range = null, inFile = RecordCounts(3, 2, 1),
         comparison = RestoreComparison(RecordCounts(toAdd, 0, 0), RecordCounts(onlyOnPhone, 0, 0), changed),
-        differentOwner = otherOwner, file = File("synthetic"), sourceName = null, recordsBytes = 0,
+        differentOwner = otherOwner, file = File("synthetic"), sourceName = null, recordsBytes = 0, namesToFill = toFill,
     )
 
     @Test
@@ -245,6 +245,19 @@ class BackupFlowScreenTest {
         to(ImportUiState.Preview(preview(toAdd = 0, changed = 2)))
         assertEquals(listOf("problem"), marks())
         assertEquals(true, has(rule.activity.resources.getQuantityString(R.plurals.preview_changed, 2, "2")))
+    }
+
+    /** 채울 이름이 있으면 폰과 파일의 이름이 다르다. 폰의 것이 모두 파일에 있어도 「모두 있습니다」는 말하지 않는다. */
+    @Test
+    fun withANameToFillThePreviewDoesNotSayEverythingIsInTheFile() {
+        show()
+        for (toAdd in listOf(0L, 4L)) {
+            to(ImportUiState.Preview(preview(toAdd = toAdd, toFill = 1)))
+            assertEquals("toAdd=$toAdd", true, has(rule.activity.resources.getQuantityString(R.plurals.preview_names_to_fill, 1, "1")))
+            assertEquals("toAdd=$toAdd", false, has(s(R.string.preview_all_in_file)))
+            assertEquals("toAdd=$toAdd", true, has(s(R.string.preview_restore)))
+            assertEquals("toAdd=$toAdd", emptyList<String>(), marks())
+        }
     }
 
     @Test

@@ -122,6 +122,21 @@ interface PlaceDao {
     @Query("SELECT * FROM place WHERE googlePlaceId = :googlePlaceId")
     fun byGoogleId(googlePlaceId: String): PlaceEntity?
 
+    @Query("SELECT * FROM place WHERE id = :id")
+    fun byId(id: String): PlaceEntity?
+
+    /** 사용자가 붙인 이름을 쓰거나 지운다(`null`). 부르는 쪽이 규칙([com.sgshs.simple.handprint.core.place.PlaceName])을 거친 값을 준다. */
+    @Query("UPDATE place SET userLabel = :label, updatedAt = :now WHERE id = :id")
+    fun setLabel(id: String, label: String?, now: Long): Int
+
+    /** 되살리기: **이름이 비어 있을 때만** 채운다. */
+    @Query("UPDATE place SET userLabel = :label, updatedAt = :now WHERE id = :id AND (userLabel IS NULL OR userLabel = '')")
+    fun fillLabel(id: String, label: String, now: Long): Int
+
+    /** 이름이 붙은 장소. 사용자가 붙인 것만이라 수가 적다. */
+    @Query("SELECT googlePlaceId, userLabel FROM place WHERE userLabel IS NOT NULL AND userLabel <> ''")
+    fun named(): List<NamedPlace>
+
     @Query("UPDATE place SET latE7 = :latE7, lngE7 = :lngE7, updatedAt = :now WHERE id = :id")
     fun updateCoords(id: String, latE7: Int, lngE7: Int, now: Long)
 
@@ -133,6 +148,11 @@ interface PlaceDao {
 
     @Query("SELECT COUNT(*) FROM place")
     fun count(): Long
+}
+
+/** [PlaceDao.named] 의 결과. */
+class NamedPlace(val googlePlaceId: String, val userLabel: String) {
+    override fun toString() = "NamedPlace(<redacted>)"
 }
 
 /** [VisitDao.withPlaceByRowId] 의 결과: 방문의 모든 열과 그 방문이 가리키는 장소의 `googlePlaceId`. */

@@ -30,10 +30,12 @@ import com.sgshs.simple.handprint.core.summary.PlaceSummary
 import com.sgshs.simple.handprint.core.summary.Summary
 import com.sgshs.simple.handprint.core.summary.SummaryPeriod
 import com.sgshs.simple.handprint.core.summary.TravelMode
+import com.sgshs.simple.handprint.data.DayData
 import com.sgshs.simple.handprint.data.Overview
 import com.sgshs.simple.handprint.data.PlaceData
 import com.sgshs.simple.handprint.data.RankedPlace
 import com.sgshs.simple.handprint.data.SummaryData
+import com.sgshs.simple.handprint.data.VisitItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -190,6 +192,16 @@ class SummaryLayoutTest {
             Triple("요약(기록 없음)", null) { SummaryContent(Load.Ready(Overview(0, 0, 0, null, null, null)), SummaryKind.MONTH, null, Load.Loading, false, false, {}, {}, {}, {}, none) },
             Triple("장소", "place-list") { PlaceContent(march, Load.Ready(PlaceData("p", longName, null, listOf(20261230, 20261201, 20260909), 123_456 * 3_600_000L)), {}, none) },
             Triple("장소(날 없음)", "place-list") { PlaceContent(march, Load.Ready(PlaceData("p", null, null, emptyList(), 0)), {}, none) },
+            Triple("이름 칸", null) { PlaceContent(march, Load.Ready(PlaceData("p", longName, null, listOf(20261230), 1)), {}, none, startEditing = true) },
+            Triple("이름 칸(이름 없음)", null) { PlaceContent(march, Load.Ready(PlaceData("p", null, "HOME", listOf(20261230), 1)), {}, none, startEditing = true) },
+            Triple("하루(이름)", "day-list") {
+                val t = 1_741_132_800_000L
+                val items = listOf(
+                    VisitItem(t, t + 3_600_000, 540, 540, 20261230, 20261230, 0, "INFERRED_HOME", "p0", longName),
+                    VisitItem(t + 7_200_000, t + 9_000_000, 540, 540, 20261230, 20261230, 0, "UNKNOWN", "p1", null),
+                )
+                DayContent(20261230, Load.Ready(DayData(20261230, items, 3)), true, false, none, none, none, onNamePlace = {})
+            },
             Triple("없는 장소", null) { PlaceContent(march, Load.Ready(null), {}, none) },
             Triple("홈", null) {
                 HomeScreen(Load.Ready(overview), none, none, none, none, none, none)
@@ -202,6 +214,9 @@ class SummaryLayoutTest {
             "요약(달)" to listOf("한 달 보기", "한 해 보기", "전체 기간 보기", "이전 달", "다음 달", "1. 집(추정)", "3. $longName"),
             "요약(해)" to listOf("이전 해", "다음 해", "12월", "3. $longName"),
             "장소" to listOf("2026년 9월 9일", "이전 화면으로"),
+            "이름 칸" to listOf("저장", "취소"),
+            "이름 칸(이름 없음)" to listOf("저장", "취소"),
+            "하루(이름)" to listOf("이름 고치기", "이름 붙이기"),
             "없는 장소" to listOf("돌아가기"),
             "홈" to listOf("날짜별로 보기", "요약 보기"),
             "달력" to listOf("이 달 요약"),

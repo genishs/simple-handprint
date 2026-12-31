@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.core.id.UuidV7
 import com.sgshs.simple.handprint.core.summary.SummaryPeriod
+import com.sgshs.simple.handprint.data.RenameResult
 import com.sgshs.simple.handprint.data.ActivityEntity
 import com.sgshs.simple.handprint.data.PathPointEntity
 import com.sgshs.simple.handprint.data.PlaceEntity
@@ -287,7 +288,7 @@ class ScreenPerfDeviceTest {
         when {
             !open -> Button(onClick = { open = true }, modifier = Modifier.testTag("perf-open")) { Text("open") }
             shown == null -> SummaryScreen(repo, timeline, 0, null, onOpenPlace = { key, period -> place = key to period }, onBack = { open = false })
-            else -> PlaceScreen(repo, 0, shown.first, shown.second, onOpenDay = {}, onBack = { place = null })
+            else -> PlaceScreen(repo, 0, shown.first, shown.second, onOpenDay = {}, onBack = { place = null }, onRename = { RenameResult.UNCHANGED })
         }
     }
 

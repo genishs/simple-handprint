@@ -22,6 +22,8 @@ import com.sgshs.simple.handprint.core.id.UuidV7
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
 import com.sgshs.simple.handprint.data.DataWiper
 import com.sgshs.simple.handprint.data.MetaStore
+import com.sgshs.simple.handprint.data.RenameResult
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -433,6 +435,58 @@ class ImportEntryBackupTest {
         assertTrue("도는 백업의 대상은 그대로", docs.bytes(uri) != null)
         docs.hang!!.countDown()
         assertTrue((awaitEnded() as ImportEnd.BackupEnded).result is BackupResult.Completed)
+    }
+
+    // ---- 장소 이름 ----
+
+    @Test
+    fun aNameIsNotSavedWhileOtherWorkRunsAndNothingStartsWhileANameIsSaved() {
+        import(timeline)
+        var called = 0
+        fun refused(what: String) = runBlocking {
+            assertEquals(what, RenameResult.BUSY, entry.rename { called++; RenameResult.SAVED }.await())
+        }
+        val uri = docs.createFile()
+        docs.hang = gate()
+        assertTrue(entry.startBackup(uri))
+        refused("백업 중")
+        entry.cancel()
+        entry.leave()
+        refused("취소하는 중")
+        docs.hang!!.countDown()
+        await("백업 끝") { state is ImportUiState.Ended || state is ImportUiState.Idle }
+        entry.dismiss()
+        docs.hang = null
+        assertEquals("다른 일이 도는 중에는 저장을 부르지 않는다", 0, called)
+
+        val before = changed.get()
+        val hold = gate()
+        val saving = entry.rename { hold.await(20, TimeUnit.SECONDS); RenameResult.SAVED }
+        assertEverythingIsRefused("이름 저장 중")
+        runBlocking { assertEquals(RenameResult.BUSY, entry.rename { called++; RenameResult.SAVED }.await()) }
+        assertEquals(ImportUiState.Idle, state)
+        hold.countDown()
+        runBlocking { assertEquals(RenameResult.SAVED, saving.await()) }
+        assertEquals("저장했으면 화면이 다시 읽는다", before + 1, changed.get())
+        runBlocking {
+            assertEquals(RenameResult.UNCHANGED, entry.rename { RenameResult.UNCHANGED }.await())
+            assertEquals(RenameResult.FAILED, entry.rename { throw IllegalStateException("synthetic") }.await())
+        }
+        assertEquals("바뀐 것이 없으면 알리지 않는다", before + 1, changed.get())
+        assertTrue("실패한 뒤에도 입구가 풀린다", entry.prepareBackup())
+        entry.leaveBackupReady()
+
+        // 「열기」를 기다리는 동안에는 저장할 수 있고, 저장이 끝나기 전의 「열기」는 시작하지 않는다.
+        assertTrue(entry.propose(BytesSource(timeline2)))
+        await("확인") { state is ImportUiState.Confirm }
+        val held = gate()
+        val again = entry.rename { held.await(20, TimeUnit.SECONDS); RenameResult.UNCHANGED }
+        entry.confirm()
+        assertTrue("저장 중에는 열지 않는다: $state", state is ImportUiState.Confirm)
+        held.countDown()
+        runBlocking { assertEquals(RenameResult.UNCHANGED, again.await()) }
+        entry.confirm()
+        assertTrue(awaitEnded() is ImportEnd.Done)
     }
 
     // ---- 겹치지 않는다 ----

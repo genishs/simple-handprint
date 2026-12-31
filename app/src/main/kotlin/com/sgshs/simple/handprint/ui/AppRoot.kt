@@ -17,6 +17,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.backup.LastBackup
+import com.sgshs.simple.handprint.core.summary.SummaryPeriod
+import com.sgshs.simple.handprint.data.renamePlace
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.isAway
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +34,11 @@ internal object Routes {
     /** 요약. `month`(`yyyyMM`)는 처음 보일 달이고, 0 이면 마지막 기록이 있는 달이다. */
     const val SUMMARY = "summary?month={month}"
 
-    /** 장소. `key` 는 앱이 붙인 번호(`place.id`), `period` 는 기간의 수([code])다. 좌표와 구글의 장소 ID 는 주소에 넣지 않는다. */
-    const val PLACE = "place/{key}?period={period}"
+    /**
+     * 장소. `key` 는 앱이 붙인 번호(`place.id`), `period` 는 기간의 수([code]), `edit` 는 이름 칸부터 여는지다.
+     * 좌표, 구글의 장소 ID, 붙인 이름은 주소에 넣지 않는다.
+     */
+    const val PLACE = "place/{key}?period={period}&edit={edit}"
     const val SETTINGS = "settings"
 
     /** 내보내기 안내(구글 타임라인에서 파일을 내보내는 법). 홈의 링크·빈 홈의 버튼에서 온다. */
@@ -57,7 +62,8 @@ internal object Routes {
 
     fun summary(month: Int = 0) = "summary?month=$month"
 
-    fun place(key: String, periodCode: Int) = "place/${Uri.encode(key)}?period=$periodCode"
+    fun place(key: String, periodCode: Int, edit: Boolean = false) =
+        "place/${Uri.encode(key)}?period=$periodCode" + if (edit) "&edit=true" else ""
 }
 
 /**
@@ -131,15 +137,23 @@ fun AppRoot(
         }
         composable(
             Routes.PLACE,
-            arguments = listOf(navArgument("key") { type = NavType.StringType }, navArgument("period") { type = NavType.IntType; defaultValue = 0 }),
+            arguments = listOf(
+                navArgument("key") { type = NavType.StringType },
+                navArgument("period") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("edit") { type = NavType.BoolType; defaultValue = false },
+            ),
         ) { backStack ->
+            val placeKey = backStack.arguments?.getString("key").orEmpty()
             PlaceScreen(
                 repo = app.summaries,
                 dataVersion = dataVersion,
-                placeKey = backStack.arguments?.getString("key").orEmpty(),
+                placeKey = placeKey,
                 period = periodOfCode(backStack.arguments?.getInt("period") ?: 0),
                 onOpenDay = { nav.navigate(Routes.day(it)) },
                 onBack = { nav.popBackStack() },
+                // 저장은 「한 번에 하나」를 지나 IO 에서 돈다.
+                onRename = { name -> entry.rename { app.database.renamePlace(placeKey, name) }.await() },
+                startEditing = backStack.arguments?.getBoolean("edit") ?: false,
             )
         }
         composable(Routes.DAY, arguments = listOf(navArgument("date") { type = NavType.IntType })) { backStack ->
@@ -151,6 +165,7 @@ fun AppRoot(
                 map = app.mapEnv,
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenTerrainCredits = { nav.navigate(Routes.LICENSES) },
+                onNamePlace = { key -> nav.navigate(Routes.place(key, SummaryPeriod.All.code(), edit = true)) },
             )
         }
         composable(Routes.HISTORY) { HistoryScreen(repo = app.timeline, dataVersion = dataVersion, onBack = { nav.popBackStack() }) }

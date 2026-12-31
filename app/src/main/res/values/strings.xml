@@ -52,7 +52,7 @@
     <!-- 홈·설정의 백업 상태 한 줄(0.2 T6). 날짜는 폰의 언어를 따르고, 올해가 아니면 연도도 붙는다. -->
     <string name="backup_status_never">백업한 파일이 없습니다. 폰을 잃어버리면 기록도 사라집니다.</string>
     <string name="backup_status_latest">마지막 백업: %1$s</string>
-    <string name="backup_status_new">마지막 백업(%1$s) 뒤에 새 기록이 있습니다.</string>
+    <string name="backup_status_new">마지막 백업(%1$s) 뒤에 바뀐 내용이 있습니다.</string>
 
     <!-- 외부 앱이 보낸 파일 확인(T8) -->
     <string name="confirm_title">이 파일을 열까요?</string>
@@ -187,7 +187,7 @@
     <string name="about_key_map">지도를 켜면, 지도로 본 지역(타일 번호)과 접속 주소(IP), 앱 이름·버전·소스 주소가 OpenStreetMap 과 AWS 에 전달됩니다. 설정에서 끌 수 있습니다.</string>
     <string name="about_key_delete">지우려면 맨 아래 「전부 지우기」를 누르거나 앱을 지웁니다.</string>
     <string name="about_data_title">저장과 통신</string>
-    <string name="about_data_body">• 가져온 방문·이동·경로(시각, 좌표, 장소 ID 등), 가져오기 기록, 원본 파일의 사본(최근 3개까지), 이 앱에 저장해 두고 아직 가져오지 않은 파일, 받아 둔 지도 그림, 앱 설정이 이 폰 안에 저장됩니다.\n• 암호를 걸지 않고 저장합니다(사용자가 직접 열어 볼 수 있어야 해서입니다). 잠금이 풀린 이 폰에서 앱을 여는 사람은 볼 수 있습니다.\n• 앱이 스스로 어디로 보내지 않습니다. 백업 파일은 직접 고른 곳에만 저장합니다.\n• 안드로이드의 자동 백업과 기기 간 이전에서 이 앱의 데이터는 빠집니다.\n• 위치 권한을 요청하지 않습니다. 사용자가 직접 고르거나 보낸 파일만 읽습니다.\n• 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.\n• 앱이 하는 통신은 하루 화면의 지도 그림 받기뿐입니다. 처음 지도를 띄우기 전에 무엇이 어디로 가는지 알려 드립니다. 처리방침과 설문은 누를 때 브라우저가 엽니다.</string>
+    <string name="about_data_body">• 가져온 방문·이동·경로(시각, 좌표, 장소 ID 등), 붙인 장소 이름, 가져오기 기록, 원본 파일의 사본(최근 3개까지), 이 앱에 저장해 두고 아직 가져오지 않은 파일, 받아 둔 지도 그림, 앱 설정이 이 폰 안에 저장됩니다.\n• 암호를 걸지 않고 저장합니다(사용자가 직접 열어 볼 수 있어야 해서입니다). 잠금이 풀린 이 폰에서 앱을 여는 사람은 볼 수 있습니다.\n• 앱이 스스로 어디로 보내지 않습니다. 백업 파일은 직접 고른 곳에만 저장합니다.\n• 안드로이드의 자동 백업과 기기 간 이전에서 이 앱의 데이터는 빠집니다.\n• 위치 권한을 요청하지 않습니다. 사용자가 직접 고르거나 보낸 파일만 읽습니다.\n• 개발자는 서버를 운영하지 않아 기록을 받거나 볼 수 없습니다.\n• 앱이 하는 통신은 하루 화면의 지도 그림 받기뿐입니다. 처음 지도를 띄우기 전에 무엇이 어디로 가는지 알려 드립니다. 처리방침과 설문은 누를 때 브라우저가 엽니다.</string>
     <!-- 지도(T9). 두 제공자와 그곳에 가는 것은 README 「데이터 처리 방식」과 같은 내용이다. -->
     <string name="about_map_title">지도</string>
     <string name="about_map_body">• 하루 화면의 지도 그림은 두 곳에서 받아 옵니다. 배경은 OpenStreetMap 의 지도 서버(그림을 대신 나눠 주는 중계 서버 포함), 땅의 높낮이는 AWS 에 있는 Mapzen 지형 자료입니다.\n• 이때 지도로 본 지역(타일 번호), 접속 주소(IP), 앱 이름·버전과 소스 주소(simple-handprint, https://github.com/genishs/simple-handprint)가 그 두 곳에 전달됩니다. 크게 확대하면 본 범위가 한 변 100여 미터까지 좁아지고, 두 곳의 서버는 대한민국 밖에 있을 수 있습니다. 좌표·장소 ID·기록 내용은 보내지 않습니다.\n• 지도 그림은 앱 속 웹 화면이 아니라 앱이 직접 받습니다. 그래서 그 두 곳에는 앱이 정한 정보(앱 이름·버전·소스 주소와 받을 그림 형식)만 가고, 사이트가 사용자를 알아보려고 남기는 표식·폰의 언어·폰 기종은 가지 않습니다.\n• 지도를 그리는 도구(CesiumJS)는 앱 안에 들어 있어 따로 받아 오지 않고, Cesium 의 인터넷 서비스(Cesium ion)는 쓰지 않습니다.\n• 설정에서 지도를 끄면 지도 때문에 하는 통신은 없습니다.</string>
@@ -203,12 +203,12 @@
     <string name="about_license_item">%1$s — %2$s</string>
     <string name="about_wipe_title">기기 안 데이터 전부 지우기</string>
     <string name="about_delete_title">지우는 법</string>
-    <string name="about_delete_body">• 「기기 안 데이터 전부 지우기」는 가져온 기록(방문·이동·경로), 가져오기 기록, 원본 사본, 받아 두고 가져오지 않은 파일, 받아 둔 지도 그림을 지웁니다. 설정(지도 표시)은 그대로 둡니다.\n• 앱을 지우면 앱 안의 것이 모두 지워집니다.\n• 구글 타임라인, 직접 내보낸 파일, 저장해 둔 백업 파일은 지워지지 않습니다. 저장한 곳에서 따로 지워 주세요.</string>
-    <string name="about_wipe_desc">이 폰의 기록과 받아 둔 지도를 모두 지웁니다. 구글 타임라인과 직접 저장한 파일은 그대로입니다.</string>
+    <string name="about_delete_body">• 「기기 안 데이터 전부 지우기」는 가져온 기록(방문·이동·경로), 붙인 장소 이름, 가져오기 기록, 원본 사본, 받아 두고 가져오지 않은 파일, 받아 둔 지도 그림을 지웁니다. 설정(지도 표시)은 그대로 둡니다.\n• 앱을 지우면 앱 안의 것이 모두 지워집니다.\n• 구글 타임라인, 직접 내보낸 파일, 저장해 둔 백업 파일은 지워지지 않습니다. 저장한 곳에서 따로 지워 주세요.</string>
+    <string name="about_wipe_desc">이 폰의 기록, 붙인 이름, 받아 둔 지도를 모두 지웁니다. 구글 타임라인과 직접 저장한 파일은 그대로입니다.</string>
     <string name="about_wipe_button">기기 안 데이터 전부 지우기</string>
     <string name="about_wipe_busy">다른 작업이 끝난 뒤에 지울 수 있습니다.</string>
     <string name="wipe_confirm1_title">기기 안 데이터를 전부 지울까요?</string>
-    <string name="wipe_confirm1_body">가져온 기록, 원본 사본, 받아 둔 지도 그림이 모두 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
+    <string name="wipe_confirm1_body">가져온 기록, 붙인 이름, 원본 사본, 받아 둔 지도 그림이 모두 이 폰에서 사라집니다. 이 앱 안에서는 되돌릴 수 없습니다.</string>
     <!-- 백업한 적이 없거나 마지막 백업 뒤에 새 기록이 있을 때 두 확인창의 맨 위에 두는 줄(0.2 T6). 낮은 화면·큰 글자에서도 먼저 보여야 해서 짧게 둔다. -->
     <string name="wipe_confirm1_unbacked">백업하지 않은 기록이 있습니다. 구글에서 지워진 것은 되찾지 못합니다.</string>
     <string name="wipe_confirm2_unbacked">백업하지 않은 기록이 있습니다.</string>
@@ -334,7 +334,7 @@
     <string name="what_more_private">다른 앱은 이 앱의 기록을 볼 수 없습니다.</string>
     <string name="what_more_originals">가져온 파일의 원본도 최근 3개까지 압축해 함께 둡니다.</string>
     <string name="what_more_uninstall">앱을 지우면 앱 안의 기록도 지워집니다. 지우기 전에 백업 파일을 열어 확인하세요.</string>
-    <string name="what_more_backup_contents">백업 파일에는 기록만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.</string>
+    <string name="what_more_backup_contents">백업 파일에는 기록과 붙인 이름만 담깁니다. 지도 설정과 가져온 원본 파일의 사본은 담기지 않습니다.</string>
     <string name="what_more_drive">내 구글 드라이브에 자동으로 백업하는 기능도 넣을 예정입니다. 직접 연결했을 때만 동작하고, 이 앱이 만든 파일만 다룹니다.</string>
     <string name="what_more_photo">사진은 어디에서 어느 쪽을 바라보고 찍었는지까지 3D 지도에 남기는 것이 목표입니다.</string>
     <!-- 백업 파일 만들기·확인·되살리기(0.2 T5). 글은 docs/tech/0.2-plan.md 「화면과 문구」의 표다. 바꾸면 그 표도 함께 고친다. -->
@@ -375,6 +375,12 @@
     <plurals name="preview_only_on_phone">
         <item quantity="other">이 폰에만 있는 기록이 %1$s건 있습니다. 백업을 새로 만드세요.</item>
     </plurals>
+    <plurals name="preview_names_to_fill">
+        <item quantity="other">이름이 없는 장소 %1$s곳에 파일의 이름을 채웁니다. 이미 붙인 이름은 바뀌지 않습니다.</item>
+    </plurals>
+    <plurals name="preview_names_not_in_file">
+        <item quantity="other">이 파일에 없는 장소 이름이 %1$s개 있습니다. 백업을 새로 만드세요.</item>
+    </plurals>
     <plurals name="preview_changed">
         <item quantity="other">이 백업을 만든 뒤에 바뀐 기록이 %1$s건 있습니다. 백업을 새로 만드세요.</item>
     </plurals>
@@ -385,6 +391,9 @@
     <string name="restore_running">기록을 되살리고 있습니다.</string>
     <string name="restore_done_title">되살렸습니다</string>
     <string name="restore_done_body">더한 기록: 방문 %1$s · 이동 %2$s · 경로 점 %3$s</string>
+    <plurals name="restore_done_names">
+        <item quantity="other">장소 %1$s곳에 이름을 채웠습니다.</item>
+    </plurals>
     <string name="restore_failed_title">되살리지 못했습니다</string>
     <string name="restore_cancelled_title">되살리기를 취소했습니다</string>
     <string name="restore_cancelled_body">기록은 바뀌지 않았습니다.</string>
@@ -456,4 +465,19 @@
     <string name="place_no_days">이 기간에는 간 날이 없습니다.</string>
     <string name="place_missing">이 장소를 찾을 수 없습니다. 기록이 바뀌었을 수 있습니다.</string>
     <string name="place_go_back">돌아가기</string>
+
+    <!-- 장소에 이름 붙이기(0.3 T4). 이름은 폰과 백업 파일 안에만 있다. -->
+    <string name="place_name_add">이름 붙이기</string>
+    <string name="place_name_edit">이름 고치기</string>
+    <string name="place_name_label">장소 이름</string>
+    <string name="place_name_count">%1$d/%2$d자</string>
+    <string name="place_name_help">비우고 저장하면 이름이 지워집니다.</string>
+    <string name="place_name_save">저장</string>
+    <string name="place_name_cancel">취소</string>
+    <string name="place_name_busy">다른 작업이 끝난 뒤에 저장할 수 있습니다.</string>
+    <string name="place_name_failed">이름을 저장하지 못했습니다. 다시 해 보세요.</string>
+    <string name="day_visit_plain">방문</string>
+    <!-- 화면 읽기용: 앞의 것은 방문 시각, 뒤의 것은 붙인 이름이다. -->
+    <string name="day_name_add_desc">%1$s에 방문한 곳에 이름 붙이기</string>
+    <string name="day_name_edit_desc">%1$s 이름 고치기</string>
 </resources>

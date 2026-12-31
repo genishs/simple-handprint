@@ -168,7 +168,7 @@ internal fun RestoringContent(progress: RestoreProgress, cancelling: Boolean, on
 }
 
 /**
- * 미리 보기: **이 파일이 무엇인가 → 무엇이 더해지나 → 되살리기**. 더할 것이 없으면 단추를 숨기고, 「모두 있습니다」 또는
+ * 미리 보기: **이 파일이 무엇인가 → 무엇이 더해지나 → 되살리기**. 되살릴 것(더할 기록·채울 이름)이 없으면 단추를 숨기고, 「모두 있습니다」 또는
  * 「폰에만 있는 기록·바뀐 기록」 문장이 주인공이 된다(앱을 지우기 전에 확인하는 사람이 보는 화면이다).
  */
 @Composable
@@ -188,22 +188,31 @@ internal fun PreviewContent(preview: RestorePreview, onRestore: () -> Unit, onCl
     val comparison = preview.comparison
     val toAdd = preview.toAdd.total
     if (toAdd > 0) Text(res.plural(R.plurals.preview_to_add, toAdd, count(toAdd)), style = MaterialTheme.typography.titleMedium)
-    // 더할 것이 없으면 견준 결과가 이 화면의 답이다: 크게, 표시와 함께 보인다.
-    val verdictStyle = if (toAdd > 0) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge
+    val toFill = preview.namesToFill
+    if (toFill > 0) {
+        Text(res.plural(R.plurals.preview_names_to_fill, toFill, count(toFill)), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("preview-names-fill"))
+    }
+    // 되살릴 것이 없으면 견준 결과가 이 화면의 답이다: 크게, 표시와 함께 보인다.
+    val verdictStyle = if (preview.canRestore) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge
     if (comparison != null) {
         if (comparison.allPhoneRecordsInFile) {
-            if (toAdd > 0) Text(stringResource(R.string.preview_all_in_file), style = verdictStyle)
-            else MarkedLine(Mark.DONE, stringResource(R.string.preview_all_in_file), verdictStyle)
+            // 채울 이름이 있으면 폰과 파일의 이름이 다른 것이라 「모두 있습니다」를 말하지 않는다.
+            if (toFill == 0L) {
+                if (toAdd > 0) Text(stringResource(R.string.preview_all_in_file), style = verdictStyle)
+                else MarkedLine(Mark.DONE, stringResource(R.string.preview_all_in_file), verdictStyle)
+            }
         } else {
             val onlyOnPhone = comparison.onlyOnPhone.total
             if (onlyOnPhone > 0) MarkedLine(Mark.PROBLEM, res.plural(R.plurals.preview_only_on_phone, onlyOnPhone, count(onlyOnPhone)), verdictStyle)
             val changed = comparison.changedOnPhone
             if (changed > 0) MarkedLine(Mark.PROBLEM, res.plural(R.plurals.preview_changed, changed, count(changed)), verdictStyle)
+            val names = comparison.namesNotInFile
+            if (names > 0) MarkedLine(Mark.PROBLEM, res.plural(R.plurals.preview_names_not_in_file, names, count(names)), verdictStyle)
         }
     } else if (toAdd == 0L) {
         Text(stringResource(R.string.preview_nothing), style = verdictStyle)
     }
-    if (toAdd > 0) PrimaryButton(R.string.preview_restore, onRestore)
+    if (preview.canRestore) PrimaryButton(R.string.preview_restore, onRestore)
     SecondaryButton(R.string.import_close, onClose)
 }
 
@@ -245,8 +254,13 @@ private fun LeftoverLines(mayHaveLeftover: Boolean, overwroteExisting: Boolean) 
 @Composable
 internal fun RestoredContent(result: RestoreResult, onOpenCalendar: () -> Unit) {
     val added = result.added
+    val filled = result.namesFilled
     StatusMark(Mark.DONE)
-    Notice(stringResource(R.string.restore_done_body, count(added.visits), count(added.activities), count(added.pathPoints)))
+    // 이름만 채웠으면 0건짜리 줄은 두지 않는다.
+    if (added.total > 0 || filled == 0L) {
+        Notice(stringResource(R.string.restore_done_body, count(added.visits), count(added.activities), count(added.pathPoints)))
+    }
+    if (filled > 0) Notice(LocalContext.current.resources.plural(R.plurals.restore_done_names, filled, count(filled)))
     if (added.total > 0) PrimaryButton(R.string.result_open_calendar, onOpenCalendar)
 }
 

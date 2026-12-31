@@ -56,7 +56,7 @@ internal class RestoreHooks(
  * discard(preview) → 사본을 지움(이력 없음)
  * ```
  *
- * - **이 폰에 없는 기록만 더한다.** 이미 있는 행은 읽기만 한다. 경로 점의 `offsetMin`·`localDate` 만은 다른 값에서 계산한 것이라,
+ * - **이 폰에 없는 기록만 더한다.** 이미 있는 행은 읽기만 한다. 폰의 장소의 **빈 이름**은 파일의 것으로 채운다. 경로 점의 `offsetMin`·`localDate` 만은 다른 값에서 계산한 것이라,
  *   파일이 새 방문·이동을 더하면 그 시각의 점이 규칙대로 다시 계산된다(decisions.md 7절).
  * - 한 번에 하나만 돈다([check]·[restore] 가 이미 도는 중이면 [IllegalStateException]). 가져오기·지우기와 겹치지 않게 하는 것은 입구(T5)의 몫이다.
  * - 사본은 `workDir/restore-*` 이고 [restore]·[discard]·실패·취소 뒤에 남지 않는다. 프로세스가 죽어 남은 것은 [purgeLeftovers].
@@ -250,6 +250,7 @@ class RestoreRunner internal constructor(
             file = file,
             sourceName = name,
             recordsBytes = manifest.recordsBytes,
+            namesToFill = walk.namesFilled(),
         )
     }
 
@@ -286,7 +287,7 @@ class RestoreRunner internal constructor(
     /** 트랜잭션 안. 여기서 빠져나가는 길은 확정 아니면 전부 되돌리기다. */
     private fun apply(preview: RestorePreview, startedAt: Long, size: Long, job: RestoreJob<RestoreOutcome>): RestoreResult {
         val checkCancelled = { if (job.isCancelRequested) throw BackupCancelledException() }
-        val walk = RestoreWalk(db, apply = true, onBatch = hooks.inSink)
+        val walk = RestoreWalk(db, apply = true, clock = clock, onBatch = hooks.inSink)
         val manifest = BackupReader(batchSize, maxBytes).read(
             preview.file,
             walk,
@@ -310,7 +311,8 @@ class RestoreRunner internal constructor(
         val added = walk.added()
         val there = walk.alreadyThere()
         val complete = walk.comparison().allPhoneRecordsInFile
-        noteLastBackup(manifest.createdAtUtcMs, now, complete, added)
+        val namesFilled = walk.namesFilled()
+        noteLastBackup(manifest.createdAtUtcMs, now, complete, grew = added.total > 0 || namesFilled > 0)
 
         // 파일의 가져오기 이력을 넣은 **뒤에** 쓴다(rowid 가 뒤라야 다시 내보낼 때 경로 점의 가져오기 번호가 밀리지 않는다).
         db.importRecordDao().insert(
@@ -324,24 +326,24 @@ class RestoreRunner internal constructor(
         hooks.beforeCommit()
         // 취소를 마지막으로 보는 곳. 이 뒤에는 확정된다.
         checkCancelled()
-        return RestoreResult(added, there, complete)
+        return RestoreResult(added, there, complete, namesFilled)
     }
 
     /**
      * 되살린 뒤의 「마지막 백업」(트랜잭션 안).
-     * - 폰에만 있는 기록도 값이 다른 기록도 없고([complete]) 파일이 알던 마지막 백업보다 오래되지 않았으면 **이 파일이 곧 이 폰의 백업**이다.
+     * - 폰에만 있는 기록도 값이 다른 기록도 파일에 없는 이름도 없고([complete]) 파일이 알던 마지막 백업보다 오래되지 않았으면 **이 파일이 곧 이 폰의 백업**이다.
      *   시계가 빠른 폰에서 만든 파일이 「앞날의 백업」이 되지 않게 파일의 날짜는 지금을 넘기지 않는다.
      *   날짜를 견주는 것은 어느 파일을 마지막 백업이라 부를지만 정한다: 시계가 틀려도 빠진 기록이 있는데 「최신」이 되지는 않는다.
-     * - 그렇지 않은데 기록이 늘었으면, 마지막 백업 파일에는 늘어난 기록이 없다. 그 표시를 남긴다(새 백업을 만들면 지워진다).
+     * - 그렇지 않은데 기록이 늘었거나 이름이 채워졌으면([grew]), 마지막 백업 파일에는 그것이 없을 수 있다. 그 표시를 남긴다(새 백업을 만들면 지워진다).
      * - 늘어난 것이 없으면 아무것도 바꾸지 않는다.
      */
-    private fun noteLastBackup(createdAtUtcMs: Long, now: Long, complete: Boolean, added: RecordCounts) {
+    private fun noteLastBackup(createdAtUtcMs: Long, now: Long, complete: Boolean, grew: Boolean) {
         val meta = MetaStore(db)
         val made = minOf(createdAtUtcMs, now)
         val known = meta.lastBackupAt()
         if (complete && (known == null || made >= known)) {
             meta.noteBackupHoldsAll(made)
-        } else if (added.total > 0) {
+        } else if (grew) {
             meta.noteRecordsChanged()
         }
     }
