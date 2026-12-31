@@ -86,9 +86,11 @@ fun HomeScreen(
             }
             // 「백업 파일에서 되살리기」는 같은 파일 고르기를 연다(어느 파일인지는 내용으로 가른다).
             OutlinedButton(onClick = onRestoreBackup, modifier = Modifier.fillMaxWidth().testTag("home-restore")) { Text(stringResource(R.string.restore_title)) }
-            // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길(기록이 비었을 때는 위 카드에도 같은 길이 있다).
-            TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
-                Text(stringResource(R.string.home_export_guide_link))
+            // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길. 기록이 비었으면 위 카드에 같은 길이 있어 여기서는 숨긴다.
+            if (!(overview is Load.Ready && overview.value.isEmpty)) {
+                TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
+                    Text(stringResource(R.string.home_export_guide_link))
+                }
             }
             OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_calendar)) }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_history)) }

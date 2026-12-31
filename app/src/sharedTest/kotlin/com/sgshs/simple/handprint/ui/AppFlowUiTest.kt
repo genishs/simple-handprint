@@ -1,6 +1,7 @@
 package com.sgshs.simple.handprint.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -187,17 +188,22 @@ class AppFlowUiTest {
     fun theExportGuideOpensFromTheHomeLinkAndFromTheEmptyHomeAndBackReturnsHome() {
         rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
         waitForText(s(R.string.home_empty))
-        // 입구 1: 가져오기 아래의 링크
-        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
+        // 빈 홈의 입구는 카드의 버튼 하나뿐이다(아래 링크는 숨긴다)
+        rule.onAllNodesWithTag("home-export-guide").assertCountEquals(0)
+        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
         waitForText(s(R.string.guide_title))
         rule.onNodeWithText(s(R.string.guide_intro)).assertIsDisplayed()
         back()
         waitForText(s(R.string.home_empty))
-        // 입구 2: 기록이 없는 첫 화면의 버튼
-        rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
+        // 기록이 생기면 가져오기 아래의 링크로 간다
+        assertTrue(app.importEntry.submit(BytesSource(synthBytes(SyntheticConfig(days = 3)).first)))
+        waitForText(s(R.string.result_title_done))
+        rule.onNodeWithText(s(R.string.import_ok)).performScrollTo().performClick()
+        waitForText(s(R.string.home_summary_title))
+        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
         waitForText(s(R.string.guide_title))
         back()
-        waitForText(s(R.string.home_empty))
+        waitForText(s(R.string.home_summary_title))
     }
 
     @Test

@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -18,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +67,7 @@ fun ImportFlowScreen(
         is ImportUiState.Ended -> when (val end = state.end) {
             is ImportEnd.Done -> stringResource(R.string.result_title_done)
             is ImportEnd.Wiped -> stringResource(if (end.report.clean) R.string.wipe_done_title else R.string.wipe_left_title)
+            ImportEnd.Cancelled -> stringResource(R.string.result_title_cancelled)
             is ImportEnd.BackupEnded -> stringResource(
                 when (end.result) {
                     is BackupResult.Completed -> R.string.backup_done_title
@@ -218,7 +219,7 @@ private fun problemText(end: ImportEnd): String = when (end) {
 }
 
 /**
- * 잘 끝난 결과: 기간, 새로/갱신/변화 없음, 파일 내 중복·키 충돌·건너뜀(0 이 아닐 때만), 「이미 가져온 파일」, 「기간이 줄었다」 주의.
+ * 잘 끝난 결과: 기간, 새로/갱신/변화 없음, 파일 내 중복·키 충돌·건너뜀(0 이 아닐 때만), 「이미 가져온 파일」, 기간이 지난번과 하루 넘게 다를 때의 알림.
  * 값(좌표·장소 ID)은 없다 — 건수와 기간뿐이다.
  */
 @Composable
@@ -233,11 +234,12 @@ fun DoneContent(summary: ImportDoneSummary) {
     if (summary.alreadyImported) {
         Text(stringResource(R.string.import_already), style = MaterialTheme.typography.bodyMedium)
     }
-    if (summary.periodShrank) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer), modifier = Modifier.fillMaxWidth()) {
+    // 사실만 알린다. 잘못된 일이 아니라서 오류 색을 쓰지 않는다.
+    if (summary.startsLater || summary.endsEarlier) {
+        Card(modifier = Modifier.fillMaxWidth().testTag("result-period-note")) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.result_shrunk_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.result_shrunk_body))
+                if (summary.startsLater) Text(stringResource(R.string.result_starts_later))
+                if (summary.endsEarlier) Text(stringResource(R.string.result_ends_earlier))
                 summary.previousRange?.let { Text(periodLabel(context, it, R.string.result_shrunk_previous)) }
             }
         }

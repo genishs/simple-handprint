@@ -60,18 +60,28 @@ data class ImportDoneSummary(
     val elapsedMs: Long,
 ) {
     /**
-     * **지난번보다 기간이 줄었는가**(0.1-plan.md T8, 인수 기준 3). 이번 파일이 지난번 가져온 기간의 앞이나 뒤를 덮지 못하면 참이다.
-     * 구글이 오래된 기록을 지운 뒤에 내보낸 파일일 수 있다는 뜻이다 — 이 앱의 기록은 지우지 않으므로 기존 기록은 그대로다(decisions.md 6절 규칙 3).
-     * 이번 파일에 가져올 구간이 없었는데 지난번 기록이 있으면(기간이 아예 없음) 줄었다고 본다. 처음 가져오는 것이면 거짓이다.
+     * **이번 파일이 지난번 파일보다 하루 넘게 늦게 시작하는가**(0.2-plan.md T7 b). 구글이 오래된 기록을 지운 뒤에 내보냈으면 이렇게 된다 —
+     * 이 앱의 기록은 지우지 않으므로 앞부분은 그대로다(decisions.md 6절 규칙 3). 처음 가져오거나 이번 파일에 구간이 없으면(화면이 따로 말한다) 거짓이다.
      */
-    val periodShrank: Boolean
+    val startsLater: Boolean
         get() {
             val prev = previousRange ?: return false
-            val now = range ?: return true
-            return now.startUtcMs > prev.startUtcMs || now.endUtcMs < prev.endUtcMs
+            val now = range ?: return false
+            return now.startUtcMs - prev.startUtcMs > DAY_MS
+        }
+
+    /** **이번 파일이 지난번 파일보다 하루 넘게 이르게 끝나는가.** 예전에 내보낸 파일을 다시 넣었거나 앞쪽만 담은 파일이다(0.1 인수 기준 3). */
+    val endsEarlier: Boolean
+        get() {
+            val prev = previousRange ?: return false
+            val now = range ?: return false
+            return prev.endUtcMs - now.endUtcMs > DAY_MS
         }
 
     companion object {
+        /** 기간의 차이가 이보다 커야 알린다. 다시 내보낸 파일은 앞뒤가 몇 시간씩 달라진다. */
+        private const val DAY_MS = 24L * 60 * 60 * 1000
+
         fun of(r: ImportResult) = ImportDoneSummary(
             counts = ImportCounts.of(r), alreadyImported = r.alreadyImported, range = r.range, previousRange = r.previousRange,
             sizeBytes = r.sizeBytes, elapsedMs = r.elapsedMs,
