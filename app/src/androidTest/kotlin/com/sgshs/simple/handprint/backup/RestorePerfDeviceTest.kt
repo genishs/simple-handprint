@@ -7,7 +7,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.sgshs.simple.handprint.core.backup.BackupActivity
+import com.sgshs.simple.handprint.core.backup.BackupImport
+import com.sgshs.simple.handprint.core.backup.BackupPathPoint
+import com.sgshs.simple.handprint.core.backup.BackupPlace
 import com.sgshs.simple.handprint.core.backup.BackupReader
+import com.sgshs.simple.handprint.core.backup.BackupSink
+import com.sgshs.simple.handprint.core.backup.BackupVisit
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
 import com.sgshs.simple.handprint.core.synthetic.SyntheticExport
 import com.sgshs.simple.handprint.data.AppDatabase
@@ -77,6 +83,53 @@ class RestorePerfDeviceTest {
         }
     }
 
+    /** 받는 쪽에서 보낸 시간을 종류별로 더한다. */
+    private class StageTimer(private val to: BackupSink) : BackupSink {
+        val nanos = LinkedHashMap<String, Long>()
+
+        private fun timed(stage: String, block: () -> Unit) {
+            val started = System.nanoTime()
+            block()
+            nanos[stage] = (nanos[stage] ?: 0L) + (System.nanoTime() - started)
+        }
+
+        override fun onImports(batch: List<BackupImport>) = timed("imports") { to.onImports(batch) }
+        override fun onPlaces(batch: List<BackupPlace>) = timed("places") { to.onPlaces(batch) }
+        override fun onVisits(batch: List<BackupVisit>) = timed("visits") { to.onVisits(batch) }
+        override fun onActivities(batch: List<BackupActivity>) = timed("activities") { to.onActivities(batch) }
+        override fun onPathPoints(batch: List<BackupPathPoint>) = timed("pathPoints") { to.onPathPoints(batch) }
+    }
+
+    /**
+     * 빈 DB 에 되살리기의 큰 일을 같은 순서로 한 번 더 하며 단계를 나눠 잰다: 읽기(파싱·해시), 종류별 삽입, 날짜 계산, 확정, WAL 비우기.
+     * `meta` 와 이력 한 줄은 빼고 잰다(몇 행이다).
+     */
+    private fun measureStages(db: AppDatabase, backup: File) {
+        fun ms(nanos: Long) = nanos / 1_000_000
+        var timer: StageTimer? = null
+        var started = 0L
+        var read = 0L
+        var dated = 0L
+        db.runInTransaction {
+            started = System.nanoTime()
+            val stages = StageTimer(RestoreWalk(db, apply = true)).also { timer = it }
+            BackupReader().read(backup, stages)
+            read = System.nanoTime()
+            db.recalculatePathDates()
+            dated = System.nanoTime()
+        }
+        val committed = System.nanoTime()
+        db.checkpointTruncate()
+        val checkpointed = System.nanoTime()
+        val inSink = timer!!.nanos
+        report("stages.read.ms", ms(read - started - inSink.values.sum()))
+        inSink.forEach { (stage, nanos) -> report("stages.$stage.ms", ms(nanos)) }
+        report("stages.pathDates.ms", ms(dated - read))
+        report("stages.commit.ms", ms(committed - dated))
+        report("stages.checkpoint.ms", ms(checkpointed - committed))
+        report("stages.total.ms", ms(checkpointed - started))
+    }
+
     private fun report(key: String, value: Any) {
         InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply { putString("stream", "perf.$key=$value\n") })
     }
@@ -112,7 +165,7 @@ class RestorePerfDeviceTest {
         BufferedOutputStream(synthetic.outputStream(), 1 shl 16).use { SyntheticExport(SyntheticConfig(seed = 20260101L, targetBytes = sizeMb shl 20)).write(it) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val backup = File(context.cacheDir, "perf.handprint")
-        val names = listOf("perf-source.db", "perf-phone.db")
+        val names = listOf("perf-source.db", "perf-phone.db", "perf-stages.db")
         names.forEach { context.deleteDatabase(it) }
         workDir.deleteRecursively()
 
@@ -155,6 +208,12 @@ class RestorePerfDeviceTest {
             report("workFilesAfter", workDir.list()?.size ?: 0)
             // 검사만(폰 조회 없이)의 시간: 읽기·해시가 차지하는 몫.
             measure("readOnly", names[1]) { BackupReader().read(backup) }
+            val stages = Room.databaseBuilder(context, AppDatabase::class.java, names[2]).build()
+            try {
+                measureStages(stages, backup)
+            } finally {
+                stages.close()
+            }
         } finally {
             source.close()
             phone.close()
