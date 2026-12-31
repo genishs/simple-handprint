@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SimpleHandprint" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- 첫 화면(시스템 것)과 화면을 그리기 전의 바탕색. 앱의 바탕(Material 3 밝은 색 배합의 background)과 같게 둔다. -->
+    <color name="window_background">#FFFEF7FF</color>
+
+    <style name="Theme.SimpleHandprint" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>
