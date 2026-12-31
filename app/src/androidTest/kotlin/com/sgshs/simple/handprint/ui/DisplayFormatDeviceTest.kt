@@ -1,5 +1,6 @@
 package com.sgshs.simple.handprint.ui
 
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,7 +78,9 @@ class DisplayFormatDeviceTest {
         assertEquals("December 3", DisplayFormat.monthDay(20261203, islamic))
         assertEquals("12/3", DisplayFormat.shortDate(20261203, islamic))
         assertEquals("Thu, December 3, 2026", DisplayFormat.dayTitle(20261203, islamic))
-        assertEquals("March 5, 2025 at 09:20", norm(DisplayFormat.deviceDateTime(utc + 20 * 60_000L, islamic, true, java.util.TimeZone.getTimeZone("Asia/Seoul"))))
+        // API 26 의 언어 자료는 날짜와 시각 사이에 「at」 대신 쉼표를 넣는다.
+        val dateTime = if (Build.VERSION.SDK_INT <= 26) "March 5, 2025, 09:20" else "March 5, 2025 at 09:20"
+        assertEquals(dateTime, norm(DisplayFormat.deviceDateTime(utc + 20 * 60_000L, islamic, true, java.util.TimeZone.getTimeZone("Asia/Seoul"))))
 
         val buddhist = Locale.forLanguageTag("ko-KR-u-ca-buddhist")
         assertEquals("2026년 12월 3일", DisplayFormat.fullDate(20261203, buddhist))
@@ -92,8 +95,10 @@ class DisplayFormatDeviceTest {
     fun thaiShowsGregorianYearsNotBuddhistOnes() {
         for (tag in listOf("th-TH", "th-TH-u-ca-buddhist", "th-TH-u-ca-gregory")) {
             val th = Locale.forLanguageTag(tag)
-            assertEquals("$tag 날짜", "3 ธันวาคม 2026", DisplayFormat.fullDate(20261203, th))
-            assertEquals("$tag 달력 제목", "ธันวาคม 2026", DisplayFormat.monthYear(2026, 12, th))
+            // API 26 의 언어 자료는 연도 앞에 서력 표시(ค.ศ.)를 붙인다. 연도는 같은 양력이다.
+            val era = if (Build.VERSION.SDK_INT <= 26) "ค.ศ. " else ""
+            assertEquals("$tag 날짜", "3 ธันวาคม ${era}2026", DisplayFormat.fullDate(20261203, th))
+            assertEquals("$tag 달력 제목", "ธันวาคม ${era}2026", DisplayFormat.monthYear(2026, 12, th))
             assertFalse("$tag 하루 제목에 불기 연도가 없다", DisplayFormat.dayTitle(20261203, th).contains("2569"))
         }
     }
