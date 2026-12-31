@@ -1259,6 +1259,8 @@ class RestoreRunnerTest {
         val name = "wal-" + UUID.randomUUID() + ".db"
         val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
             .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            // 끝난 뒤의 확인을 시험 스레드(메인)에서 읽는다.
+            .allowMainThreadQueries()
             .build()
         try {
             val wal = File(context.getDatabasePath(name).path + "-wal")
@@ -1267,13 +1269,18 @@ class RestoreRunnerTest {
             val preview = preview(file, walRunner(RestoreHooks()))
             var walBeforeLeaving = 0L
             val job = CompletableDeferred<RestoreJob<RestoreOutcome>>()
-            val runner = walRunner(hooks({ runBlocking { job.await() } }, { walBeforeLeaving = maxOf(walBeforeLeaving, wal.length()) }))
+            var walAtRecord = -1L
+            val leaving = hooks({ runBlocking { job.await() } }, { walBeforeLeaving = maxOf(walBeforeLeaving, wal.length()) })
+            val runner = walRunner(
+                RestoreHooks(afterBatch = leaving.afterBatch, beforeCommit = leaving.beforeCommit, beforeFailureRecord = { walAtRecord = wal.length() }),
+            )
             val started = runner.restore(preview)
             job.complete(started)
 
             assertEquals(expected, runBlocking { started.await() })
             assertTrue("빠져나가기 전에 WAL 이 자라 있어야 한다: $walBeforeLeaving", walBeforeLeaving > 1_000_000)
-            assertEquals("WAL", 0L, wal.length())
+            assertEquals("이력을 쓰기 전에 비운다", 0L, walAtRecord)
+            assertEquals("끝난 뒤", 0L, wal.length())
             assertEquals(0L, db.pathPointDao().count())
             assertEquals("이력 한 줄은 남는다", 1L, db.importRecordDao().count())
         } finally {

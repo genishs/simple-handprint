@@ -39,6 +39,8 @@ internal class RestoreHooks(
     val beforePathDates: () -> Unit = {},
     /** 이력까지 쓴 뒤 확정 직전. */
     val beforeCommit: () -> Unit = {},
+    /** 실패·취소로 되돌리고 WAL 을 비운 뒤, 이력 한 줄을 쓰기 직전. */
+    val beforeFailureRecord: () -> Unit = {},
 )
 
 /**
@@ -264,6 +266,7 @@ class RestoreRunner internal constructor(
             val error = errorOf(t)
             // 되돌려도 WAL 은 자란 크기 그대로 남는다(공간이 모자라 실패했으면 남은 자리를 쥔다). 먼저 비우고 이력을 쓴 뒤, 이력 몫도 비운다.
             checkpointQuietly()
+            hooks.beforeFailureRecord()
             writeRecord(if (error == null) ImportStatus.CANCELLED else ImportStatus.FAILED, startedAt, preview, size)
             checkpointQuietly()
             notifyChanged()
