@@ -77,7 +77,7 @@ internal class TableSnapshot(
 
 internal fun AppDatabase.snapshot() = TableSnapshot(placeDao().all(), visitDao().all(), activityDao().all(), pathPointDao().all())
 
-/** 메모리 DB 와 임시 폴더, 앱 범위 대신 쓰는 코루틴 범위를 묶은 시험 환경. */
+/** 메모리 DB(또는 [dbName] 의 파일 DB)와 임시 폴더, 앱 범위 대신 쓰는 코루틴 범위를 묶은 시험 환경. */
 internal class ImportEnv(
     context: Context,
     keep: Int = OriginalCopies.DEFAULT_KEEP,
@@ -86,8 +86,11 @@ internal class ImportEnv(
     maxBytes: Long = ImportLimits.MAX_BYTES,
     recoverHook: () -> Unit = {},
     beforePathDatesHook: () -> Unit = {},
+    private val dbName: String? = null,
 ) {
-    val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
+    private val appContext = context
+    val db: AppDatabase = (if (dbName == null) Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java) else Room.databaseBuilder(context, AppDatabase::class.java, dbName))
+        .allowMainThreadQueries().build()
     val dir = File(context.cacheDir, "import-test-" + UUID.randomUUID()).also { it.mkdirs() }
     val copies = OriginalCopies(File(dir, "originals"), keep)
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
@@ -103,6 +106,7 @@ internal class ImportEnv(
     fun close() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         db.close()
+        if (dbName != null) appContext.deleteDatabase(dbName)
         dir.deleteRecursively()
     }
 }

@@ -50,8 +50,9 @@ class ImportJob internal constructor(val importId: String) {
  * 한 번 읽으며 SHA-256·바이트 세기·gzip 사본·파싱을 겹쳐 하고([TeeInputStream]), **한 파일 = 한 트랜잭션**으로 합친다([AppDatabase.mergeImport], 묶음 500건).
  * - 잘 끝남: 같은 트랜잭션 안에서 `import_record`(DONE)를 쓰고 커밋 → 그 뒤에야 사본 이름을 확정한다([OriginalCopies.commit]).
  *   같은 해시의 DONE 기록이 이미 있으면 결과에 [ImportResult.alreadyImported] 를 싣되 합치기는 그대로 탄다.
- * - 실패·취소: 트랜잭션이 통째로 되돌아가고(기록 테이블 변화 0), 사본 임시 파일을 지우고, `import_record`(FAILED/CANCELLED)를 **따로** 쓴다.
- * - 지원하지 않는 형식: 파서가 알아본 즉시 멈추고 아무것도 합치지 않는다. FAILED 로 기록하되 [ImportOutcome.UnsupportedFormat] 으로 알린다.
+ * - 실패·취소: 트랜잭션이 통째로 되돌아가고(기록 테이블 변화 0), 사본 임시 파일을 지우고, 자란 WAL 을 비운 뒤([AppDatabase.checkpointTruncate]),
+ *   `import_record`(FAILED/CANCELLED)를 **따로** 쓴다.
+ * - 지원하지 않는 형식: 파서가 알아본 즉시 멈추고 아무것도 합치지 않는다. 여기서도 WAL 을 비운 뒤 FAILED 로 기록하되 [ImportOutcome.UnsupportedFormat] 으로 알린다.
  *
  * 한 번에 하나만 돈다([start] 가 이미 도는 중이면 [IllegalStateException]). 어떤 경로로도 로그를 남기지 않는다(좌표·시각·장소 ID 가 새지 않게, decisions.md 11절).
  *
@@ -153,6 +154,7 @@ class ImportRunner(
         var bytesSoFar = 0L
         var formatSeen: ExportFormat? = null
         var teeRef: TeeInputStream? = null
+        var mergeStarted = false
         try {
             // 정리가 훑는 중이면 끝나길 기다린다(정리가 시작하기 전에 이 일이 먼저 active 가 됐다면 정리는 건너뛴다).
             recoverLock.lock()
@@ -165,6 +167,7 @@ class ImportRunner(
                 val p = originals.begin(importId).also { pending = it }
                 val tee = TeeInputStream(input, digest, p.out, maxBytes).also { teeRef = it }
                 db.mergeImport(importId, clock, ids) { merger ->
+                    mergeStarted = true
                     val summary = try {
                         ExportReader(batchSize).read(
                             tee,
@@ -229,6 +232,7 @@ class ImportRunner(
             return when (step) {
                 is Step.Unsupported -> {
                     pending?.discard()
+                    truncateWal()
                     writeRecord(importId, ImportStatus.FAILED, startedAt, source, step.format, bytesSoFar)
                     job.progressFlow.value = ImportProgress(ImportProgress.Phase.FINISHED, bytesSoFar, total, 0L)
                     ImportOutcome.UnsupportedFormat(importId, step.format)
@@ -242,6 +246,8 @@ class ImportRunner(
             }
         } catch (t: Throwable) {
             pending?.discard()
+            // 되돌린 뒤에도 자란 WAL 파일은 남는다. 이력 한 줄보다 먼저 비운다(공간이 모자라 실패했으면 그 한 줄이 써질 자리도 생긴다).
+            if (mergeStarted) truncateWal()
             val cause = unwrap(t)
             val bytes = bytesSoFar
             // 읽은 바이트가 상한을 넘겨 멈췄다. 파서는 이것을 입출력 오류(또는 잘림)로 볼 수 있어, 스트림이 남긴 표시로 가른다.
@@ -279,9 +285,14 @@ class ImportRunner(
         } catch (_: Exception) {
             // 이름을 못 바꿨으면 .part 가 남는다 → 다음 실행 때 recoverLeftovers 가 DONE 기록을 보고 살린다.
         }
+        truncateWal()
+    }
+
+    /** WAL 파일을 비운다. 최선을 다할 뿐이라 실패해도 가져오기의 결과는 그대로다. 트랜잭션 밖에서 부른다. */
+    private fun truncateWal() {
         try {
             db.checkpointTruncate()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 
