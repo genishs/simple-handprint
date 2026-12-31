@@ -48,7 +48,7 @@ interface ImportRecordDao {
     @Query("SELECT EXISTS(SELECT 1 FROM import_record WHERE sha256 = :sha256 AND status = 'DONE')")
     fun hasDoneWithHash(sha256: String): Boolean
 
-    /** 가장 최근에 끝난(DONE) 가져오기. 「지난번보다 기간이 줄었다」 비교용. */
+    /** 가장 최근에 끝난(DONE) 가져오기. 결과 화면의 기간 알림이 비교하는 대상. */
     @Query("SELECT * FROM import_record WHERE status = 'DONE' ORDER BY finishedAt DESC, rowid DESC LIMIT 1")
     fun lastDone(): ImportRecordEntity?
 

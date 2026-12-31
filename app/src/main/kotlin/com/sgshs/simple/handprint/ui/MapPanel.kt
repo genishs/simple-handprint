@@ -9,17 +9,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -189,23 +192,53 @@ private fun MapActive(env: MapEnv, day: Load<MapDay>, flyRequest: FlyRequest?, o
             return@Box
         }
         AndroidView(factory = { webView!! }, modifier = Modifier.fillMaxSize())
-        val note = when {
-            osmFailing || terrainFailing -> stringResource(R.string.map_offline)
-            day is Load.Ready && day.value.isEmpty -> stringResource(R.string.map_no_location)
-            day is Load.Failed -> stringResource(R.string.load_failed)
-            !drawn -> stringResource(R.string.map_loading)
-            else -> null
-        }
-        if (note != null) {
-            Surface(
-                color = Color(0xCC000000),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("map-note"),
-            ) {
-                Text(note, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), textAlign = TextAlign.Center)
-            }
-        }
+        MapNoteOverlay(mapNote(offline = osmFailing || terrainFailing, day = day, drawn = drawn))
         Attribution(onOpenTerrainCredits = onOpenTerrainCredits, modifier = Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+/** 지도 위에 겹쳐 알릴 것. [LOADING] 은 첫 그림 전이다. */
+internal enum class MapNote { OFFLINE, NO_LOCATION, LOAD_FAILED, LOADING }
+
+/** 무엇을 알릴지. 타일을 못 받는 상태([offline])가 먼저라서, 그림이 끝내 안 나와도 진행 표시가 남지 않는다. */
+internal fun mapNote(offline: Boolean, day: Load<MapDay>, drawn: Boolean): MapNote? = when {
+    offline -> MapNote.OFFLINE
+    day is Load.Ready && day.value.isEmpty -> MapNote.NO_LOCATION
+    day is Load.Failed -> MapNote.LOAD_FAILED
+    !drawn -> MapNote.LOADING
+    else -> null
+}
+
+/**
+ * 지도 위의 알림. 첫 그림 전에는 지도 자리 **가운데**에 진행 표시와 글을 둔다(위쪽의 작은 쪽지만으로는 멈춘 듯 보인다, 0.2-plan.md T7 a).
+ * 첫 그림(`drawn`)은 첫 화면의 타일이 모두 끝난 때라 그 전에도 지도가 조금씩 보인다. 그래서 가운데 상자는 터치를 삼키지 않는다(`Surface` 를 쓰지 않는다).
+ * 나머지는 위쪽의 쪽지다.
+ */
+@Composable
+internal fun BoxScope.MapNoteOverlay(note: MapNote?) {
+    if (note == null) return
+    val text = stringResource(
+        when (note) {
+            MapNote.OFFLINE -> R.string.map_offline
+            MapNote.NO_LOCATION -> R.string.map_no_location
+            MapNote.LOAD_FAILED -> R.string.load_failed
+            MapNote.LOADING -> R.string.map_loading
+        },
+    )
+    val background = Color(0xCC000000)
+    val shape = RoundedCornerShape(8.dp)
+    if (note == MapNote.LOADING) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.align(Alignment.Center).padding(8.dp).testTag("map-note").background(background, shape).padding(horizontal = 10.dp, vertical = 12.dp),
+        ) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.padding(bottom = 8.dp).size(32.dp).testTag("map-progress"))
+            Text(text, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
+    } else {
+        Surface(color = background, shape = shape, modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).testTag("map-note")) {
+            Text(text, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), textAlign = TextAlign.Center)
+        }
     }
 }
 

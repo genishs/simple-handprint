@@ -65,9 +65,11 @@ fun HomeScreen(
             Button(onClick = onPickFile, modifier = Modifier.fillMaxWidth().semantics { contentDescription = pickDesc }) {
                 Text(stringResource(R.string.import_pick_file))
             }
-            // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길(기록이 비었을 때는 위 카드에도 같은 길이 있다).
-            TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
-                Text(stringResource(R.string.home_export_guide_link))
+            // 파일이 없는 사람이 막히지 않게: 내보내는 법으로 가는 길. 기록이 비었으면 위 카드에 같은 길이 있어 여기서는 숨긴다.
+            if (!(overview is Load.Ready && overview.value.isEmpty)) {
+                TextButton(onClick = onOpenExportGuide, modifier = Modifier.fillMaxWidth().testTag("home-export-guide")) {
+                    Text(stringResource(R.string.home_export_guide_link))
+                }
             }
             OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_calendar)) }
             OutlinedButton(onClick = onOpenHistory, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_open_history)) }

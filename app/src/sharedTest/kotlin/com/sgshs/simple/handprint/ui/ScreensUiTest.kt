@@ -21,6 +21,30 @@ import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.R
+import org.junit.Assert.assertFalse
+import com.sgshs.simple.handprint.map.MapDay
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.sgshs.simple.handprint.data.ActivityItem
 import com.sgshs.simple.handprint.data.DayData
 import com.sgshs.simple.handprint.data.ImportRecordEntity
@@ -144,7 +168,7 @@ class ScreensUiTest {
         rule.onAllNodesWithText(p(R.plurals.result_skipped, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(p(R.plurals.result_unknown_kinds, 0, "0"), substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(s(R.string.import_already)).assertCountEquals(0)
-        rule.onAllNodesWithText(s(R.string.result_shrunk_title)).assertCountEquals(0)
+        rule.onAllNodesWithTag("result-period-note").assertCountEquals(0)
     }
 
     @Test
@@ -159,27 +183,144 @@ class ScreensUiTest {
         rule.onNodeWithText(p(R.plurals.result_unknown_kinds, 1, "1")).assertIsDisplayed()
     }
 
+    private val day = 86_400_000L
+    private val prevRange = UtcRange(1_700_000_000_000, 1_741_132_800_000)
+
     @Test
-    fun theShrunkPeriodWarningShowsOnlyWhenThisFileCoversLessThanTheLastOne() {
-        val prev = UtcRange(1_700_000_000_000, 1_741_132_800_000)
-        // 앞쪽이 잘렸다(구글이 오래된 기록을 지운 경우)
-        showFlow(ImportUiState.Ended(done(range = UtcRange(1_710_000_000_000, 1_741_132_800_000), previous = prev)))
-        rule.onNodeWithText(s(R.string.result_shrunk_title)).assertIsDisplayed()
-        rule.onNodeWithText(s(R.string.result_shrunk_body)).assertIsDisplayed()
+    fun aFileThatStartsLaterSaysSoWithoutCallingItShorter() {
+        // 앞은 늦지만 뒤로는 더 긴 파일(기록이 더 많을 수 있다): 늦게 시작한다는 사실만 말한다
+        showFlow(ImportUiState.Ended(done(range = UtcRange(prevRange.startUtcMs + 30 * day, prevRange.endUtcMs + 90 * day), previous = prevRange)))
+        rule.onNodeWithText(s(R.string.result_starts_later)).assertIsDisplayed()
+        rule.onAllNodesWithText(s(R.string.result_ends_earlier)).assertCountEquals(0)
+        rule.onAllNodesWithText("기간이 줄었", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("기간이 짧", substring = true).assertCountEquals(0)
     }
 
     @Test
-    fun theShrunkPeriodWarningRule() {
-        val prev = UtcRange(1_700_000_000_000, 1_741_132_800_000)
-        fun shrank(range: UtcRange?, previous: UtcRange?) = ImportDoneSummary(counts(), false, range, previous, 1, 1).periodShrank
-        assertEquals("앞이 잘림", true, shrank(UtcRange(1_700_000_000_001, 1_741_132_800_000), prev))
-        assertEquals("뒤가 짧음", true, shrank(UtcRange(1_700_000_000_000, 1_741_132_799_999), prev))
-        assertEquals("같은 기간", false, shrank(prev, prev))
-        assertEquals("더 넓음", false, shrank(UtcRange(1_600_000_000_000, 1_800_000_000_000), prev))
-        assertEquals("앞은 같고 뒤가 더 늘었음(보통의 다시 내보내기)", false, shrank(UtcRange(1_700_000_000_000, 1_750_000_000_000), prev))
-        assertEquals("처음 가져오는 것", false, shrank(prev, null))
-        assertEquals("이번 파일에 구간이 없는데 지난번 기록이 있음", true, shrank(null, prev))
-        assertEquals("둘 다 없음", false, shrank(null, null))
+    fun aFileWithOnlyTheFirstHalfSaysItEndsEarlier() {
+        // 0.1 인수 기준 3: 앞쪽 절반만 담은 파일에 알림이 뜬다
+        val half = (prevRange.startUtcMs + prevRange.endUtcMs) / 2
+        showFlow(ImportUiState.Ended(done(range = UtcRange(prevRange.startUtcMs, half), previous = prevRange)))
+        rule.onNodeWithText(s(R.string.result_ends_earlier)).assertIsDisplayed()
+        rule.onAllNodesWithText(s(R.string.result_starts_later)).assertCountEquals(0)
+    }
+
+    @Test
+    fun aDifferenceOfUpToOneDayShowsNoPeriodNote() {
+        showFlow(ImportUiState.Ended(done(range = UtcRange(prevRange.startUtcMs + day, prevRange.endUtcMs - day), previous = prevRange)))
+        rule.onAllNodesWithTag("result-period-note").assertCountEquals(0)
+    }
+
+    @Test
+    fun thePeriodNoteRule() {
+        fun of(range: UtcRange?, previous: UtcRange?) = ImportDoneSummary(counts(), false, range, previous, 1, 1).let { it.startsLater to it.endsEarlier }
+        val s = prevRange.startUtcMs
+        val e = prevRange.endUtcMs
+        assertEquals("앞이 하루 넘게 늦음", true to false, of(UtcRange(s + day + 1, e), prevRange))
+        assertEquals("앞이 딱 하루 늦음", false to false, of(UtcRange(s + day, e), prevRange))
+        assertEquals("뒤가 하루 넘게 이름", false to true, of(UtcRange(s, e - day - 1), prevRange))
+        assertEquals("뒤가 딱 하루 이름", false to false, of(UtcRange(s, e - day), prevRange))
+        assertEquals("둘 다", true to true, of(UtcRange(s + 2 * day, e - 2 * day), prevRange))
+        assertEquals("같은 기간", false to false, of(prevRange, prevRange))
+        assertEquals("더 넓음", false to false, of(UtcRange(s - 100 * day, e + 100 * day), prevRange))
+        assertEquals("처음 가져오는 것", false to false, of(prevRange, null))
+        assertEquals("이번 파일에 구간이 없음(따로 말한다)", false to false, of(null, prevRange))
+    }
+
+    // ---- 작은 화면 수정(0.2-plan.md T7) ----
+
+    @Test
+    fun beforeTheFirstDrawingTheMapShowsAProgressMarkInTheMiddle() {
+        rule.setContent { AppTheme { Box(Modifier.size(300.dp).testTag("box")) { MapNoteOverlay(MapNote.LOADING) } } }
+        rule.onNodeWithTag("map-progress", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText(s(R.string.map_loading)).assertIsDisplayed()
+        val box = rule.onNodeWithTag("box").getBoundsInRoot()
+        val note = rule.onNodeWithTag("map-note").getBoundsInRoot()
+        val boxMiddle = (box.top + box.bottom) / 2
+        val noteMiddle = (note.top + note.bottom) / 2
+        assertTrue("가운데에 있다: $noteMiddle / $boxMiddle", noteMiddle > boxMiddle - 2.dp && noteMiddle < boxMiddle + 2.dp)
+    }
+
+    @Test
+    fun theLoadingMarkDoesNotSwallowTouchesOnTheMap() {
+        var taps = 0
+        rule.setContent {
+            AppTheme {
+                Box(Modifier.size(300.dp)) {
+                    Box(Modifier.size(300.dp).testTag("under").clickable { taps++ })
+                    MapNoteOverlay(MapNote.LOADING)
+                }
+            }
+        }
+        rule.onNodeWithTag("under").performTouchInput { click(center) }
+        rule.waitForIdle()
+        assertEquals("가운데를 눌러도 아래의 지도에 닿는다", 1, taps)
+    }
+
+    @Test
+    fun theOtherMapNotesHaveNoProgressMark() {
+        var note by mutableStateOf<MapNote?>(MapNote.OFFLINE)
+        rule.setContent { AppTheme { Box(Modifier.size(300.dp)) { MapNoteOverlay(note) } } }
+        for (n in listOf(MapNote.OFFLINE, MapNote.NO_LOCATION, MapNote.LOAD_FAILED, null)) {
+            note = n
+            rule.waitForIdle()
+            rule.onAllNodesWithTag("map-progress", useUnmergedTree = true).assertCountEquals(0)
+            rule.onAllNodesWithTag("map-note").assertCountEquals(if (n == null) 0 else 1)
+        }
+    }
+
+    @Test
+    fun theProgressMarkGoesAwayWhenDrawnOrWhenTilesCannotBeFetched() {
+        val some: Load<MapDay> = Load.Ready(MapDay(listOf(intArrayOf(1, 2, 3, 4)), emptyList(), emptyList()))
+        assertEquals(MapNote.LOADING, mapNote(offline = false, day = some, drawn = false))
+        assertEquals(MapNote.LOADING, mapNote(offline = false, day = Load.Loading, drawn = false))
+        assertEquals("그려지면 치운다", null, mapNote(offline = false, day = some, drawn = true))
+        assertEquals("타일을 못 받으면 치운다", MapNote.OFFLINE, mapNote(offline = true, day = some, drawn = false))
+        assertEquals(MapNote.OFFLINE, mapNote(offline = true, day = some, drawn = true))
+        assertEquals(MapNote.LOAD_FAILED, mapNote(offline = false, day = Load.Failed, drawn = false))
+        assertEquals(MapNote.NO_LOCATION, mapNote(offline = false, day = Load.Ready(MapDay(emptyList(), emptyList(), emptyList())), drawn = false))
+    }
+
+    @Test
+    fun aCancelledImportIsTitledAsCancelledNotAsAFailure() {
+        showFlow(ImportUiState.Ended(ImportEnd.Cancelled))
+        rule.onNodeWithText(s(R.string.result_title_cancelled)).assertIsDisplayed()
+        rule.onAllNodesWithText(s(R.string.result_title_problem)).assertCountEquals(0)
+    }
+
+    @Test
+    fun aFailedImportKeepsTheProblemTitle() {
+        showFlow(ImportUiState.Ended(ImportEnd.NotJson))
+        rule.onNodeWithText(s(R.string.result_title_problem)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theMapTextOnTheAboutScreenHasOneParagraphPerBulletAndNoBackticks() {
+        val body = s(R.string.about_map_body)
+        val lines = body.split('\n')
+        assertEquals("글머리표 다섯 줄", 5, lines.size)
+        assertTrue("줄마다 글머리표로 시작한다", lines.all { it.startsWith("• ") })
+        assertFalse("백틱이 보이지 않는다", body.contains('`'))
+    }
+
+    @Test
+    fun everyTextStyleWrapsByWords() {
+        var styles: List<TextStyle> = emptyList()
+        var ambient: TextStyle? = null
+        rule.setContent {
+            AppTheme {
+                val t = MaterialTheme.typography
+                styles = listOf(
+                    t.displayLarge, t.displayMedium, t.displaySmall, t.headlineLarge, t.headlineMedium, t.headlineSmall,
+                    t.titleLarge, t.titleMedium, t.titleSmall, t.bodyLarge, t.bodyMedium, t.bodySmall, t.labelLarge, t.labelMedium, t.labelSmall,
+                )
+                ambient = LocalTextStyle.current
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(15, styles.size)
+        assertTrue("글 모양 전부", styles.all { it.lineBreak.wordBreak == LineBreak.WordBreak.Phrase })
+        assertEquals("모양을 지정하지 않은 글도", LineBreak.WordBreak.Phrase, ambient!!.lineBreak.wordBreak)
     }
 
     @Test
@@ -290,14 +431,15 @@ class ScreensUiTest {
     }
 
     @Test
-    fun theEmptyHomePointsToTheGuideWithItsOwnButtonToo() {
+    fun theEmptyHomeOffersTheExportGuideOnlyOnce() {
         var guide = 0
         home(Load.Ready(Overview(0, 0, 0, null, null, null)), onGuide = { guide++ })
         rule.onNodeWithText(s(R.string.home_empty_guide_hint)).performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("home-empty-guide").performScrollTo().performClick()
         assertEquals(1, guide)
-        rule.onNodeWithTag("home-export-guide").performScrollTo().performClick()
-        assertEquals(2, guide)
+        // 비어 있으면 카드의 단추 하나뿐이다: 아래 링크는 없다
+        rule.onAllNodesWithTag("home-export-guide").assertCountEquals(0)
+        rule.onAllNodesWithText("내보내는 법", substring = true).assertCountEquals(1)
     }
 
     @Test
@@ -323,6 +465,36 @@ class ScreensUiTest {
     }
 
     // ---- 달력 ----
+
+    private fun dayNumberWeight(date: Int, number: String): FontWeight? {
+        val results = ArrayList<TextLayoutResult>()
+        rule.onNode(hasText(number).and(hasAnyAncestor(hasTestTag("day-$date"))), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single().layoutInput.style.fontWeight
+    }
+
+    @Test
+    fun aDayWithRecordsHasARoundBackgroundAndABoldNumber() {
+        calendar(marks = setOf(20250305))
+        rule.onNodeWithTag("day-mark-20250305", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("day-mark-20250306", useUnmergedTree = true).assertDoesNotExist()
+        // 색만으로 가르지 않는다
+        assertEquals(FontWeight.Bold, dayNumberWeight(20250305, "5"))
+        assertEquals(FontWeight.Normal, dayNumberWeight(20250306, "6"))
+        rule.onNodeWithText(s(R.string.calendar_hint)).performScrollTo().assertIsDisplayed()
+        assertFalse("점이 아니라 바탕으로 말한다", s(R.string.calendar_hint).contains("점이"))
+    }
+
+    @Test
+    fun theRoundBackgroundStaysInsideItsCellWithRoomAboveAndBelow() {
+        calendar(marks = setOf(20250305, 20250312))
+        val cell = rule.onNodeWithTag("day-20250305").getBoundsInRoot()
+        val mark = rule.onNodeWithTag("day-mark-20250305", useUnmergedTree = true).getBoundsInRoot()
+        val below = rule.onNodeWithTag("day-mark-20250312", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("위 여백", mark.top - cell.top >= 3.dp)
+        assertTrue("아래 여백", cell.bottom - mark.bottom >= 3.dp)
+        assertTrue("윗줄과 아랫줄의 바탕이 붙지 않는다", below.top - mark.bottom >= 7.dp)
+    }
 
     private fun calendar(
         marks: Set<Int>?, canPrev: Boolean = true, canNext: Boolean = true, hasRecords: Boolean = true, loading: Boolean = false,
