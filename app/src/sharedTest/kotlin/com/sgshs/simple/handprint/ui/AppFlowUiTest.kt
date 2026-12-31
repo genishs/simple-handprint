@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.sgshs.simple.handprint.HandprintApp
 import com.sgshs.simple.handprint.R
 import com.sgshs.simple.handprint.core.synthetic.SyntheticConfig
+import com.sgshs.simple.handprint.data.MetaStore
 import com.sgshs.simple.handprint.importer.BytesSource
 import com.sgshs.simple.handprint.importer.ImportUiState
 import com.sgshs.simple.handprint.importer.synthBytes
@@ -62,6 +63,42 @@ class AppFlowUiTest {
 
     private fun back() {
         rule.onNodeWithContentDescription(s(R.string.back_desc)).performClick()
+    }
+
+    private fun importAndClose(bytes: ByteArray) {
+        val entry = app.importEntry
+        assertTrue(entry.submit(BytesSource(bytes)))
+        rule.waitUntil(60_000) { entry.state.value is ImportUiState.Ended }
+        entry.dismiss()
+        rule.waitForIdle()
+    }
+
+    /** 정보 화면에서 「전부 지우기」의 첫 확인을 열고, 「백업하지 않은 기록」 줄이 [warned] 대로인지 보고 닫는다. */
+    private fun checkTheWipeWarning(warned: Boolean) {
+        rule.onNodeWithTag("about-wipe").performScrollTo().performClick()
+        waitForTag("wipe-step1-next")
+        // 「마지막 백업」은 화면 밖에서 다시 읽힌다: 기대한 모양이 될 때까지 기다린다.
+        rule.waitUntil(30_000) { rule.onAllNodesWithTag("wipe-unbacked").fetchSemanticsNodes().isNotEmpty() == warned }
+        rule.onNodeWithText(s(R.string.wipe_cancel)).performClick()
+    }
+
+    @Test
+    fun theWipeWarningFollowsRecordsAddedAfterTheLastBackup() {
+        rule.setContent { AppTheme { AppRoot(app, onPickFile = {}) } }
+        val first = synthBytes(SyntheticConfig(days = 2)).first
+        waitForText(s(R.string.home_empty))
+        importAndClose(first)
+        // 백업을 마친 것과 같은 표시를 남기고, 화면이 다시 읽게 변화 없는 재가져오기를 한 번 한다.
+        runBlocking(Dispatchers.IO) { MetaStore(app.database).noteBackupHoldsAll(System.currentTimeMillis()) }
+        importAndClose(first)
+        waitForText(s(R.string.home_open_about))
+        rule.onNodeWithText(s(R.string.home_open_about)).performScrollTo().performClick()
+        waitForTag("about-wipe")
+
+        checkTheWipeWarning(warned = false)
+        importAndClose(synthBytes(SyntheticConfig(seed = 2, days = 5)).first)
+        waitForTag("about-wipe")
+        checkTheWipeWarning(warned = true)
     }
 
     @Test

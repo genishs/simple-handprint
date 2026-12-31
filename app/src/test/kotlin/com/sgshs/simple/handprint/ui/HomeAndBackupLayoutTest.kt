@@ -201,4 +201,33 @@ class HomeAndBackupLayoutTest {
         val loud = colors()
         assertNotEquals("새 기록: 바탕색이 있는 단추", loud.second, loud.first)
     }
+
+    // ---- 전부 지우기의 경고: 되돌릴 수 없는 일이라 스크롤하기 전에 다 보여야 한다 ----
+    // 확인창은 따로 뜨는 창이라 [show] 가 바꾼 글꼴 크기가 닿지 않는다. 기기 설정(`fontScale`)으로 키운다.
+
+    private fun assertFullyVisibleWithoutScrolling(what: String) {
+        val node = rule.onNodeWithTag("wipe-unbacked", useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals("$what: 경고가 잘렸다", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+        assertTrue("$what: 경고의 높이 0", node.size.height > 0)
+        assertEquals("$what: 글꼴이 커지지 않았다", 2.0f, node.layoutInfo.density.fontScale, 0.01f)
+    }
+
+    private fun wipeQuestions(name: String) {
+        show(2.0f) { AboutContent("0.1.1", 1L, wipeAllowed = true, onWipe = {}, onBack = {}, unbackedRecords = true) }
+        rule.onNodeWithTag("about-wipe").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertFullyVisibleWithoutScrolling("$name 첫 확인")
+        rule.onNodeWithTag("wipe-step1-next").performClick()
+        rule.waitForIdle()
+        assertFullyVisibleWithoutScrolling("$name 마지막 확인")
+        assertNothingIsClippedOrOverlapping("$name 마지막 확인", dialogOnly = true)
+    }
+
+    @Test
+    @Config(qualifiers = "ko-w320dp-h569dp", fontScale = 2.0f)
+    fun theWipeWarningShowsAtOnceOnANarrowScreenWithLargeText() = wipeQuestions("320x569")
+
+    @Test
+    @Config(qualifiers = "ko-w569dp-h296dp-land", fontScale = 2.0f)
+    fun theWipeWarningShowsAtOnceOnALowLandscapeScreenWithLargeText() = wipeQuestions("569x296")
 }

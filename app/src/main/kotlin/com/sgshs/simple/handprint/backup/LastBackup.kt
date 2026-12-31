@@ -4,8 +4,8 @@ import com.sgshs.simple.handprint.data.AppDatabase
 import com.sgshs.simple.handprint.data.MetaStore
 
 /**
- * 홈·설정이 보는 「마지막 백업」(docs/tech/0.2-plan.md 「화면과 문구」). 상태를 따로 저장하지 않고 `meta`(`lastBackupAt` 과 되살리기가 남긴 두 값)와
- * 가져오기 이력으로 안다.
+ * 홈·설정이 보는 「마지막 백업」(docs/tech/0.2-plan.md 「화면과 문구」). `meta` 의 두 값(`lastBackupAt`, `backupLacksRecords`)으로만 안다.
+ * **시각을 견주지 않는다**(폰 시계를 되돌려도 틀리지 않게): 기록을 더하거나 바꾼 쪽이 같은 트랜잭션에서 표시를 남긴다.
  * `toString` 은 시각을 싣지 않는다(decisions.md 11절).
  */
 sealed interface LastBackup {
@@ -27,6 +27,5 @@ sealed interface LastBackup {
 internal fun AppDatabase.readLastBackup(): LastBackup {
     val meta = MetaStore(this)
     val at = meta.lastBackupAt() ?: return LastBackup.Never
-    val since = maxOf(at, meta.backupCoversUntil() ?: at)
-    return if (meta.backupLacksRecords() || importRecordDao().hasNewRecordsSince(since)) LastBackup.NewRecordsSince(at) else LastBackup.UpToDate(at)
+    return if (meta.backupLacksRecords()) LastBackup.NewRecordsSince(at) else LastBackup.UpToDate(at)
 }

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SimpleHandprint" parent="android:Theme.Material.NoActionBar" />
+    <!-- 어두운 화면의 바탕색. Material 3 어두운 색 배합의 background 와 같게 둔다. -->
+    <color name="window_background">#FF141218</color>
+
+    <style name="Theme.SimpleHandprint" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>

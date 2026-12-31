@@ -24,7 +24,7 @@ import java.util.UUID
 
 /**
  * 되살린 뒤의 「마지막 백업」 상태(0.2-plan.md T6). 마지막 백업 파일에 없는 기록이 늘었으면 「뒤에 새 기록」이고, 파일이 폰의 기록을 모두 담고 있으면
- * 그 파일이 마지막 백업이다. 가져오기 이력과 견주므로 시계는 진짜 시계다.
+ * 그 파일이 마지막 백업이다. 가져오기가 더하거나 바꾼 기록도 같은 표시를 남기며, 폰의 시계가 어떻든 같아야 한다.
  */
 @RunWith(AndroidJUnit4::class)
 class LastBackupAfterRestoreTest {
@@ -74,13 +74,13 @@ class LastBackupAfterRestoreTest {
         assertTrue("$outcome", outcome is RestoreOutcome.Done)
     }
 
-    private fun import(env: ImportEnv, days: Int, seed: Long = 1) {
-        val runner = ImportRunner(env.db, env.copies, env.scope)
+    private fun import(env: ImportEnv, days: Int, seed: Long = 1, clock: () -> Long = System::currentTimeMillis) {
+        val runner = ImportRunner(env.db, env.copies, env.scope, clock = clock)
         val outcome = runBlocking { runner.start(BytesSource(synthBytes(SyntheticConfig(seed = seed, days = days)).first)).await() }
         assertTrue("$outcome", outcome is ImportOutcome.Done)
     }
 
-    private fun backedUpAt(at: Long) = MetaStore(phone.db).put(MetaStore.LAST_BACKUP_AT, at.toString())
+    private fun backedUpAt(at: Long) = MetaStore(phone.db).noteBackupHoldsAll(at)
 
     private fun state() = phone.db.readLastBackup()
 
@@ -153,9 +153,37 @@ class LastBackupAfterRestoreTest {
         restore(old)
         assertEquals(LastBackup.UpToDate(old), state())
 
-        Thread.sleep(5)
         import(phone, days = 3, seed = 7)
 
         assertEquals(LastBackup.NewRecordsSince(old), state())
+    }
+
+    @Test
+    fun recordsImportedWithTheClockSetBackAreStillNew() {
+        import(phone, days = 2)
+        backedUpAt(newer)
+
+        import(phone, days = 3, seed = 7, clock = { newer - 72 * hour })
+
+        assertEquals("시계를 되돌려도 백업에 없는 기록이다", LastBackup.NewRecordsSince(newer), state())
+    }
+
+    @Test
+    fun importingTheSameRecordsAgainLeavesTheBackupCurrent() {
+        import(phone, days = 2)
+        backedUpAt(newer)
+
+        import(phone, days = 2)
+
+        assertEquals(LastBackup.UpToDate(newer), state())
+    }
+
+    @Test
+    fun aDatabaseThatOnlyKnowsTheBackupTimeIsNotCalledCurrent() {
+        // 시각을 견주던 0.2 개발판이 남긴 모양: 백업한 때만 있고 표시가 없다. 그 뒤에 무엇이 들어왔는지 알 수 없다.
+        visit(phone, "mine", t0)
+        MetaStore(phone.db).put(MetaStore.LAST_BACKUP_AT, newer.toString())
+
+        assertEquals(LastBackup.NewRecordsSince(newer), state())
     }
 }
