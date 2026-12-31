@@ -53,6 +53,8 @@ class BackupJob internal constructor() {
  * 5. 같을 때만 `meta.lastBackupAt` 에 파일을 만든 때를 적는다.
  *
  * 실패·취소면 만들어진 빈 문서였던 것만 지운다. **받았을 때 내용이 있던 문서(와 알 수 없는 문서)는 지우지 않는다.**
+ * 빈 문서임이 확인되지 않은 곳은 **열기 전에** `meta.lastBackupAt` 을 지운다: 그 파일이 마지막 백업이었는지 알 수 없어,
+ * 5 까지 가지 못하면(확인하지 못함·실패·취소·프로세스 종료) 「마지막 백업 없음」으로 남는다.
  * 임시 파일에는 위치 기록 전체가 들어 있다: 어떻게 끝나든 지우고, 프로세스가 죽어 남은 것은 [clearLeftovers] 와 다음 [start] 가 지운다.
  * 로그를 남기지 않고, 예외의 메시지를 결과에 담지 않는다.
  *
@@ -131,12 +133,20 @@ class BackupRunner(
     private fun execute(document: BackupDocument, job: BackupJob): BackupResult {
         var before = BackupDocument.ContentState.UNKNOWN
         var touched = false
+        var opened = false
         var failure = BackupFailure.CREATE
+
+        // 내용이 있던 것이 확실하고, 쓰기로 여는 데까지 갔을 때만 「있던 내용이 없어졌다」고 말한다.
+        fun overwroteExisting() = opened && before == BackupDocument.ContentState.HAS_CONTENT
+        fun failed(reason: BackupFailure) = BackupResult.Failed(reason, discard(document, before, touched), overwroteExisting())
+        fun cancelled() = BackupResult.Cancelled(discard(document, before, touched), overwroteExisting())
         try {
             // 쓰기 전에 본다: 실패했을 때 지워도 되는 문서인지 여기서 정해진다.
             before = document.contentState()
             if (document.authority == ownAuthority) {
-                return BackupResult.Failed(BackupFailure.OWN_INBOX, discard(document, before, touched))
+                // 받은 파일함은 읽기를 거부해 빈 문서인지 확인할 수 없다. 저장 화면이 방금 만든 것이므로 크기가 있다고 알린 것만 남긴다.
+                val leftover = before != BackupDocument.ContentState.HAS_CONTENT && !document.delete()
+                return BackupResult.Failed(BackupFailure.OWN_INBOX, leftover)
             }
             job.throwIfCancelled()
 
@@ -153,10 +163,13 @@ class BackupRunner(
             val total = temp.length()
             job.enter(BackupStep.SAVING, total)
             val digest = MessageDigest.getInstance("SHA-256")
+            // 여기서 못 지우면 고른 곳을 열지 않고 쓰기 실패로 끝난다.
+            if (before != BackupDocument.ContentState.EMPTY) MetaStore(db).remove(MetaStore.LAST_BACKUP_AT)
             // 여는 것만으로도 내용이 비워질 수 있어, 열기 전에 「건드렸다」로 둔다.
             touched = true
             var length = 0L
             val plainFile = document.write { out ->
+                opened = true
                 temp.inputStream().use { input ->
                     val buffer = ByteArray(BUFFER_BYTES)
                     while (true) {
@@ -171,6 +184,8 @@ class BackupRunner(
                 }
             }
             job.throwIfCancelled()
+            // 해시는 쓴 것으로 구하므로, 덜(더) 옮긴 것은 다시 읽기로는 드러나지 않는다.
+            if (length != total) throw IOException("length changed")
 
             job.enter(BackupStep.CONFIRMING, length)
             return when (confirm(document, length, digest.digest(), job)) {
@@ -186,18 +201,18 @@ class BackupRunner(
                 // 그 밖에는 처리 중인지 깨진 것인지 알 수 없어, 멀쩡히 올라가는 중일지 모르는 백업을 지우지 않는다.
                 Reread.DIFFERENT ->
                     if (plainFile && document.authority in PHONE_STORAGE_AUTHORITIES) {
-                        BackupResult.Failed(BackupFailure.MISMATCH, discard(document, before, touched))
+                        failed(BackupFailure.MISMATCH)
                     } else {
                         BackupResult.Unverified
                     }
             }
         } catch (_: Cancelled) {
-            return BackupResult.Cancelled(discard(document, before, touched))
+            return cancelled()
         } catch (_: BackupCancelledException) {
-            return BackupResult.Cancelled(discard(document, before, touched))
+            return cancelled()
         } catch (_: Throwable) {
             // 예외의 메시지·원인에는 값이나 파일 이름이 섞일 수 있어 담지 않는다. 어느 단계였는지만 남긴다.
-            return BackupResult.Failed(failure, discard(document, before, touched))
+            return failed(failure)
         }
     }
 
@@ -305,7 +320,7 @@ class BackupRunner(
         return if (read == length && digest.digest().contentEquals(sha256)) Reread.SAME else Reread.DIFFERENT
     }
 
-    /** 확인까지 끝난 파일은 이 기록이 실패해도 그대로 둔다(그때는 마지막 백업 날짜가 예전 값으로 남는다). */
+    /** 확인까지 끝난 파일은 이 기록이 실패해도 그대로 둔다(그때는 마지막 백업 날짜가 예전 값이거나, 열기 전에 지웠으면 없다). */
     private fun recordLastBackup(createdAtUtcMs: Long) {
         try {
             MetaStore(db).put(MetaStore.LAST_BACKUP_AT, createdAtUtcMs.toString())

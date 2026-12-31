@@ -31,8 +31,12 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.io.SequenceInputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -240,8 +244,10 @@ class BackupRunnerTest {
     @Test
     fun aDocumentThatAlreadyHadContentIsOverwrittenOnSuccess() {
         db.seedBackupRows(3)
+        rememberOldBackup()
         val uri = docs.createFile(ByteArray(100_000) { 7 })
         assertTrue(run(runner(), uri) is BackupResult.Completed)
+        assertEquals(CREATED_AT, lastBackupAt())
         assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
     }
 
@@ -387,9 +393,9 @@ class BackupRunnerTest {
         docs.refuseWt = true
         val uri = docs.createFile(ByteArray(200_000) { 7 })
         val result = run(runner(), phone(uri))
-        assertEquals(BackupResult.Failed(BackupFailure.MISMATCH, mayHaveLeftover = true), result)
+        assertEquals(BackupResult.Failed(BackupFailure.MISMATCH, mayHaveLeftover = true, overwroteExisting = true), result)
         assertEquals("지우지 않는다", 200_000, docs.bytes(uri)!!.size)
-        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertNull(lastBackupAt())
         assertEquals(emptyList<String>(), tempFiles())
     }
 
@@ -399,9 +405,9 @@ class BackupRunnerTest {
         docs.writeFails = true
         val old = ByteArray(50) { 9 }
         val uri = docs.createFile(old)
-        assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true), run(runner(), uri))
+        assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true, overwroteExisting = true), run(runner(), uri))
         assertNotNull(docs.bytes(uri))
-        assertEquals(OLD_BACKUP, lastBackupAt())
+        assertNull(lastBackupAt())
     }
 
     @Test
@@ -409,7 +415,7 @@ class BackupRunnerTest {
         docs.writeFails = true
         docs.reportSize = false
         val uri = docs.createFile(ByteArray(50) { 9 })
-        assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true), run(runner(), uri))
+        assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true, overwroteExisting = true), run(runner(), uri))
         assertNotNull(docs.bytes(uri))
     }
 
@@ -452,10 +458,12 @@ class BackupRunnerTest {
     @Test
     fun aCreationFailureLeavesAnExistingDocumentAsItWas() {
         breakTheDatabase()
+        rememberOldBackup()
         val old = ByteArray(50) { 9 }
         val uri = docs.createFile(old)
         assertEquals(BackupResult.Failed(BackupFailure.CREATE, mayHaveLeftover = false), run(runner(), uri))
         assertArrayEquals(old, docs.bytes(uri))
+        assertEquals("열지 않았으면 마지막 백업 날짜는 그대로", OLD_BACKUP, lastBackupAt())
     }
 
     @Test
@@ -683,12 +691,186 @@ class BackupRunnerTest {
     @Test
     fun cancellingNeverDeletesADocumentThatHadContent() {
         db.seedBackupRows(3)
+        rememberOldBackup()
         val old = ByteArray(50) { 9 }
         val uri = docs.createFile(old)
         lateinit var runner: BackupRunner
         runner = runner(stepHook = { if (it == BackupStep.CHECKING) runner.activeJob!!.cancel() })
         assertEquals(BackupResult.Cancelled(mayHaveLeftover = false), run(runner, uri))
         assertArrayEquals(old, docs.bytes(uri))
+        assertEquals(OLD_BACKUP, lastBackupAt())
+    }
+
+    @Test
+    fun aCancelThatArrivesAfterTheLastReadKeepsTheCompletedBackup() {
+        db.seedBackupRows(3)
+        rememberOldBackup()
+        val runner = runner()
+        val uri = docs.createFile()
+        val document = HookedDocument(phone(uri), afterRead = { runner.activeJob!!.cancel() })
+        assertTrue(run(runner, document) is BackupResult.Completed)
+        assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
+        assertEquals(CREATED_AT, lastBackupAt())
+    }
+
+    // ---- 있던 파일을 덮어쓰다가 ----
+
+    /** 내용이 있던 문서에 쓰다가 끝까지 가지 못하면 마지막 백업 날짜를 믿을 수 없다. */
+    @Test
+    fun overwritingAndNotCompletingForgetsTheLastBackupDate() {
+        db.seedBackupRows(8)
+        val runner = runner()
+        fun overwrite(wrap: (Uri) -> BackupDocument): BackupResult {
+            rememberOldBackup()
+            val result = run(runner, wrap(docs.createFile(ByteArray(50) { 9 })))
+            assertNull("$result", lastBackupAt())
+            return result
+        }
+        assertEquals(
+            BackupResult.Cancelled(mayHaveLeftover = true, overwroteExisting = true),
+            overwrite { HookedDocument(document(it), beforeWrite = { runner.activeJob!!.cancel() }) },
+        )
+        assertEquals(
+            BackupResult.Cancelled(mayHaveLeftover = true, overwroteExisting = true),
+            overwrite { HookedDocument(document(it), beforeRead = { runner.activeJob!!.cancel() }) },
+        )
+        assertEquals(
+            BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true, overwroteExisting = true),
+            overwrite { HookedDocument(document(it), beforeWrite = { n -> if (n >= 256) throw IOException("synthetic") }) },
+        )
+        assertEquals(
+            BackupResult.Unverified,
+            overwrite { HookedDocument(document(it), beforeRead = { throw IOException("synthetic") }) },
+        )
+    }
+
+    @Test
+    fun theDateIsForgottenBeforeAnExistingDocumentIsOpenedButNotForANewOne() {
+        db.seedBackupRows(3)
+        for ((existing, during) in listOf(ByteArray(50) { 9 } to null, null to OLD_BACKUP)) {
+            rememberOldBackup()
+            val seen = HashSet<Long?>()
+            val uri = docs.createFile(existing)
+            assertTrue(run(runner(), HookedDocument(document(uri), beforeWrite = { seen.add(lastBackupAt()) })) is BackupResult.Completed)
+            assertEquals(setOf(during), seen)
+            assertEquals(CREATED_AT, lastBackupAt())
+        }
+    }
+
+    /** 열지 못했으면 「있던 내용이 없어졌다」고 말하지 않는다. 날짜는 안전한 쪽으로 지운다. */
+    @Test
+    fun anExistingDocumentThatCannotBeOpenedIsNotReportedAsOverwritten() {
+        rememberOldBackup()
+        docs.refuseWrite = true
+        val old = ByteArray(50) { 9 }
+        val uri = docs.createFile(old)
+        assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true, overwroteExisting = false), run(runner(), uri))
+        assertArrayEquals(old, docs.bytes(uri))
+        assertNull(lastBackupAt())
+    }
+
+    // ---- 지워도 되는 빈 문서인가 ----
+
+    @Test
+    fun aWrongReportedSizeNeverMakesADocumentWithContentLookEmpty() {
+        docs.writeFails = true
+        for (wrong in listOf(0L, -1L)) {
+            docs.reportedSize = wrong
+            val old = ByteArray(50) { 9 }
+            val uri = docs.createFile(old)
+            assertEquals(BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true, overwroteExisting = true), run(runner(), uri))
+            assertArrayEquals("크기 $wrong", old, docs.bytes(uri))
+        }
+    }
+
+    /** 크기와 읽기가 둘 다 「비었다」고 해야 지운다. */
+    @Test
+    fun aDocumentIsKeptUnlessBothItsSizeAndItsContentSayEmpty() {
+        docs.writeFails = true
+        fun kept(what: String) {
+            rememberOldBackup()
+            val uri = docs.createFile()
+            assertEquals(what, BackupResult.Failed(BackupFailure.WRITE, mayHaveLeftover = true), run(runner(), uri))
+            assertNotNull(what, docs.bytes(uri))
+            assertNull(what, lastBackupAt())
+        }
+        docs.reportSize = false
+        kept("크기를 모른다")
+        docs.reportSize = true
+        docs.reportedSize = -1L
+        kept("크기 -1")
+        docs.reportedSize = 0L
+        docs.refuseRead = true
+        kept("크기 0 인데 읽지 못한다")
+    }
+
+    @Test
+    fun theOwnInboxDocumentIsDeletedEvenThoughItCannotBeRead() {
+        rememberOldBackup()
+        docs.refuseRead = true
+        val uri = docs.createFile()
+        assertFailedAndCleaned(run(runner(ownAuthority = FakeDocumentsProvider.AUTHORITY), uri), BackupFailure.OWN_INBOX, uri)
+    }
+
+    @Test
+    fun theUserIdInFrontOfAnAuthorityIsNotPartOfIt() {
+        fun authority(uri: String) = ResolverBackupDocument(resolver, Uri.parse(uri)).authority
+        assertEquals(DOWNLOADS, authority("content://10@$DOWNLOADS/document/1"))
+        assertEquals(DOWNLOADS, authority("content://$DOWNLOADS/document/1"))
+    }
+
+    // ---- 복사 ----
+
+    /** 복사 묶음(64KiB)보다 큰 파일. */
+    @Test
+    fun aFileLargerThanOneCopyBufferIsCopiedWhole() {
+        db.seedBackupRows(3)
+        val random = java.util.Random(1)
+        val label = String(CharArray(400_000) { 'a' + random.nextInt(26) })
+        db.openHelper.writableDatabase.execSQL("UPDATE place SET userLabel = ? WHERE id = 'place-0'", arrayOf<Any>(label))
+        val uri = docs.createFile()
+        assertTrue(run(runner(), uri) is BackupResult.Completed)
+        assertTrue("${docs.bytes(uri)!!.size}", docs.bytes(uri)!!.size > 3 * 64 * 1024)
+        assertEquals(label, readBackup(docs.bytes(uri)!!, root).places.first { it.id == "place-0" }.userLabel)
+    }
+
+    @Test
+    fun aCopyOfADifferentLengthThanTheTempFileFails() {
+        db.seedBackupRows(5)
+        for (change in listOf(-10L, 10L)) {
+            rememberOldBackup()
+            val uri = docs.createFile()
+            // 길이를 잰 뒤, 옮기기 전에 임시 파일의 길이를 바꾼다.
+            val runner = runner(stepHook = { step ->
+                if (step == BackupStep.SAVING) RandomAccessFile(File(workDir, "backup.tmp"), "rw").use { it.setLength(it.length() + change) }
+            })
+            assertFailedAndCleaned(run(runner, uri), BackupFailure.WRITE, uri)
+        }
+    }
+
+    // ---- 다시 읽기 ----
+
+    @Test
+    fun aDestinationLongerThanTheFileIsNotTheSame() {
+        db.seedBackupRows(5)
+        rememberOldBackup()
+        val uri = docs.createFile()
+        // 앞부분이 만든 파일과 똑같고 그 뒤에 한 바이트가 더 있다. 파일 끝에서 읽기가 끊기게 이어 붙인다.
+        val longer = object : BackupDocument by phone(uri) {
+            override fun openRead(): InputStream = SequenceInputStream(document(uri).openRead(), ByteArrayInputStream(byteArrayOf(0)))
+        }
+        assertFailedAndCleaned(run(runner(), longer), BackupFailure.MISMATCH, uri)
+    }
+
+    @Test
+    fun phoneStorageThatCannotBeReadAgainKeepsTheDocument() {
+        db.seedBackupRows(3)
+        rememberOldBackup()
+        docs.refuseReopen = true
+        val uri = docs.createFile()
+        assertEquals(BackupResult.Unverified, run(runner(), phone(uri)))
+        assertSameAsDatabase(readBackup(docs.bytes(uri)!!, root))
+        assertEquals(OLD_BACKUP, lastBackupAt())
     }
 
     // ---- 한 번에 하나, 남은 임시 파일 ----

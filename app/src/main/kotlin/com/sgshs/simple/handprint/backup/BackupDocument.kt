@@ -33,7 +33,7 @@ internal interface BackupDocument {
     fun delete(): Boolean
 
     enum class ContentState {
-        /** 비어 있다(저장 화면이 방금 만든 문서). */
+        /** 비어 있다(저장 화면이 방금 만든 문서). 크기가 0 이라고 알렸고 읽어도 바로 끝일 때만이다. */
         EMPTY,
 
         /** 이미 내용이 있다. **지우지 않는다.** */
@@ -58,7 +58,7 @@ internal class ResolverBackupDocument(private val resolver: ContentResolver, pri
             null
         }
         if (size != null && size > 0) return BackupDocument.ContentState.HAS_CONTENT
-        // 알린 크기가 0 이거나 없으면 한 바이트를 읽어 본다.
+        // 알린 크기가 0 이하거나 없으면 한 바이트를 읽어 본다. 지워도 되는 것은 크기와 읽기가 둘 다 「비었다」고 할 때뿐이다.
         val first = try {
             openRead().use { it.read() }
         } catch (_: Exception) {
@@ -66,7 +66,7 @@ internal class ResolverBackupDocument(private val resolver: ContentResolver, pri
         }
         return when {
             first != null && first >= 0 -> BackupDocument.ContentState.HAS_CONTENT
-            first == -1 || size == 0L -> BackupDocument.ContentState.EMPTY
+            first == -1 && size == 0L -> BackupDocument.ContentState.EMPTY
             else -> BackupDocument.ContentState.UNKNOWN
         }
     }

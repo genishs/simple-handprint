@@ -146,7 +146,11 @@ class BackupPipeDeviceTest {
     fun aReadThatEndsInAnErrorIsUnverifiedNotAMismatch() {
         docs.readEndsInError = true
         val uri = docs.createFile()
-        assertKeptButUnverified(uri, backup(uri))
+        val result = backup(uri)
+        assertEquals(BackupResult.Unverified, result)
+        assertNotNull("지우지 않는다", docs.bytes(uri))
+        // 쓰기 전의 읽기도 오류라 빈 문서임이 확인되지 않았다: 마지막 백업 날짜는 지워져 있다.
+        assertNull(lastBackupAt())
     }
 
     @Test

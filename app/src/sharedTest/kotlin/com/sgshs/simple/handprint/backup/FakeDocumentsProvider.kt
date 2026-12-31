@@ -1,11 +1,13 @@
 package com.sgshs.simple.handprint.backup
 
+import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Build
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
@@ -54,6 +56,9 @@ class FakeDocumentsProvider : DocumentsProvider() {
 
     /** 크기를 알린다. */
     var reportSize = true
+
+    /** [reportSize] 일 때 실제 크기 대신 알리는 값(틀린 크기를 알리는 제공자). */
+    var reportedSize: Long? = null
 
     /** 지우기를 거절한다. */
     var refuseDelete = false
@@ -128,7 +133,7 @@ class FakeDocumentsProvider : DocumentsProvider() {
             add(Document.COLUMN_DISPLAY_NAME, "synthetic")
             add(Document.COLUMN_MIME_TYPE, "application/octet-stream")
             add(Document.COLUMN_FLAGS, Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE)
-            add(Document.COLUMN_SIZE, if (reportSize) f.length() else null)
+            add(Document.COLUMN_SIZE, if (reportSize) reportedSize ?: f.length() else null)
         }
         return c
     }
@@ -259,7 +264,19 @@ class FakeDocumentsProvider : DocumentsProvider() {
                     writePermission = "android.permission.MANAGE_DOCUMENTS"
                 },
             )
+            registerForRobolectricQuery(provider)
             return provider to ContentResolver.wrap(provider)
+        }
+
+        /**
+         * Robolectric 은 `ContentResolver.query` 를 자기 등록부에서 찾아, `wrap` 만 해서는 null 이 온다(크기를 모르는 제공자처럼 보인다).
+         * 같은 제공자를 등록부에도 올린다. 기기에는 그 클래스가 없고 `wrap` 만으로 닿는다.
+         */
+        private fun registerForRobolectricQuery(provider: FakeDocumentsProvider) {
+            if (Build.FINGERPRINT != "robolectric") return
+            Class.forName("org.robolectric.shadows.ShadowContentResolver")
+                .getMethod("registerProviderInternal", String::class.java, ContentProvider::class.java)
+                .invoke(null, AUTHORITY, provider)
         }
     }
 }

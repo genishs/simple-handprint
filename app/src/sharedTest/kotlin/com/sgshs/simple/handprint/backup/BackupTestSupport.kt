@@ -117,6 +117,8 @@ internal class HookedDocument(
     private val base: BackupDocument,
     private val beforeWrite: (bytesSoFar: Int) -> Unit = {},
     private val beforeRead: (bytesSoFar: Int) -> Unit = {},
+    /** 다시 읽기를 닫은 뒤. */
+    private val afterRead: () -> Unit = {},
     /** 쓰기가 통로였던 것처럼 알린다(Robolectric 에서 통로의 결과 판정을 시험한다). */
     private val asPipe: Boolean = false,
 ) : BackupDocument by base {
@@ -162,7 +164,10 @@ internal class HookedDocument(
                 return n
             }
 
-            override fun close() = input.close()
+            override fun close() {
+                input.close()
+                afterRead()
+            }
         }
     }
 }

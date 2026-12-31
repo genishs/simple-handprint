@@ -41,6 +41,9 @@ interface MetaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun put(row: MetaEntity)
 
+    @Query("DELETE FROM meta WHERE `key` = :key")
+    fun delete(key: String)
+
     @Query("SELECT COUNT(*) FROM meta")
     fun count(): Long
 }
